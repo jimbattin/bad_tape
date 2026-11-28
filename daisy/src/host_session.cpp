@@ -21,13 +21,15 @@ namespace {
 
 btparam::Store* gStore = nullptr;
 QSPIHandle* gQspi = nullptr;
-void (*gReadKnobs)(float k[6]) = nullptr;
+void (*gReadControls)(float c[btparam::kControls]) = nullptr;
 void (*gOnHello)() = nullptr;
 
 // Incoming: host messages (the longest, a SAVE of every saveable id, is 6 + 2 x kSaveableCount bytes), MIDI parsing.
 btlink::SysExAssembler<6 + 2 * btparam::kSaveableCount> gHostIn;
 btmidi::CcParser gCc;
 btmidi::NrpnDecoder gNrpn;
+btmidi::CcParser gMidiInCc;  // MIDI IN's own parser and NRPN state: its stream is independent of USB's
+btmidi::NrpnDecoder gMidiInNrpn;
 
 // Ids waiting for a VALUE reply (GET/SET) until there is send room.
 SpscRing<uint8_t, 64> gReplies;  // a full ring drops the reply
@@ -46,11 +48,11 @@ int gStoreResult = -1;            // a STORE reply with this status waits for se
 bool gSendSavedEnd = false;       // a SAVED END reply waits for send room
 uint32_t gLastWatch = 0;
 
-// A MIDI or SysEx write: held against its knob (param_store.h) and logged with the stored value.
+// A MIDI or SysEx write: held against its knob or pedal (param_store.h) and logged with the stored value.
 void applyMidi(uint8_t id, float v) {
-    float k[6];
-    gReadKnobs(k);
-    const float stored = gStore->SetFromMidi(id, v, k);
+    float c[btparam::kControls];
+    gReadControls(c);
+    const float stored = gStore->SetFromMidi(id, v, c);
     char num[16];
     btlink::FormatNumber(num, sizeof num, stored);
     btusb::Log("midi %s = %s %s", kParams[id].name, num, kParams[id].unit);
@@ -158,10 +160,11 @@ void handleHost(const uint8_t* m, size_t n) {
     }
 }
 
-// One Control Change from any channel: NRPN data entry for any parameter, or a parameter's own CC.
-void handleCc(const btmidi::Cc& c) {
+// One Control Change (USB: any channel; MIDI IN: midi_in_channel): NRPN data entry for any parameter, or a parameter's
+// own CC. nrpn: the NRPN state of the stream c came from.
+void handleCc(const btmidi::Cc& c, btmidi::NrpnDecoder& nrpn) {
     uint16_t number, code;
-    if (gNrpn.Feed(c, number, code)) {
+    if (nrpn.Feed(c, number, code)) {
         if (number >= kParamCount) return;  // number = the parameter id (MSB id >> 7, LSB id & 0x7F)
         const uint8_t id = uint8_t(number);
         applyMidi(id, btparam::FromCode(kParams[id], code));
@@ -220,10 +223,11 @@ void sendWatch() {
 
 }  // namespace
 
-void Init(btparam::Store& store, QSPIHandle& qspi, void (*readKnobs)(float k[6]), void (*onHello)()) {
+void Init(btparam::Store& store, QSPIHandle& qspi, void (*readControls)(float c[btparam::kControls]),
+          void (*onHello)()) {
     gStore = &store;
     gQspi = &qspi;
-    gReadKnobs = readKnobs;
+    gReadControls = readControls;
     gOnHello = onHello;
     for (uint16_t& c : gSentCode) c = btlink::kNoCode;
 }
@@ -246,7 +250,14 @@ void Init(btparam::Store& store, QSPIHandle& qspi, void (*readKnobs)(float k[6])
 void Feed(uint8_t byte) {
     if (gHostIn.Feed(byte)) handleHost(gHostIn.data(), gHostIn.size());
     btmidi::Cc cc;
-    if (gCc.Feed(byte, cc)) handleCc(cc);
+    if (gCc.Feed(byte, cc)) handleCc(cc, gNrpn);
+}
+
+void FeedMidiIn(uint8_t byte) {
+    btmidi::Cc cc;
+    if (!gMidiInCc.Feed(byte, cc)) return;
+    if (!btmidi::ChannelMatches(uint8_t(gStore->Value(btparam::kMidiInChannel)), cc.channel)) return;
+    handleCc(cc, gMidiInNrpn);
 }
 
 void Send(uint32_t nowMs) {

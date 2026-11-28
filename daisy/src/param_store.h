@@ -13,6 +13,10 @@
 // - A newly assigned parameter keeps its value until its knob moves more than kPickup. At the first Update the
 //   primaries take their knobs' positions (a saved value of a parameter on a primary is replaced).
 // - A toggle that changes position always wins; an unchanged toggle leaves a MIDI value alone.
+// - The expression pedal (slot kPedalSlot, pedal_assign; a BurningBungalow only, Init(hasPedal)) is a primary knob
+//   read from controls[kPedalControl]: what you see is what you get, held by a MIDI write until it moves more than
+//   kPickup, takes its parameter at the first Update, drives with or without FS2, and never cancels the FS2 tap.
+//   Without a jack the slot is always none.
 // Links (params.h): a change of a source (knob or MIDI) writes its targets, except targets on a slot (a knob owns
 // them); a target written over MIDI is held until its source moves more than kPickup of its travel from where it was
 // at the write. A saved power-up value (saved_store.h, Load) is applied before the first Update; a saved link target
@@ -32,8 +36,9 @@ constexpr float kPickup = 0.03f;  // knob travel (0..1) that takes a parameter b
 class Store {
 public:
     // Values = defaults, nothing held, toggles and slots not yet seen (the first Update sets every toggle and
-    // primary parameter).
-    void Init() {
+    // primary parameter). hasPedal: an expression pedal jack (board.h kHasPedal); without one the pedal slot is none.
+    void Init(bool hasPedal) {
+        hasPedal_ = hasPedal;
         for (const ParamDef& d : kParams) {
             value_[d.id] = d.def;
             linkHeld_[d.id] = false;
@@ -73,15 +78,16 @@ public:
         }
     }
 
-    // MIDI/SysEx write: Clamp()ed and held against every slot it is on until that slot's knob moves more than kPickup
-    // from knobs[] as of now (on no slot: held when SW3 or the first Update puts it on one). Returns the stored value.
-    float SetFromMidi(uint8_t id, float v, const float knobs[6]) {
+    // MIDI/SysEx write: Clamp()ed and held against every slot it is on until that slot's control moves more than
+    // kPickup from controls[] as of now (on no slot: held when SW3 or the first Update puts it on one). Returns the
+    // stored value.
+    float SetFromMidi(uint8_t id, float v, const float controls[kControls]) {
         if (id >= kParamCount) return 0.0f;
         value_[id] = Clamp(kParams[id], v);
         bool onSlot = false;
         for (int s = 0; s < kSlots; ++s) {
             if (slot_[s] != id) continue;
-            HoldSlot(s, knobs);
+            HoldSlot(s, controls);
             onSlot = true;
         }
         if (!onSlot && IsAssignable(id)) pendingHold_[id] = true;
@@ -95,9 +101,9 @@ public:
         return value_[id];
     }
 
-    // Every main-loop pass once the controls have settled; shift = FS2 held (debounced). Returns a bitmask: bit s set
-    // = slot s took its parameter back from a hold.
-    uint16_t Update(const float knobs[6], const uint8_t toggles[3], bool shift) {
+    // Every main-loop pass once the controls have settled; controls: knobs 1-6 and the pedal's travel (kControls);
+    // shift = FS2 held (debounced). Returns a bitmask: bit s set = slot s took its parameter back from a hold.
+    uint16_t Update(const float controls[kControls], const uint8_t toggles[3], bool shift) {
         for (int t = 0; t < 3; ++t) {
             if (lastToggle_[t] == toggles[t]) continue;
             const int id = ToggleParam(t);
@@ -115,7 +121,7 @@ public:
         for (int s = 0; s < kSlots; ++s) {
             const float av = value_[SlotAssignId(s)];
             const uint8_t a = uint8_t(std::lround(av));
-            const uint8_t id = ResolveSlot(av, active_);
+            const uint8_t id = s == kPedalSlot && !hasPedal_ ? kNoParam : ResolveSlot(av, active_);
             const bool assignChanged = started_ && a != assign_[s];
             assign_[s] = a;
             if (id == slot_[s]) continue;
@@ -126,7 +132,7 @@ public:
                 continue;
             }
             slotHeld_[s] = assignChanged || pendingHold_[id];
-            slotAnchor_[s] = knobs[s % kKnobs];
+            slotAnchor_[s] = controls[SlotControl(s)];
             landed[nLanded++] = id;
         }
         for (int i = 0; i < nLanded; ++i) pendingHold_[landed[i]] = false;
@@ -135,17 +141,17 @@ public:
         if (shift && !shift_) {
             shiftToggled_ = false;
             for (int k = 0; k < kKnobs; ++k) {
-                shiftAnchor_[k] = knobs[k];
+                shiftAnchor_[k] = controls[k];
                 shiftMoved_[k] = false;
                 if (slot_[kKnobs + k] == kNoParam) continue;
-                HoldSlot(kKnobs + k, knobs);
+                HoldSlot(kKnobs + k, controls);
             }
         } else if (!shift && shift_) {
             bool moved = shiftToggled_;
             for (int k = 0; k < kKnobs; ++k) moved = moved || shiftMoved_[k];
             for (int k = 0; k < kKnobs; ++k) {
                 if (!shiftMoved_[k] || slot_[k] == kNoParam) continue;
-                HoldSlot(k, knobs);
+                HoldSlot(k, controls);
             }
             if (!moved && btctl::ToSosMode(uint8_t(value_[kDelaySosMode])) != btctl::SosMode::kOff)
                 value_[kDelaySos] = value_[kDelaySos] > 0.5f ? 0.0f : 1.0f;
@@ -155,12 +161,13 @@ public:
         uint16_t taken = 0;
         for (int k = 0; k < kKnobs; ++k) {
             if (shift) {
-                if (!shiftMoved_[k] && std::fabs(knobs[k] - shiftAnchor_[k]) > kPickup) shiftMoved_[k] = true;
-                DriveSlot(kKnobs + k, k, knobs, taken);
+                if (!shiftMoved_[k] && std::fabs(controls[k] - shiftAnchor_[k]) > kPickup) shiftMoved_[k] = true;
+                DriveSlot(kKnobs + k, k, controls, taken);
             } else {
-                DriveSlot(k, k, knobs, taken);
+                DriveSlot(k, k, controls, taken);
             }
         }
+        DriveSlot(kPedalSlot, kPedalControl, controls, taken);  // with or without FS2
         return taken;
     }
 
@@ -168,30 +175,31 @@ public:
     void ToggleBypass() { value_[kBypass] = value_[kBypass] > 0.5f ? 0.0f : 1.0f; }
 
 private:
-    // Slot s (knob k) writes its parameter from the knob unless held; a write holds every other slot on the same
-    // parameter that is not held already (re-anchoring a held one would let the writing knob's jitter keep it held).
-    void DriveSlot(int s, int k, const float knobs[6], uint16_t& taken) {
+    // Slot s (control c) writes its parameter from the control unless held; a write holds every other slot on the
+    // same parameter that is not held already (re-anchoring a held one would let the writing control's jitter keep it
+    // held).
+    void DriveSlot(int s, int c, const float controls[kControls], uint16_t& taken) {
         const uint8_t id = slot_[s];
         if (id == kNoParam) return;
         if (slotHeld_[s]) {
-            if (std::fabs(knobs[k] - slotAnchor_[s]) <= kPickup) return;
+            if (std::fabs(controls[c] - slotAnchor_[s]) <= kPickup) return;
             slotHeld_[s] = false;
             taken |= uint16_t(1u << s);
         }
-        const float v = FromNorm(kParams[id], knobs[k]);
+        const float v = FromNorm(kParams[id], controls[c]);
         if (v == value_[id]) return;
         value_[id] = v;
         for (int t = 0; t < kSlots; ++t) {
             if (t == s || slot_[t] != id || slotHeld_[t]) continue;
-            HoldSlot(t, knobs);
+            HoldSlot(t, controls);
         }
         if (IsLinkSource(id)) Relink(id);
     }
 
-    // Slot s held, anchored at its knob's position.
-    void HoldSlot(int s, const float knobs[6]) {
+    // Slot s held, anchored at its control's position.
+    void HoldSlot(int s, const float controls[kControls]) {
         slotHeld_[s] = true;
-        slotAnchor_[s] = knobs[s % kKnobs];
+        slotAnchor_[s] = controls[SlotControl(s)];
     }
 
     bool OnSlot(uint8_t id) const {
@@ -228,13 +236,14 @@ private:
     bool pendingHold_[kParamCount];
     uint8_t slot_[kSlots];    // resolved parameter per slot as of the last Update (kNoParam = none)
     uint8_t assign_[kSlots];  // lround(assignment value) as of the last Update
-    bool slotHeld_[kSlots];   // knob hold, anchored in knob terms
+    bool slotHeld_[kSlots];   // control hold, anchored in control terms
     float slotAnchor_[kSlots];
     bool shift_;                // FS2 as of the last Update
     float shiftAnchor_[kKnobs]; // knob positions at the FS2 press
     bool shiftMoved_[kKnobs];   // the knob moved more than kPickup while FS2 was held
     bool shiftToggled_;         // a toggle changed position while FS2 was held
     bool started_;
+    bool hasPedal_;
     uint8_t lastToggle_[3];
     btctl::Algo active_;
 };

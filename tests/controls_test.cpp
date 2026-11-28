@@ -73,3 +73,11 @@ TEST(ShiftFilter, BounceRestartsCount) {
         ++b;
     }
 }
+
+TEST(PedalTravel, DeadZonesAtHeelAndToe) {
+    EXPECT_EQ(PedalTravel(0.0f), 0.0f);
+    EXPECT_EQ(PedalTravel(kPedalHeel), 0.0f);
+    EXPECT_NEAR(PedalTravel(kPedalToe), 1.0f, 1e-6f);
+    EXPECT_EQ(PedalTravel(1.0f), 1.0f);
+    EXPECT_NEAR(PedalTravel(0.475f), 0.5f, 1e-6f);
+}

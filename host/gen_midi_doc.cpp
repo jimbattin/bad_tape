@@ -21,7 +21,7 @@ const char* ControlName(Control c) {
 }
 
 const char* GroupName(Group g) {
-    static const char* const kNames[] = {"global", "delay", "hall", "plate", "canyon", "eq", "knobs"};
+    static const char* const kNames[] = {"global", "delay", "hall", "plate", "canyon", "eq", "knobs", "midi"};
     return kNames[int(g)];
 }
 
@@ -38,15 +38,18 @@ int main() {
     std::printf("# Bad Tape: MIDI implementation\n\n");
     std::printf("Every parameter of the pedal can be set over the Seed's USB MIDI port: Control Change for the "
                 "parameters with a CC (the factory knob functions, the switches, FS1 and FS2), 14-bit NRPN and SysEx "
-                "for all %d of them. The parameter table `daisy/src/params.h` is the single source of truth; this file "
-                "is generated from it.\n\n",
+                "for all %d of them. A BurningBungalow's MIDI IN jack takes the same CC and NRPN (not SysEx). The "
+                "parameter table `daisy/src/params.h` is the single source of truth; this file is generated from "
+                "it.\n\n",
                 int(kParamCount));
 
     std::printf("## Channels\n\n");
-    std::printf("The pedal receives on all channels (omni) and never sends CC or NRPN: a MIDI change is applied "
-                "silently (the log line `midi NAME = VALUE UNIT` reports the stored value). Changes made on the "
-                "pedal's controls are not sent as MIDI either; with WATCH on, the SysEx link streams every change, "
-                "MIDI included, as VALUE.\n\n");
+    std::printf("USB MIDI receives on all channels (omni). A BurningBungalow's MIDI IN (TRS type A) takes CC and NRPN "
+                "on `midi_in_channel` (0 = all channels, the default; 1-16 one channel) and never SysEx: the SysEx "
+                "link is USB only. A HotHouse has no MIDI IN. The pedal never sends CC or NRPN: a MIDI change is "
+                "applied silently (the log line `midi NAME = VALUE UNIT` reports the stored value). Changes made on "
+                "the pedal's controls are not sent as MIDI either; with WATCH on, the SysEx link streams every "
+                "change, MIDI included, as VALUE.\n\n");
 
     std::printf("## Control Change\n\n");
     std::printf("A CC value 0-127 maps to 0..1 along the parameter's taper (`value/127`, see Tapers). For an on/off "
@@ -69,7 +72,7 @@ int main() {
                 "minimum, 16383 exactly the maximum.\n");
     std::printf("- Data entry is ignored until both CC 99 and CC 98 have been received on that channel. CC 101/100 "
                 "(RPN select) and the null NRPN (99 = 127, 98 = 127) deselect; CC 96/97 (increment/decrement) are "
-                "ignored. Each channel keeps its own selection.\n\n");
+                "ignored. Each channel keeps its own selection, and USB and MIDI IN keep theirs apart.\n\n");
 
     std::printf("## Tapers\n\n");
     std::printf("With `n` in 0..1 (CC `value/127`, NRPN/SysEx `code/16383`):\n\n");
@@ -123,7 +126,7 @@ int main() {
                 "`link: bad param message CC` and gets no reply. Enum bytes in PARAM: taper 0 linear, 1 log, 2 enum, "
                 "3 audio; "
                 "control 0 none, 1-3 SW1-SW3, 4 FS1, 5 FS2; group 0 global, 1 delay, 2 hall, 3 plate, 4 canyon, 5 eq, "
-                "6 knobs.\n\n",
+                "6 knobs, 7 midi.\n\n",
                 int(kParamCount));
 
     const int pickup = int(std::lround(kPickup * 100.0f));
@@ -139,15 +142,22 @@ int main() {
         std::printf("%s knob %d `%s`", s ? "," : "", s + 1, kParams[int(kParams[SlotAssignId(s)].def)].name);
     std::printf("; factory secondaries:");
     bool anySecondary = false;
-    for (int s = kKnobs; s < kSlots; ++s) {
+    for (int s = kKnobs; s < kKnobSlots; ++s) {
         const int id = int(kParams[SlotAssignId(s)].def);
         if (id == kNoParam) continue;
         std::printf("%s knob %d `%s`", anySecondary ? "," : "", s - kKnobs + 1, kParams[id].name);
         anySecondary = true;
     }
-    std::printf("%s. Switch and footswitch parameters and the assignments themselves cannot be assigned (they mean "
-                "none). Any `*_space` id means the active algorithm's Space macro.\n",
+    std::printf("%s. Switch and footswitch parameters, the assignments themselves and `midi_in_channel` cannot be "
+                "assigned (they mean none). Any `*_space` id means the active algorithm's Space macro.\n",
                 anySecondary ? " (the others none)" : " none");
+    std::printf("- Expression pedal (a BurningBungalow only; a HotHouse ignores `pedal_assign`): `pedal_assign` "
+                "chooses the parameter it drives (factory none), heel to toe = 0..1 along the parameter's taper (the "
+                "wiper's %g..%g of its range maps to 0..1). It is a primary knob: what you see is what you get, held "
+                "by a MIDI write until it moves more than %d %% (the log shows `pedal takes NAME`), sets its "
+                "parameter at power-up (an empty jack reads about 1 %%), drives with or without FS2 and never cancels "
+                "the FS2 tap.\n",
+                double(btctl::kPedalHeel), double(btctl::kPedalToe), pickup);
     std::printf("- Primaries are what you see is what you get. A MIDI or SysEx write to a parameter on a slot holds "
                 "it until that slot's knob moves more than %d %% of its travel from where it was at the write; then "
                 "the knob takes the parameter back (the log shows `knob N takes NAME`, or `knob N fs2 takes NAME` for "

@@ -1,9 +1,10 @@
-// Toggle meanings, toggle hysteresis and the FS2 shift debounce. Host-portable (no libDaisy, no allocation), covered
-// by tests/controls_test.cpp. Knob laws to engineering units live in params.h (FromNorm); parameter smoothing in
-// dsp/blocks.h.
+// Toggle meanings, toggle hysteresis, the FS2 shift debounce and the expression pedal's travel. Host-portable (no
+// libDaisy, no allocation), covered by tests/controls_test.cpp. Knob laws to engineering units live in params.h
+// (FromNorm); parameter smoothing in dsp/blocks.h.
 // Toggle positions (board.h): 0 down, 1 middle, 2 up; the enums' values are those positions.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 namespace btctl {
@@ -99,5 +100,14 @@ private:
     bool held_ = false;
     int count_ = 0;
 };
+
+// The expression pedal (BurningBungalow, board.h Pedal(): the wiper 0..1) as travel 0..1: a dead zone at each end so
+// heel reaches 0 and toe 1 for a 10K-50K pedal (BurningBungalow DEVELOPING.md "Scaling The Pedal"; R19 220R caps toe
+// at about 0.978 with 10K). An empty jack reads about 0.04 (1 % travel); there is no plug detection.
+constexpr float kPedalHeel = 0.03f, kPedalToe = 0.92f;
+inline float PedalTravel(float raw) {
+    const float x = (raw - kPedalHeel) * (1.0f / (kPedalToe - kPedalHeel));
+    return std::fmin(std::fmax(x, 0.0f), 1.0f);
+}
 
 }  // namespace btctl

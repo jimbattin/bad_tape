@@ -1,6 +1,6 @@
 # Bad Tape
 
-A guitar pedal on the Electrosmith Daisy Seed in a Cleveland Music Co. HotHouse enclosure: EQ → delay → reverb (the EQ can also sit after the reverb), mono in, the output copied to both jacks. Every parameter is under USB MIDI control, and a browser editor edits, saves and recalls them.
+A guitar pedal on the Electrosmith Daisy Seed in a Cleveland Music Co. HotHouse enclosure (or a BurningBungalow, a HotHouse fork with an expression pedal jack and MIDI IN): EQ → delay → reverb (the EQ can also sit after the reverb), mono in, the output copied to both jacks. Every parameter is under USB MIDI control, and a browser editor edits, saves and recalls them.
 
 ## Repository layout
 
@@ -20,19 +20,22 @@ make test                          # host: build/host/tests + check docs/MIDI.md
 make midi-doc                      # regenerate docs/MIDI.md after any change to daisy/src/params.h
 git submodule update --init --recursive && make -C daisy/libDaisy   # once
 make -C daisy -j                   # firmware (Arm GNU Toolchain 13.3.rel1 on PATH): daisy/build/hothouse/bad_tape.bin
+make -C daisy BOARD=burningbungalow -j   # BurningBungalow firmware: daisy/build/burningbungalow/bad_tape.bin
 BT_USB_PORT=3-3 daisy/tools/flash_when_ready.sh    # DFU flash; sends the running pedal the DFU SysEx first
 uv run daisy/tools/usb_log.py 30 --port 3-3        # the pedal's log for 30 s
 make -C daisy APP=bench -j         # benchmark image (APP=latency: latency image)
 make -C editor test check          # editor tests, tsc, Biome
 ```
 
-The firmware is `APP_TYPE = BOOT_SRAM`: it runs from SRAM, is flashed to QSPI at 0x90040000 and needs the Daisy bootloader (`make -C daisy program-boot`, once per Seed). Pedal hosts are build targets (`BOARD=hothouse`, the only one; others are added in `daisy/Makefile` and `daisy/src/board.h`).
+The firmware is `APP_TYPE = BOOT_SRAM`: it runs from SRAM, is flashed to QSPI at 0x90040000 and needs the Daisy bootloader (`make -C daisy program-boot`, once per Seed). Pedal hosts are build targets (`BOARD=hothouse`, the default, or `BOARD=burningbungalow`; others are added in `daisy/Makefile` and `daisy/src/board.h`). `BOARD=burningbungalow BT_USB_PORT=<path> daisy/tools/flash_when_ready.sh` flashes the BurningBungalow build.
 
-Two Seeds can be attached to this machine, both `0483:5740` "Daisy Seed Built In". Select by USB path: `--port BUS-PORT` for `usb_log.py`, `BT_USB_PORT` for `flash_when_ready.sh` (both refuse to guess with more than one attached). Bad Tape answers `uv run daisy/tools/usb_log.py 3 --identity --port <path>` with `device 62 board 1`; confirm before every flash. In the editor, use the port that reads `LINKED`.
+Two Seeds can be attached to this machine, both `0483:5740` "Daisy Seed Built In". Select by USB path: `--port BUS-PORT` for `usb_log.py`, `BT_USB_PORT` for `flash_when_ready.sh` (both refuse to guess with more than one attached). Bad Tape answers `uv run daisy/tools/usb_log.py 3 --identity --port <path>` with `device 62 board 1` (HotHouse) or `device 62 board 2` (BurningBungalow); confirm before every flash, and flash the build for that board. In the editor, use the port that reads `LINKED`.
 
-## Hardware: HotHouse
+## Hardware: HotHouse and BurningBungalow
 
 Six knobs (two rows of three), three on/off/on toggles SW1–SW3, footswitches FS1/FS2, LED1/LED2, stereo I/O used MIMO: left in, left out copied to right. Pins are in `daisy/src/board.h`. The board layer is our own; Cleveland's GPLv3 `hothouse.cpp` is not vendored.
+
+A BurningBungalow (`BOARD=burningbungalow`, `board.h` `kHasPedal`/`kHasMidiIn`) has the same pins plus an expression pedal jack on D15 (ADC0) and a TRS MIDI IN on USART1 RX D14 (`daisy/src/midi_in.h`; MIDI OUT on D13 is unused). The pedal drives the parameter `pedal_assign` names (factory none) like a primary knob, with or without FS2 (heel/toe dead zones in `controls.h` `PedalTravel`); MIDI IN takes CC and NRPN on `midi_in_channel` (0 omni, the default), never SysEx. A HotHouse ignores both parameters, and the editor shows them only on a pedal whose Identity board is 2.
 
 ## Pedal controls (what you see is what you get)
 
@@ -81,7 +84,7 @@ A five-band parametric. `docs/EQ.md` is the normative spec and `daisy/src/dsp/eq
 ## MIDI and the USB link
 
 - `daisy/src/params.h` is the single source of truth: ids, names, units, ranges, tapers, smoothing, switches, CCs, the knob-slot assignments and the Space links. Ids are fixed: append new parameters, never renumber. Ids are a `uint8_t` up to 254 (255 is `kNoParam`, a knob slot's none). Run `make midi-doc` after every change; `make test` fails while `docs/MIDI.md` is stale.
-- The USB MIDI device takes CC (the factory knob parameters, the switches, FS1 and FS2), 14-bit NRPN (MSB = id >> 7, LSB = id & 0x7F) and SysEx for every parameter. SysEx frames are `F0 7D 62 02 <cmd> … F7` (manufacturer 0x7D non-commercial, device 0x62, link version 02: ids, counts and codes as two 7-bit bytes), specified in `daisy/src/link.h`. DFU is `F0 7D 62 02 06 F7`; `usb_log.py --dfu` also sends the version-01 frame `F0 7D 62 01 06 F7`, so it restarts older firmware. The Identity Reply carries board 1 (HotHouse) and the build id (short commit, `+dirty`). Frames for other devices and version-01 frames are ignored.
+- The USB MIDI device takes CC (the factory knob parameters, the switches, FS1 and FS2), 14-bit NRPN (MSB = id >> 7, LSB = id & 0x7F) and SysEx for every parameter, on every channel; a BurningBungalow's MIDI IN takes the same CC and NRPN on `midi_in_channel`. SysEx frames are `F0 7D 62 02 <cmd> … F7` (manufacturer 0x7D non-commercial, device 0x62, link version 02: ids, counts and codes as two 7-bit bytes), specified in `daisy/src/link.h`. DFU is `F0 7D 62 02 06 F7`; `usb_log.py --dfu` also sends the version-01 frame `F0 7D 62 01 06 F7`, so it restarts older firmware. The Identity Reply carries the board (1 HotHouse, 2 BurningBungalow) and the build id (short commit, `+dirty`). Frames for other devices and version-01 frames are ignored.
 - The pedal sends only SysEx: a CC or NRPN write is applied and logged, never echoed (the Morningstar MC6 Pro takes incoming CCs on its channel as commands and rebooted on the echo). The editor learns of MIDI changes through WATCH.
 - Saved power-up values (editor SAVE) exist only for parameters not on a switch or footswitch (the knob layout included; a knob's primary replaces its saved value at power-up). They live in two QSPI slots (`saved_store.h`; a 256-id payload, the older 128-id payload still read). There are no presets.
 - The status log line reports the callback's CPU load (avg/max ‰) once a second. The bench image times every stage.

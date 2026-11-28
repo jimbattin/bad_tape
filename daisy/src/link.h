@@ -50,8 +50,9 @@
 //   18 SAVED END <count hi> <count lo>
 //                                     the SAVED? answer is complete; count = number of saveable parameters.
 //   Identity Reply F0 7E 7F 06 02 7D 62 00 <board> 00 00 00 00 00 <build id> F7: manufacturer 7D, family 62 00
-//                                     (device byte 62, then 00), member <board> 00 (1 HotHouse, board.h), version
-//                                     00 00 00 00, then the build id: 1-32 printable ASCII bytes, the short git
+//                                     (device byte 62, then 00), member <board> 00 (1 HotHouse, 2 BurningBungalow,
+//                                     board.h), version 00 00 00 00, then the build id: 1-32 printable ASCII bytes,
+//                                     the short git
 //                                     commit with `+dirty` when tracked files differ (e.g. `711fa7c+dirty`), or
 //                                     `unknown` outside git (daisy/Makefile writes it to $(BUILD_DIR)/build_id.c).
 #pragma once
