@@ -76,7 +76,8 @@ select,
 .cpu-bar,
 .statusbar,
 .log,
-.eq-graph svg {
+.eq-graph svg,
+.signal-flow svg {
   background: var(--rh-well);
   border: 1px solid var(--rh-edge);
   box-shadow: var(--rh-sunken);
@@ -374,6 +375,20 @@ select {
   box-shadow:
     inset 1px 1px 0 var(--rh-light),
     1px 1px 0 var(--rh-light);
+  outline: 0.125rem solid transparent;
+  outline-offset: 0.125rem;
+}
+/* A signal flow jump's target (App goTo). */
+.group[data-flash="true"] {
+  animation: group-flash 1.2s ease-out;
+}
+@keyframes group-flash {
+  from {
+    outline-color: var(--rh-accent);
+  }
+  to {
+    outline-color: transparent;
+  }
 }
 .group-title {
   position: absolute;
@@ -722,4 +737,73 @@ select {
   font-weight: 700;
   letter-spacing: 0.12em;
   fill: var(--rh-dim);
+}
+
+/* ---- Signal tab: the signal flow (SignalFlow) ---- */
+
+.signal-flow svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2px;
+  user-select: none;
+}
+.flow-wire {
+  fill: none;
+  stroke: var(--rh-text);
+  stroke-width: 1.5;
+}
+.flow-wire[data-active="false"] {
+  stroke: var(--rh-dim);
+  stroke-dasharray: 4 4;
+  opacity: 0.5;
+}
+.flow-wire[data-kind="bypass"] {
+  stroke: var(--rh-amber);
+}
+.flow-wire[data-kind="out-r"] {
+  stroke: var(--rh-accent);
+}
+.flow-tap {
+  fill: var(--rh-text);
+}
+.flow-box {
+  fill: var(--rh-face);
+  stroke: var(--rh-edge);
+}
+.flow-hit {
+  fill: transparent;
+  stroke: none;
+}
+.flow-node[data-active="false"] {
+  opacity: 0.45;
+}
+.flow-node[data-on="true"] .flow-box {
+  stroke: var(--rh-on);
+}
+.flow-node[role="link"] {
+  cursor: pointer;
+}
+.flow-node[role="link"]:is(:hover, :focus-visible) :is(.flow-box, .flow-hit) {
+  stroke: var(--rh-accent);
+  stroke-width: 2;
+}
+.flow-node:focus {
+  outline: none;
+}
+.flow-title {
+  font-family: var(--rh-ui);
+  font-size: 12px;
+  font-weight: bold;
+  fill: var(--rh-text);
+  pointer-events: none;
+}
+.flow-detail {
+  font-family: var(--rh-mono);
+  font-size: 11px;
+  fill: var(--rh-dim);
+  pointer-events: none;
+}
+.flow-node[data-bypass="true"] .flow-detail {
+  fill: var(--rh-amber);
 }

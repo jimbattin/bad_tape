@@ -18,6 +18,8 @@ interface Props {
   format?: (code: number) => string;
   /** An 8-bit mask: one toggle per bit (BitMask), values shown as bits. */
   mask?: boolean;
+  /** An enum as a menu instead of choice buttons, for labels too long for the buttons. */
+  menu?: boolean;
   /** The knob (1-6) whose primary drives this parameter, if any. */
   knob?: number;
   /** On the expression pedal slot (pedal_assign; a BurningBungalow). */
@@ -81,6 +83,20 @@ export function ParamRow(p: Props) {
         {p.widget ??
           (p.mask ? (
             <BitMask label={p.label} value={index} disabled={off} onChange={(m) => p.onEdit(enumCode(info, m))} />
+          ) : labels && p.menu ? (
+            <select
+              aria-label={p.label}
+              value={String(index)}
+              disabled={off}
+              onChange={(e) => p.onEdit(enumCode(info, Number(e.currentTarget.value)))}
+            >
+              {index < 0 && <option value="-1">—</option>}
+              {labels.map((name, i) => (
+                <option key={name} value={String(i)}>
+                  {capitalise(name)}
+                </option>
+              ))}
+            </select>
           ) : labels ? (
             <Segmented
               label={p.label}

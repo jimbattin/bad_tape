@@ -3,7 +3,7 @@
 // saveable parameter missing here still shows, in the "Other" section of its group's tab (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
-export type TabId = "delay" | "plate" | "hall" | "canyon" | "eq" | "knobs" | "log";
+export type TabId = "delay" | "plate" | "hall" | "canyon" | "eq" | "knobs" | "signal" | "log";
 
 export interface RowDef {
   /** The parameter's name (params.h). */
@@ -15,6 +15,8 @@ export interface RowDef {
   mask?: boolean;
   /** A MIDI channel, 0 omni or 1-16: ChannelSelect. */
   channel?: boolean;
+  /** An enum shown as a menu (ParamRow menu): its labels are too long for choice buttons. */
+  menu?: boolean;
 }
 
 export interface SectionDef {
@@ -247,8 +249,17 @@ export const TABS: TabDef[] = [
       },
     ],
   },
+  {
+    id: "signal",
+    label: "Signal",
+    sections: [{ title: "Outputs", rows: [{ name: "out_r", label: "Out R", menu: true }] }],
+  },
   { id: "log", label: "Log", sections: [] },
 ];
+
+/** A section's element id, the target of the signal flow's jumps. */
+export const sectionId = (tab: TabId, title: string): string =>
+  `sec-${tab}-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
 /** Every laid-out row, in tab order. */
 export const ROWS: readonly RowDef[] = TABS.flatMap((t) => t.sections.flatMap((s) => s.rows));

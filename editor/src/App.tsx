@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AssignSelect } from "./components/AssignSelect";
 import { ChannelSelect, channelText } from "./components/ChannelSelect";
 import { EqGraph } from "./components/EqGraph";
@@ -6,13 +6,15 @@ import { FrontPanel } from "./components/FrontPanel";
 import { LogView } from "./components/LogView";
 import { ParamRow, ParamRowsHead } from "./components/ParamRow";
 import { ParamSection } from "./components/ParamSection";
+import { SignalFlow } from "./components/SignalFlow";
 import { NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
 import { type NavTab, TabNav } from "./components/TabNav";
 import { Toolbar } from "./components/Toolbar";
 import { readEqSettings } from "./eqModel";
 import { assignGroups, assignLabel, assignValue, PEDAL_SLOT, primaryIn, SLOTS, slotName, slotParams } from "./knobs";
-import { ALGO_TABS, type RowDef, type SectionDef, TABS, type TabId, unplacedRows } from "./layout";
+import { ALGO_TABS, type RowDef, type SectionDef, sectionId, TABS, type TabId, unplacedRows } from "./layout";
 import { clear, GROUP, isBurningBungalow, type ParamInfo, save, set } from "./protocol";
+import type { Jump } from "./signalFlow";
 import { effectiveSaved, isEdited, shownAlgo, shownCode, shownValue } from "./state";
 import { usePedal } from "./usePedal";
 import { enumCode, enumIndex, isSaveable, toCode } from "./values";
@@ -26,6 +28,23 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [status, setStatus] = useState<Status>(NO_STATUS);
+  // The signal flow's last jump: the element to scroll to and whether it flashes (a new object per click).
+  const [jump, setJump] = useState<{ id: string; flash: boolean } | null>(null);
+  useEffect(() => {
+    const el = jump && document.getElementById(jump.id);
+    if (!el) return;
+    el.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (jump.flash) {
+      el.removeAttribute("data-flash");
+      void el.offsetWidth; // restarts the animation on a repeated jump
+      el.setAttribute("data-flash", "true");
+      el.addEventListener("animationend", () => el.removeAttribute("data-flash"), { once: true });
+    }
+  }, [jump]);
+  const goTo = (j: Jump) => {
+    setTab(j.tab);
+    setJump({ id: j.section ? sectionId(j.tab, j.section) : "tabpanel", flash: j.section !== undefined });
+  };
 
   const now = Date.now();
   const linked = s.link.linked;
@@ -149,6 +168,7 @@ export function App() {
         label={c.label}
         {...slotProps}
         mask={c.mask}
+        menu={c.menu}
         code={code}
         powerUp={powerUp}
         saved={s.saved.get(info.id)}
@@ -161,12 +181,17 @@ export function App() {
       />
     );
   };
-  const renderSection = (sec: SectionDef) => {
+  const renderSection = (sec: SectionDef, tabId: TabId) => {
     if (sec.board !== undefined && sec.board !== s.board) return null;
     const w = sec.activeWhen;
     const active = w ? shownValue(s, w.name, now) === w.value : undefined;
     return (
-      <ParamSection key={sec.title} title={sec.title} active={s.dumped ? active : undefined}>
+      <ParamSection
+        key={sec.title}
+        id={sectionId(tabId, sec.title)}
+        title={sec.title}
+        active={s.dumped ? active : undefined}
+      >
         {sec.rows.map((r) => renderRow(r, sec.title))}
       </ParamSection>
     );
@@ -187,6 +212,7 @@ export function App() {
       case "eq":
         return shownValue(s, "eq_enable", now) === 1;
       case "knobs":
+      case "signal":
       case "log":
         return undefined;
       case "plate":
@@ -228,6 +254,7 @@ export function App() {
             ) : (
               <>
                 {tab === "eq" && <EqGraph settings={eqSettings} enabled={ready} onSet={onEqSet} />}
+                {tab === "signal" && <SignalFlow s={s} now={now} onJump={goTo} />}
                 {tab === "knobs" && (
                   <div class="tab-note">
                     <p>
@@ -243,7 +270,7 @@ export function App() {
                   </div>
                 )}
                 <ParamRowsHead />
-                {current?.sections.map(renderSection)}
+                {current?.sections.map((sec) => renderSection(sec, current.id))}
                 {extra && <ParamSection title="Other">{extra.map((r) => renderRow(r, "Other"))}</ParamSection>}
               </>
             )}
