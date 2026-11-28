@@ -1,6 +1,6 @@
 # Bad Tape
 
-A guitar pedal on the Electrosmith Daisy Seed in a Cleveland Music Co. HotHouse enclosure (or a BurningBungalow, a HotHouse fork with an expression pedal jack and MIDI IN): EQ → delay → reverb (the EQ can also sit after the reverb), mono in, the output copied to both jacks. Every parameter is under USB MIDI control, and a browser editor edits, saves and recalls them.
+A guitar pedal on the Electrosmith Daisy Seed in a Cleveland Music Co. HotHouse enclosure (or a BurningBungalow, a HotHouse fork with an expression pedal jack and MIDI IN): EQ → delay → reverb (the EQ can also sit after the reverb), mono in, the output on OUT L and, by default, copied to OUT R (`out_r` can put the reverb wet, the delay wet or the dry input there instead). Every parameter is under USB MIDI control, and a browser editor edits, saves and recalls them.
 
 ## Repository layout
 
@@ -33,7 +33,7 @@ Two Seeds can be attached to this machine, both `0483:5740` "Daisy Seed Built In
 
 ## Hardware: HotHouse and BurningBungalow
 
-Six knobs (two rows of three), three on/off/on toggles SW1–SW3, footswitches FS1/FS2, LED1/LED2, stereo I/O used MIMO: left in, left out copied to right. Pins are in `daisy/src/board.h`. The board layer is our own; Cleveland's GPLv3 `hothouse.cpp` is not vendored.
+Six knobs (two rows of three), three on/off/on toggles SW1–SW3, footswitches FS1/FS2, LED1/LED2, stereo I/O used MIMO: left in, OUT L the chain, OUT R per `out_r` (default a copy of OUT L). Pins are in `daisy/src/board.h`. The board layer is our own; Cleveland's GPLv3 `hothouse.cpp` is not vendored.
 
 A BurningBungalow (`BOARD=burningbungalow`, `board.h` `kHasPedal`/`kHasMidiIn`) has the same pins plus an expression pedal jack on D15 (ADC0) and a TRS MIDI IN on USART1 RX D14 (`daisy/src/midi_in.h`; MIDI OUT on D13 is unused). The pedal drives the parameter `pedal_assign` names (factory none) like a primary knob, with or without FS2 (heel/toe dead zones in `controls.h` `PedalTravel`); MIDI IN takes CC and NRPN on `midi_in_channel` (0 omni, the default), never SysEx. A HotHouse ignores both parameters, and the editor shows them only on a pedal whose Identity board is 2.
 
@@ -60,7 +60,7 @@ A MIDI write holds a parameter on a knob slot until that knob moves more than 3 
 
 ## Signal flow
 
-The formulas are in `daisy/README.md` "Signal flow" and the code is `daisy/src/dsp/engine.h`. The reverb's input is the `routing` parameter (MIDI only): delay wet, delay mix (default) or dry. Knobs 1 and 2 are equal-power mixes (knob 2's equal point is at 75 %). In bypass the dry input is never equalised or crushed.
+The formulas are in `daisy/README.md` "Signal flow" and the code is `daisy/src/dsp/engine.h`. The reverb's input is the `routing` parameter (MIDI only): delay wet, delay mix (default) or dry. OUT R is the `out_r` parameter (MIDI and editor, saveable): left (a copy of OUT L, default), the reverb's 100 % wet (no knob 2, no post EQ), the delay's 100 % wet (before the mixes) or the raw input, crossfaded over 20 ms. Knobs 1 and 2 are equal-power mixes (knob 2's equal point is at 75 %). In bypass the dry input is never equalised or crushed.
 
 ## Delay
 

@@ -152,15 +152,24 @@ struct EngineRig {
                btdsp::ReverbPool{fast.data(), slow.data()});
     }
     void Set(uint8_t id, float v) { e.SetParam(id, v); }
-    void Process(const float* in, float* out, size_t n) { e.Process(in, out, n); }
+    void Process(const float* in, float* out, size_t n) { e.Process(in, out, nullptr, n); }
     // in[from, to) into out, in blocks of block.
     void Feed(const std::vector<float>& in, std::vector<float>& out, size_t from, size_t to, size_t block = kBlock) {
-        for (size_t i = from; i < to; i += block) e.Process(in.data() + i, out.data() + i, std::min(block, to - i));
+        for (size_t i = from; i < to; i += block)
+            e.Process(in.data() + i, out.data() + i, nullptr, std::min(block, to - i));
     }
     // in through the chain, in kBlock blocks.
     std::vector<float> Render(const std::vector<float>& in) {
         std::vector<float> out(in.size());
         Feed(in, out, 0, in.size());
+        return out;
+    }
+    // in through the chain in blocks of block: OUT L returned, OUT R into right.
+    std::vector<float> Render(const std::vector<float>& in, std::vector<float>& right, size_t block = kBlock) {
+        std::vector<float> out(in.size());
+        right.assign(in.size(), 0.0f);
+        for (size_t i = 0; i < in.size(); i += block)
+            e.Process(in.data() + i, out.data() + i, right.data() + i, std::min(block, in.size() - i));
         return out;
     }
 };

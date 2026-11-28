@@ -75,7 +75,7 @@ BT_DTCM PassReverb gPassReverb;
 BT_DTCM btdsp::HalfRateReverb gResample;
 BT_DTCM btctl::ToggleFilter gToggleFilter[3];
 BT_DTCM float gNoise[kBlockSize * kNoiseBlocks];
-BT_DTCM float gL[kBlockSize], gR[kBlockSize], gOut[kBlockSize];
+BT_DTCM float gL[kBlockSize], gR[kBlockSize], gOut[kBlockSize], gOutR[kBlockSize];
 BT_SDRAM_BANK float gDelayMem[btdsp::kDelaySamples];
 BT_SDRAM float gSosMem[btdsp::kSosSamples];
 BT_SDRAM float gReverbSlow[btdsp::kReverbSlowFloats];
@@ -132,16 +132,16 @@ BT_ITCM void blockEqSweep(int k, const float* in) {
     blockEq(k, in);
 }
 // The whole chain.
-BT_ITCM void blockEngine(int, const float* in) { gEngine.Process(in, gOut, kBlockSize); }
+BT_ITCM void blockEngine(int, const float* in) { gEngine.Process(in, gOut, gOutR, kBlockSize); }
 // The whole chain, SW3 moved to the Plate at measured block 0.
 BT_ITCM void blockEngineSw3(int k, const float* in) {
     if (k == 0) gEngine.SetParam(btparam::kReverbAlgo, 0.0f);
-    gEngine.Process(in, gOut, kBlockSize);
+    gEngine.Process(in, gOut, gOutR, kBlockSize);
 }
 // The whole chain, knob 4 swept 10 <-> 2000 ms every kSweepBlocks.
 BT_ITCM void blockEngineTimeSweep(int k, const float* in) {
     if (k % kSweepBlocks == 0) gEngine.SetParam(btparam::kDelayTime, (k / kSweepBlocks) & 1 ? 10.0f : 2000.0f);
-    gEngine.Process(in, gOut, kBlockSize);
+    gEngine.Process(in, gOut, gOutR, kBlockSize);
 }
 // The whole chain, the EQ's five gains flipped between +-12 dB every kSweepBlocks.
 BT_ITCM void blockEngineEqSweep(int k, const float* in) {
@@ -149,7 +149,7 @@ BT_ITCM void blockEngineEqSweep(int k, const float* in) {
         const float g = (k / kSweepBlocks) & 1 ? -12.0f : 12.0f;
         for (uint8_t id : btdsp::eq::kGainId) gEngine.SetParam(id, g);
     }
-    gEngine.Process(in, gOut, kBlockSize);
+    gEngine.Process(in, gOut, gOutR, kBlockSize);
 }
 
 // block(k, in) once per block, k from -kWarmBlocks. Logs the average and maximum cycles of the measured blocks. noipa:
@@ -236,7 +236,8 @@ void initEngine(int mode, int algo) {
 
 // The whole chain, untimed, for blocks.
 void preRoll(int blocks) {
-    for (int k = 0; k < blocks; ++k) gEngine.Process(gNoise + size_t(k % kNoiseBlocks) * kBlockSize, gOut, kBlockSize);
+    for (int k = 0; k < blocks; ++k)
+        gEngine.Process(gNoise + size_t(k % kNoiseBlocks) * kBlockSize, gOut, gOutR, kBlockSize);
 }
 
 void runPass(unsigned pass) {

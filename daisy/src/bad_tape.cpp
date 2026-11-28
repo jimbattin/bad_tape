@@ -1,5 +1,5 @@
 // Bad Tape pedal firmware (HotHouse or BurningBungalow, board.h): EQ -> delay -> reverb, or delay -> reverb -> EQ
-// (eq_position; dsp/engine.h), on the left input, copied to both outputs (MIMO). The controls, the LEDs and the log
+// (eq_position; dsp/engine.h), on the left input: OUT L the chain, OUT R per out_r. The controls, the LEDs and the log
 // lines are documented in daisy/README.md, the MIDI and SysEx protocol in docs/MIDI.md.
 //
 // Two threads of control:
@@ -187,8 +187,7 @@ BT_ITCM void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffe
 
     float peak = 0.0f;
     for (size_t i = 0; i < size; i++) peak = std::fmax(peak, std::fabs(in[0][i]));
-    gEngine.Process(in[0], out[0], size);
-    std::copy(out[0], out[0] + size, out[1]);
+    gEngine.Process(in[0], out[0], out[1], size);
 
     if (gPeakReset.exchange(false, std::memory_order_relaxed)) gPeakAcc = 0.0f;
     gPeakAcc = std::fmax(gPeakAcc, peak);

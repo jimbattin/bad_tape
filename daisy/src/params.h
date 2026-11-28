@@ -67,7 +67,7 @@ enum ParamId : uint8_t {
     kDelayTapeScope, kDelayBbdScope,
     kEqMidGain3, kEqMidFreq3, kEqMidQ3,
     kDelaySosMode, kDelaySos, kDelaySosLength, kDelaySosRatio, kDelaySosFeedback, kDelaySosLevel,
-    kPedalAssign, kMidiInChannel,
+    kPedalAssign, kMidiInChannel, kOutR,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -284,6 +284,10 @@ inline constexpr ParamDef kParams[] = {
     // MIDI IN (BurningBungalow's TRS jack): the channel its CC and NRPN are taken on, 0 = every channel (omni). USB
     // MIDI is always omni. Ignored on a HotHouse.
     {kMidiInChannel,        "midi_in_channel",        "0 omni, 1-16 channel", 0, 16, 0,       E, 0,  N_, 0,  Mi},
+    // OUT R, the right output jack (btctl::OutR; MIDI and editor only): left, a copy of OUT L (the default); reverb wet,
+    // the reverb's 100 % wet (its input still follows routing), after neither knob 2 nor a post EQ; delay wet, the delay's
+    // 100 % wet, before the mixes and a post EQ; dry, the raw input (no EQ, no input colors). A change crossfades.
+    {kOutR,                 "out_r",                  "0 left, 1 reverb wet, 2 delay wet, 3 dry", 0, 3, 0, E, 0, N_, 0, Gl},
 };
 // clang-format on
 }  // namespace detail

@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
     std::vector<float> y(x.size());
     for (size_t i = 0; i < x.size(); i += block) {
         const size_t n = x.size() - i < block ? x.size() - i : block;
-        engine.Process(x.data() + i, y.data() + i, n);
+        engine.Process(x.data() + i, y.data() + i, nullptr, n);
     }
     if (!btwav::WriteWavFloat(outPath, y.data(), y.size(), kRate, err)) {
         std::fprintf(stderr, "render: %s\n", err.c_str());

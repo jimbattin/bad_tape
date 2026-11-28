@@ -27,6 +27,10 @@
 // Routing (MIDI only) selects the reverb's input with a kRouteRampS crossfade: the delay's 100 % wet, the delay mix
 // (default) or the dry input (through the EQ when pre, and the input colors).
 //
+// OUT R (out_r, MIDI and editor only) with a kRouteRampS crossfade: a copy of OUT L (default); the reverb's 100 % wet
+// (its input still follows routing), after neither knob 2 nor a post EQ; the delay's 100 % wet, before the mixes and a
+// post EQ; or the raw input (no EQ, no input colors). Bypass does not change it: the wets carry the spilling tails.
+//
 // SW3 switch: the three algorithms share one pool (reverb_pool.h), which the engine owns: it zeroes it at Init, and an
 // SW3 change ramps the reverb's input and wet down over kAlgoFadeSamples, zeroes the pool in slices of
 // kPoolClearPerSample floats per sample (kAlgoClearSamples, the wet silent; the old tail is lost), swaps the algorithm
@@ -102,8 +106,9 @@ public:
     }
     float Param(uint8_t id) const { return id < btparam::kParamCount ? param_[id] : 0.0f; }
 
-    // Any n; in == out allowed.
-    BT_ITCM void Process(const float* in, float* out, size_t n) {
+    // Any n. outR: OUT R per out_r, or nullptr for the left only (host render, tests); in may equal outL or outR (it
+    // is copied into xs per chunk before any write).
+    BT_ITCM void Process(const float* in, float* outL, float* outR, size_t n) {
         UpdateTargets();
         if (!primed_) Prime();
         for (size_t i0 = 0, k = 0; i0 < n; i0 += k) {
@@ -112,7 +117,7 @@ public:
             const bool fadingOut = !clearing && want_ != active_;
             const bool eqPost = eq_.Post();
             constexpr float kFade = float(kAlgoFadeSamples);
-            float xs[kChunk], dm[kChunk], mw[kChunk], bs[kChunk], sg[kChunk], rin[kChunk], wet[kChunk];
+            float xs[kChunk], dm[kChunk], mw[kChunk], dw[kChunk], bs[kChunk], sg[kChunk], rin[kChunk], wet[kChunk];
             for (size_t i = 0; i < k; ++i) {  // in is copied here, so in == out is fine
                 const float raw = in[i0 + i];
                 const float x = delay_.ColorInput(eqPost ? raw : eq_.Process(raw));
@@ -128,6 +133,7 @@ public:
                 else if (fade_ < kAlgoFadeSamples) g = float(++fade_) / kFade;
                 xs[i] = raw;
                 dm[i] = d;
+                dw[i] = w;
                 mw[i] = gw * w;
                 bs[i] = b;
                 sg[i] = g;
@@ -145,8 +151,12 @@ public:
                 const float rw = reverbMix_.wet.Process(reverbMix_.wetT) * wet[i] * sg[i];
                 const float y = reverbMix_.dry.Process(reverbMix_.dryT) * dm[i] + rw;
                 // bypass: dry at unity (never equalised or crushed) + tails
-                out[i0 + i] = eqPost ? eq_.Process((1.0f - bs[i]) * y + bs[i] * (mw[i] + rw)) + bs[i] * xs[i]
-                                     : (1.0f - bs[i]) * y + bs[i] * (xs[i] + mw[i] + rw);
+                const float l = eqPost ? eq_.Process((1.0f - bs[i]) * y + bs[i] * (mw[i] + rw)) + bs[i] * xs[i]
+                                       : (1.0f - bs[i]) * y + bs[i] * (xs[i] + mw[i] + rw);
+                outL[i0 + i] = l;
+                if (outR)
+                    outR[i0 + i] = outL_.Process(outLT_) * l + outRev_.Process(outRevT_) * (wet[i] * sg[i]) +
+                                   outDel_.Process(outDelT_) * dw[i] + outDry_.Process(outDryT_) * xs[i];
             }
         }
     }
@@ -154,7 +164,7 @@ public:
 private:
     static constexpr size_t kChunk = 48;  // samples per reverb call
     static_assert(kChunk <= HalfRateReverb::kMaxBlock, "a chunk fits the resampler");
-    static constexpr float kRouteRampS = 0.02f;  // routing crossfade (the reverb's input)
+    static constexpr float kRouteRampS = 0.02f;  // routing and out_r crossfades
 
     // An equal-power mix's smoothed dry and wet gains and their targets.
     struct MixGains {
@@ -224,6 +234,11 @@ private:
         toWetT_ = route == btctl::Routing::kWet ? 1.0f : 0.0f;
         toMixT_ = route == btctl::Routing::kMix ? 1.0f : 0.0f;
         toDryT_ = route == btctl::Routing::kDry ? 1.0f : 0.0f;
+        const btctl::OutR r = btctl::ToOutR(uint8_t(param_[kOutR]));
+        outLT_ = r == btctl::OutR::kLeft ? 1.0f : 0.0f;
+        outRevT_ = r == btctl::OutR::kReverbWet ? 1.0f : 0.0f;
+        outDelT_ = r == btctl::OutR::kDelayWet ? 1.0f : 0.0f;
+        outDryT_ = r == btctl::OutR::kDry ? 1.0f : 0.0f;
         want_ = btctl::ToAlgo(uint8_t(param_[kReverbAlgo]));
     }
 
@@ -238,6 +253,10 @@ private:
         toWet_.Init(fs_, kRouteRampS, toWetT_);
         toMix_.Init(fs_, kRouteRampS, toMixT_);
         toDry_.Init(fs_, kRouteRampS, toDryT_);
+        outL_.Init(fs_, kRouteRampS, outLT_);
+        outRev_.Init(fs_, kRouteRampS, outRevT_);
+        outDel_.Init(fs_, kRouteRampS, outDelT_);
+        outDry_.Init(fs_, kRouteRampS, outDryT_);
         by_.Init(fs_, kEnableRampS, byT_);
         primed_ = true;
     }
@@ -309,6 +328,8 @@ private:
     MixGains reverbMix_;           // knob 2
     float toWetT_ = 0.0f, toMixT_ = 1.0f, toDryT_ = 0.0f, byT_ = 0.0f;
     Ramp toWet_, toMix_, toDry_;  // routing: the reverb-input gains
+    float outLT_ = 1.0f, outRevT_ = 0.0f, outDelT_ = 0.0f, outDryT_ = 0.0f;
+    Ramp outL_, outRev_, outDel_, outDry_;  // out_r: OUT R's source gains
     Ramp by_;                     // bypass
 };
 
