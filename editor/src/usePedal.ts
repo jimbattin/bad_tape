@@ -1,11 +1,11 @@
-// The pedal link's lifecycle: the reducer state it feeds, the sync requests on (re)link and their retries, and the
-// SAVE/CLEAR round trip.
+// The pedal link's lifecycle: the reducer state it feeds, the sync requests on (re)link (Identity, DUMP, SAVED?,
+// WATCH) and their retries, and the SAVE/CLEAR round trip.
 import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import { PedalLink } from "./link";
-import { dump, isBootLine, STORE, savedQuery, storeText, watch } from "./protocol";
+import { dump, identityRequest, isBootLine, STORE, savedQuery, storeText, watch } from "./protocol";
 import { type Action, initial, reducer, type State } from "./state";
 
-/** A DUMP or SAVED? that has not completed this long after its request is sent again. */
+/** An Identity Request, DUMP or SAVED? that has not been answered this long after its request is sent again. */
 const RETRY_MS = 3000;
 /** A boot line this soon after a sync request does not start another (the first line of a new link is one). */
 const SYNC_GAP_MS = 500;
@@ -13,13 +13,15 @@ const SYNC_GAP_MS = 500;
 const STORE_TIMEOUT_MS = 5000;
 
 interface SyncTimes {
+  identity: number;
   dump: number;
   saved: number;
 }
 
-/** Asks a (re)linked pedal for its table, its saved values and its VALUE stream. */
+/** Asks a (re)linked pedal for its board, its table, its saved values and its VALUE stream. */
 function requestSync(link: PedalLink, last: SyncTimes): void {
-  last.dump = last.saved = Date.now();
+  last.identity = last.dump = last.saved = Date.now();
+  link.send(identityRequest());
   link.send(dump());
   link.send(savedQuery());
   link.send(watch(true));
@@ -38,7 +40,7 @@ export function usePedal(): Pedal {
   const [s, dispatch] = useReducer(reducer, initial);
   const sRef = useRef(s);
   sRef.current = s;
-  const lastSync = useRef<SyncTimes>({ dump: 0, saved: 0 });
+  const lastSync = useRef<SyncTimes>({ identity: 0, dump: 0, saved: 0 });
   const storeWaiter = useRef<((status: number) => void) | null>(null);
 
   useEffect(() => {
@@ -56,6 +58,10 @@ export function usePedal(): Pedal {
       dispatch({ type: "tick", now });
       const cur = sRef.current;
       if (!cur.link.linked) return;
+      if (cur.board === null && now - lastSync.current.identity >= RETRY_MS) {
+        lastSync.current.identity = now;
+        link.send(identityRequest());
+      }
       if (!cur.dumped && now - lastSync.current.dump >= RETRY_MS) {
         lastSync.current.dump = now;
         link.send(dump());

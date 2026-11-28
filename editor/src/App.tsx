@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import { AssignSelect } from "./components/AssignSelect";
+import { ChannelSelect, channelText } from "./components/ChannelSelect";
 import { EqGraph } from "./components/EqGraph";
 import { FrontPanel } from "./components/FrontPanel";
 import { LogView } from "./components/LogView";
@@ -9,12 +10,12 @@ import { NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
 import { type NavTab, TabNav } from "./components/TabNav";
 import { Toolbar } from "./components/Toolbar";
 import { readEqSettings } from "./eqModel";
-import { assignGroups, assignLabel, assignValue, primaryIn, SLOTS, slotName, slotParams } from "./knobs";
+import { assignGroups, assignLabel, assignValue, PEDAL_SLOT, primaryIn, SLOTS, slotName, slotParams } from "./knobs";
 import { ALGO_TABS, type RowDef, type SectionDef, TABS, type TabId, unplacedRows } from "./layout";
-import { clear, GROUP, type ParamInfo, save, set } from "./protocol";
+import { clear, GROUP, isBurningBungalow, type ParamInfo, save, set } from "./protocol";
 import { effectiveSaved, isEdited, shownAlgo, shownCode, shownValue } from "./state";
 import { usePedal } from "./usePedal";
-import { isSaveable, toCode } from "./values";
+import { enumCode, enumIndex, isSaveable, toCode } from "./values";
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const valueCount = (n: number): string => `${n} value${n === 1 ? "" : "s"}`;
@@ -30,10 +31,12 @@ export function App() {
   const linked = s.link.linked;
   const ready = linked && s.dumped && s.savedDone && busy === null;
   const saveable = useMemo(() => s.params.filter((p): p is ParamInfo => p !== undefined && isSaveable(p)), [s.params]);
-  const slots = slotParams(s.params, (id) => shownCode(s, id, now));
+  const bungalow = isBurningBungalow(s.board);
+  const slots = slotParams(s.params, (id) => shownCode(s, id, now), bungalow);
   const groups = useMemo(() => assignGroups(s.params), [s.params]);
-  // A parameter on a primary slot is the knob's: the knob sets it at power-up, so its value is not stored.
-  const stored = saveable.filter((p) => primaryIn(slots, p.id) === undefined);
+  // A parameter on a primary slot or the pedal is the control's: it sets it at power-up, so its value is not stored.
+  const onPedal = (id: number): boolean => slots[PEDAL_SLOT]?.id === id;
+  const stored = saveable.filter((p) => primaryIn(slots, p.id) === undefined && !onPedal(p.id));
 
   // One store operation at a time.
   const act = async (label: string, fn: () => Promise<string>): Promise<void> => {
@@ -109,8 +112,19 @@ export function App() {
     if (!info) return null;
     const powerUp = effectiveSaved(s, info.id);
     const code = shownCode(s, info.id, now);
-    const slotProps =
-      info.group === GROUP.knobs
+    const slotProps = c.channel
+      ? {
+          widget: (
+            <ChannelSelect
+              label={`${sectionTitle} ${c.label}`}
+              value={code === undefined ? 0 : enumIndex(info, code)}
+              disabled={!ready || code === undefined}
+              onSelect={(n) => onEdit(info.id, enumCode(info, n))}
+            />
+          ),
+          format: (v: number) => channelText(enumIndex(info, v)),
+        }
+      : info.group === GROUP.knobs
         ? {
             widget: (
               <AssignSelect
@@ -123,7 +137,11 @@ export function App() {
             ),
             format: (v: number) => assignLabel(s.params[assignValue(s.params, info, v)]?.name ?? ""),
           }
-        : { knob: primaryIn(slots, info.id), link: slots.some((p) => p?.id === info.id) ? undefined : c.link };
+        : {
+            knob: primaryIn(slots, info.id),
+            pedal: onPedal(info.id),
+            link: slots.some((p) => p?.id === info.id) ? undefined : c.link,
+          };
     return (
       <ParamRow
         key={c.name}
@@ -144,6 +162,7 @@ export function App() {
     );
   };
   const renderSection = (sec: SectionDef) => {
+    if (sec.board !== undefined && sec.board !== s.board) return null;
     const w = sec.activeWhen;
     const active = w ? shownValue(s, w.name, now) === w.value : undefined;
     return (
@@ -215,6 +234,8 @@ export function App() {
                       Hold FS2 and turn a knob to set its FS2 parameter. That knob's primary keeps its value until the
                       knob moves more than 3 % again without FS2. Switches and footswitches are fixed. Save stores the
                       layout as the power-up layout.
+                      {bungalow &&
+                        " The expression pedal drives its parameter like a knob, with or without FS2; leave it on None to ignore it. MIDI IN takes CC and NRPN on its channel; USB takes every channel."}
                     </p>
                     <button type="button" class="btn" disabled={!ready || !layoutChanged} onClick={onFactoryLayout}>
                       Factory layout

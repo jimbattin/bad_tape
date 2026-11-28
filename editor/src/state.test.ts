@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { NO_LINK } from "./link";
-import type { ParamInfo } from "./protocol";
+import { BOARD, type ParamInfo } from "./protocol";
 import { initial, isOverridden, reducer, type State } from "./state";
 import { toCode } from "./values";
 
@@ -73,5 +73,32 @@ describe("editor overrides of pedal controls", () => {
     const s = value(start(), assign.id, toCode(assign, plain.id), 1000);
     expect(isOverridden(edited(s, knob.id, 12000), knob.id)).toBe(false);
     expect(isOverridden(edited(s, plain.id, 12000), plain.id)).toBe(true);
+  });
+});
+
+describe("the pedal's board", () => {
+  const identity = (s: State, board: number) =>
+    reducer(s, { type: "msg", msg: { kind: "identity", board, build: "abc1234" }, now: 0 });
+  // pedal_assign drives delay_tape_wow (plain: on no knob slot).
+  const pedalInfo: ParamInfo = { ...assignInfo, id: 137, name: "pedal_assign" };
+  const pedalAssign: ParamInfo = { ...pedalInfo, defCode: toCode(pedalInfo, plain.id) };
+  const withPedal = (board: number) =>
+    identity(
+      reducer(start(), { type: "msg", msg: { kind: "param", info: pedalAssign, code: pedalAssign.defCode }, now: 0 }),
+      board,
+    );
+
+  test("an Identity Reply sets the board and losing the link forgets it", () => {
+    const s = identity(start(), BOARD.burningBungalow);
+    expect(s.board).toBe(BOARD.burningBungalow);
+    expect(reducer(s, { type: "link", snap: { ...linked, linked: false } }).board).toBeNull();
+  });
+
+  test("on a BurningBungalow a local edit of the pedal's parameter marks it", () => {
+    expect(isOverridden(edited(withPedal(BOARD.burningBungalow), plain.id, 12000), plain.id)).toBe(true);
+  });
+
+  test("on a HotHouse the pedal assignment is ignored", () => {
+    expect(isOverridden(edited(withPedal(BOARD.hothouse), plain.id, 12000), plain.id)).toBe(false);
   });
 });

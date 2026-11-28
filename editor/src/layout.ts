@@ -1,7 +1,7 @@
 // Where each saveable parameter sits in the editor: tabs of sections of rows, after the pedal's parameter table
 // (daisy/src/params.h; layout.test.ts checks every saveable parameter of docs/MIDI.md appears exactly once). A
 // saveable parameter missing here still shows, in the "Other" section of its group's tab (unplacedRows).
-import { GROUP, type ParamInfo } from "./protocol";
+import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
 export type TabId = "delay" | "plate" | "hall" | "canyon" | "eq" | "knobs" | "log";
 
@@ -13,6 +13,8 @@ export interface RowDef {
   link?: string;
   /** An 8-bit mask: one toggle button per bit (BitMask). */
   mask?: boolean;
+  /** A MIDI channel, 0 omni or 1-16: ChannelSelect. */
+  channel?: boolean;
 }
 
 export interface SectionDef {
@@ -20,6 +22,8 @@ export interface SectionDef {
   rows: RowDef[];
   /** The section is in use while this enum parameter has this value; otherwise it is dimmed. */
   activeWhen?: { name: string; value: number };
+  /** Shown only on a pedal whose Identity board byte is this (protocol.ts BOARD). */
+  board?: number;
 }
 
 interface TabDef {
@@ -230,10 +234,18 @@ export const TABS: TabDef[] = [
   {
     id: "knobs",
     label: "Knobs",
-    sections: [1, 2, 3, 4, 5, 6].map((k) => ({
-      title: `Knob ${k}`,
-      rows: [row(`knob_${k}_primary`, "Primary"), row(`knob_${k}_secondary`, "FS2")],
-    })),
+    sections: [
+      ...[1, 2, 3, 4, 5, 6].map((k) => ({
+        title: `Knob ${k}`,
+        rows: [row(`knob_${k}_primary`, "Primary"), row(`knob_${k}_secondary`, "FS2")],
+      })),
+      { title: "Expression pedal", board: BOARD.burningBungalow, rows: [row("pedal_assign", "Parameter")] },
+      {
+        title: "MIDI IN",
+        board: BOARD.burningBungalow,
+        rows: [{ name: "midi_in_channel", label: "Channel", channel: true }],
+      },
+    ],
   },
   { id: "log", label: "Log", sections: [] },
 ];
@@ -251,6 +263,7 @@ const TAB_OF_GROUP: Record<number, TabId> = {
   [GROUP.canyon]: "canyon",
   [GROUP.eq]: "eq",
   [GROUP.knobs]: "knobs",
+  [GROUP.midi]: "knobs",
 };
 
 /** Saveable parameters the layout does not place, by their group's tab, labelled with their name. */

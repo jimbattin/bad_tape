@@ -1,20 +1,23 @@
-// The knob slots (daisy/src/params.h knob_N_primary / knob_N_secondary): each holds the id of the parameter knob N
-// drives without FS2 (primary) or with FS2 held (secondary). A port of params.h IsAssignable and ResolveSlot.
+// The knob slots (daisy/src/params.h knob_N_primary / knob_N_secondary) and the expression pedal's (pedal_assign, a
+// BurningBungalow only): each holds the id of the parameter knob N drives without FS2 (primary) or with FS2 held
+// (secondary), or the pedal drives. A port of params.h IsAssignable and ResolveSlot.
 import { ALGO_TABS, TABS } from "./layout";
 import { GROUP, type ParamInfo } from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 export const NO_PARAM = 255;
 export const KNOBS = 6;
-/** Slot s: 0..KNOBS-1 the primary of knob s+1, KNOBS..2*KNOBS-1 the FS2 parameter of knob s-KNOBS+1. */
-export const SLOTS = 2 * KNOBS;
+/** The expression pedal's slot (params.h kPedalSlot). */
+export const PEDAL_SLOT = 2 * KNOBS;
+/** Slot s: 0..KNOBS-1 the primary of knob s+1, KNOBS..2*KNOBS-1 the FS2 parameter of knob s-KNOBS+1, PEDAL_SLOT the pedal. */
+export const SLOTS = 2 * KNOBS + 1;
 export const slotName = (s: number): string =>
-  s < KNOBS ? `knob_${s + 1}_primary` : `knob_${s - KNOBS + 1}_secondary`;
+  s === PEDAL_SLOT ? "pedal_assign" : s < KNOBS ? `knob_${s + 1}_primary` : `knob_${s - KNOBS + 1}_secondary`;
 /** The Space macros; index = reverb_algo. */
 export const SPACE: readonly string[] = ALGO_TABS.map((t) => `${t}_space`);
 type CodeOf = (id: number) => number | undefined;
 
-const isAssignable = (p: ParamInfo): boolean => p.control === 0 && p.group !== GROUP.knobs;
+const isAssignable = (p: ParamInfo): boolean => p.control === 0 && p.group !== GROUP.knobs && p.group !== GROUP.midi;
 /** One of the three `*_space` macros: on a slot it means the active algorithm's Space. */
 export const isSpace = (name: string): boolean => SPACE.includes(name);
 
@@ -29,13 +32,17 @@ export function assignValue(params: ParamTable, info: ParamInfo, code: number): 
 /** Each slot's driven parameter (index = slot); undefined = none or not yet dumped. */
 export type Slots = readonly (ParamInfo | undefined)[];
 
-/** Each slot's driven parameter, as params.h ResolveSlot (Space → SPACE[reverb_algo]). */
-export function slotParams(params: ParamTable, codeOf: CodeOf): Slots {
+/**
+ * Each slot's driven parameter, as params.h ResolveSlot (Space → SPACE[reverb_algo]); the pedal slot only when the
+ * pedal has the jack (`pedal`: a BurningBungalow), as param_store.h.
+ */
+export function slotParams(params: ParamTable, codeOf: CodeOf, pedal: boolean): Slots {
   const algoInfo = paramNamed(params, "reverb_algo");
   const algoCode = algoInfo && codeOf(algoInfo.id);
   const algo = algoInfo && algoCode !== undefined ? Math.round(fromCode(algoInfo, algoCode)) : 1;
   const space = paramNamed(params, SPACE[algo] ?? "hall_space");
   return Array.from({ length: SLOTS }, (_, s) => {
+    if (s === PEDAL_SLOT && !pedal) return undefined;
     const info = paramNamed(params, slotName(s));
     const code = info && codeOf(info.id);
     if (!info || code === undefined) return undefined;
@@ -49,10 +56,6 @@ export function primaryIn(slots: Slots, id: number): number | undefined {
   const k = slots.slice(0, KNOBS).findIndex((p) => p?.id === id);
   return k < 0 ? undefined : k + 1;
 }
-
-/** The knob (1-6) whose primary drives id, the lowest knob if several; undefined if none. */
-export const primaryKnob = (params: ParamTable, codeOf: CodeOf, id: number): number | undefined =>
-  primaryIn(slotParams(params, codeOf), id);
 
 /** Each laid-out row's place: name → "<section> · <row>" on the Delay tab, "<tab> <section> · <row>" elsewhere. */
 const PLACE = new Map(

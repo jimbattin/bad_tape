@@ -4,6 +4,7 @@ import {
   droppedSince,
   dump,
   hello,
+  identityRequest,
   isBootLine,
   type ParamInfo,
   parseLoad,
@@ -80,6 +81,14 @@ test("other frames and wrong lengths are null", () => {
   expect(parseMessage(frame(0x13, 1, 2))).toBeNull();
   expect(parseMessage(frame(0x16, 1, 2, 0, 0))).toBeNull();
   expect(parseMessage(frame(0x15))).toBeNull();
+});
+
+test("Identity Request and the pedal's Identity Reply", () => {
+  expect(identityRequest()).toEqual([0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7]);
+  const reply = (device: number) =>
+    Uint8Array.from([0xf0, 0x7e, 0x7f, 0x06, 0x02, 0x7d, device, 0x00, 0x02, 0, 0, 0, 0, 0, ...text("abc1234"), 0xf7]);
+  expect(parseMessage(reply(0x62))).toEqual({ kind: "identity", board: 2, build: "abc1234" });
+  expect(parseMessage(reply(0x44))).toBeNull();
 });
 
 test("load line", () => {
