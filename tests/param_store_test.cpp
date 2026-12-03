@@ -1,5 +1,5 @@
 // daisy/src/param_store.h: knob/MIDI arbitration (pickup), toggle precedence, Space following SW3, links, knob
-// remapping, the FS2 secondaries and the FS2 tap (delay_sos).
+// remapping, the FS2 secondaries, the FS2 tap (delay_sos) and the expression pedal slot.
 #include "param_store.h"
 
 #include <gtest/gtest.h>
@@ -12,11 +12,11 @@ constexpr uint8_t kMid = 1, kDown = 0;
 
 struct Rig {
     Store s;
-    float knobs[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};  // knobs 1-6, then the pedal (kPedalControl)
     uint8_t toggles[3] = {2, kMid, kMid};  // forward, tape, hall
     bool shift = false;
     Rig() {
-        s.Init();
+        s.Init(true);
         s.Update(knobs, toggles, shift);
     }
     uint16_t Update() { return s.Update(knobs, toggles, shift); }
@@ -163,10 +163,10 @@ TEST(Store, MidiSourceWriteRelinksAndLaterTargetWriteWins) {
 
 TEST(Store, SavedLinkTargetHoldsUntilKnob3MovesPastPickup) {
     Store s;
-    s.Init();
+    s.Init(true);
     s.Load(kHallRtMid, 7.0f);
     s.Load(kHallPredelay, 100.0f);
-    float knobs[6] = {0.5f, 0.5f, 0.8f, 0.5f, 0.5f, 0.5f};
+    float knobs[kControls] = {0.5f, 0.5f, 0.8f, 0.5f, 0.5f, 0.5f, 0.5f};
     const uint8_t toggles[3] = {2, kMid, kMid};  // hall
     s.Update(knobs, toggles, false);  // anchors at the knob position this first Update reads
     EXPECT_EQ(s.Value(kHallRtMid), 7.0f);
@@ -400,4 +400,74 @@ TEST(Store, Fs2ToggleMoveCancelsSos) {
     r.shift = false;
     r.Update();
     EXPECT_EQ(r.s.Value(kDelaySos), 0.0f);
+}
+
+namespace {
+
+// The pedal assigned to hall_predelay (on no knob slot) and taken at 0.6.
+void PedalOnPredelay(Rig& r) {
+    r.s.SetFromMidi(kPedalAssign, kHallPredelay, r.knobs);
+    r.Update();
+    r.knobs[kPedalControl] = 0.6f;
+    r.Update();
+}
+
+}  // namespace
+
+TEST(Store, PedalDrivesItsParameterLikeAKnob) {
+    Rig r;
+    r.s.SetFromMidi(kPedalAssign, kHallPredelay, r.knobs);
+    r.Update();
+    EXPECT_EQ(r.s.SlotParam(kPedalSlot), kHallPredelay);
+    EXPECT_EQ(r.s.Value(kHallPredelay), 20.0f);  // a new assignment keeps the value
+    r.knobs[kPedalControl] = 0.6f;
+    EXPECT_EQ(r.Update(), 1u << kPedalSlot);
+    EXPECT_EQ(r.s.Value(kHallPredelay), FromNorm(kParams[kHallPredelay], 0.6f));
+}
+
+TEST(Store, MidiHoldsPedalUntilPickup) {
+    Rig r;
+    PedalOnPredelay(r);
+    r.s.SetFromMidi(kHallPredelay, 100.0f, r.knobs);
+    r.knobs[kPedalControl] = 0.62f;
+    EXPECT_EQ(r.Update(), 0u);
+    EXPECT_EQ(r.s.Value(kHallPredelay), 100.0f);
+    r.knobs[kPedalControl] = 0.7f;
+    EXPECT_EQ(r.Update(), 1u << kPedalSlot);
+    EXPECT_EQ(r.s.Value(kHallPredelay), FromNorm(kParams[kHallPredelay], 0.7f));
+}
+
+TEST(Store, PedalDrivesWhileFs2Held) {
+    Rig r;
+    PedalOnPredelay(r);
+    r.shift = true;
+    r.Update();
+    r.knobs[kPedalControl] = 0.9f;
+    r.Update();
+    EXPECT_EQ(r.s.Value(kHallPredelay), FromNorm(kParams[kHallPredelay], 0.9f));
+}
+
+TEST(Store, PedalIgnoredWithoutJack) {
+    Store s;
+    s.Init(false);
+    s.Load(kPedalAssign, kHallPredelay);
+    float controls[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    const uint8_t toggles[3] = {2, kMid, kMid};
+    s.Update(controls, toggles, false);
+    controls[kPedalControl] = 0.9f;
+    s.Update(controls, toggles, false);
+    EXPECT_EQ(s.SlotParam(kPedalSlot), kNoParam);
+    EXPECT_EQ(s.Value(kHallPredelay), 20.0f);
+}
+
+TEST(Store, PedalMoveDoesNotCancelSosTap) {
+    Rig r;
+    PedalOnPredelay(r);
+    r.shift = true;
+    r.Update();
+    r.knobs[kPedalControl] = 0.9f;
+    r.Update();
+    r.shift = false;
+    r.Update();
+    EXPECT_EQ(r.s.Value(kDelaySos), 1.0f);  // delay_sos_mode's default is 301
 }

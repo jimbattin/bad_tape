@@ -8,9 +8,9 @@
 # Close any other program holding the pedal's MIDI port first. By hand (e.g.
 # the Seed runs other firmware): hold BOOT, tap RESET, release BOOT.
 #
-# Usage: [BT_USB_PORT=BUS-PORT] daisy/tools/flash_when_ready.sh [FILE.bin]
-#   FILE.bin defaults to the HotHouse build daisy/build/hothouse/bad_tape.bin
-#   (the bench: daisy/build/hothouse-bench/bad_tape_bench.bin),
+# Usage: [BOARD=burningbungalow] [BT_USB_PORT=BUS-PORT] daisy/tools/flash_when_ready.sh [FILE.bin]
+#   FILE.bin defaults to the board's build daisy/build/${BOARD:-hothouse}/bad_tape.bin
+#   (BOARD=hothouse by default; the bench: daisy/build/hothouse-bench/bad_tape_bench.bin),
 #   resolved relative to this script (so it works from any working directory).
 #   BT_USB_PORT is the pedal's USB path (e.g. 3-3, as in /sys/bus/usb/devices
 #   and dfu-util's -p; it is the physical port, so it survives the DFU reset).
@@ -23,7 +23,7 @@
 set -e
 command -v dfu-util >/dev/null || { echo "dfu-util not found" >&2; exit 1; }
 script_dir=$(cd "$(dirname "$0")" && pwd)
-file=${1:-"$script_dir/../build/hothouse/bad_tape.bin"}
+file=${1:-"$script_dir/../build/${BOARD:-hothouse}/bad_tape.bin"}
 port=${BT_USB_PORT:-}
 
 seeds=$(( $(lsusb -d 0483:5740 | wc -l) + $(lsusb -d 0483:df11 | wc -l) ))

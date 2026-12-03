@@ -1,9 +1,10 @@
-// Toggle meanings, toggle hysteresis and the FS2 shift debounce. Host-portable (no libDaisy, no allocation), covered
-// by tests/controls_test.cpp. Knob laws to engineering units live in params.h (FromNorm); parameter smoothing in
-// dsp/blocks.h.
+// Toggle meanings, toggle hysteresis, the FS2 shift debounce and the expression pedal's travel. Host-portable (no
+// libDaisy, no allocation), covered by tests/controls_test.cpp. Knob laws to engineering units live in params.h
+// (FromNorm); parameter smoothing in dsp/blocks.h.
 // Toggle positions (board.h): 0 down, 1 middle, 2 up; the enums' values are those positions.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 namespace btctl {
@@ -16,6 +17,9 @@ enum class DelayType : uint8_t { kBbd = 0, kTape = 1, kDigital = 2 };
 // The routing parameter (MIDI only; no switch), what feeds the reverb: the delay's 100 % wet, the delay mix
 // (default), or the dry input (through the EQ when it is placed pre).
 enum class Routing : uint8_t { kWet = 0, kMix = 1, kDry = 2 };
+// out_r (no switch): what OUT R carries: a copy of OUT L (default), the reverb's 100 % wet, the delay's 100 % wet, or
+// the raw input.
+enum class OutR : uint8_t { kLeft = 0, kReverbWet = 1, kDelayWet = 2, kDry = 3 };
 // delay_sos_mode (no switch): what the sound-on-sound head is (dsp/delay.h).
 enum class SosMode : uint8_t { kOff = 0, k301 = 1, k501 = 2, kOverdub = 3 };
 // SW3: Down Plate, Middle Hall, Up Canyon.
@@ -25,6 +29,7 @@ enum class Algo : uint8_t { kPlate = 0, kHall = 1, kCanyon = 2 };
 inline DelayMode ToDelayMode(uint8_t pos) { return pos <= 2 ? DelayMode(pos) : DelayMode::kOff; }
 inline DelayType ToDelayType(uint8_t pos) { return pos <= 2 ? DelayType(pos) : DelayType::kTape; }
 inline Routing ToRouting(uint8_t pos) { return pos <= 2 ? Routing(pos) : Routing::kMix; }
+inline OutR ToOutR(uint8_t v) { return v <= 3 ? OutR(v) : OutR::kLeft; }
 inline SosMode ToSosMode(uint8_t v) { return v <= 3 ? SosMode(v) : SosMode::kOff; }
 inline Algo ToAlgo(uint8_t pos) { return pos <= 2 ? Algo(pos) : Algo::kHall; }
 
@@ -99,5 +104,14 @@ private:
     bool held_ = false;
     int count_ = 0;
 };
+
+// The expression pedal (BurningBungalow, board.h Pedal(): the wiper 0..1) as travel 0..1: a dead zone at each end so
+// heel reaches 0 and toe 1 for a 10K-50K pedal (BurningBungalow DEVELOPING.md "Scaling The Pedal"; R19 220R caps toe
+// at about 0.978 with 10K). An empty jack reads about 0.04 (1 % travel); there is no plug detection.
+constexpr float kPedalHeel = 0.03f, kPedalToe = 0.92f;
+inline float PedalTravel(float raw) {
+    const float x = (raw - kPedalHeel) * (1.0f / (kPedalToe - kPedalHeel));
+    return std::fmin(std::fmax(x, 0.0f), 1.0f);
+}
 
 }  // namespace btctl

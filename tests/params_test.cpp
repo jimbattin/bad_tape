@@ -132,13 +132,22 @@ TEST(Lookup, NameCcSlotToggle) {
     EXPECT_EQ(ResolveSlot(kBypass, btctl::Algo::kHall), kNoParam);
     EXPECT_EQ(ResolveSlot(kKnob2Primary, btctl::Algo::kHall), kNoParam);
     EXPECT_EQ(ResolveSlot(kNoParam, btctl::Algo::kHall), kNoParam);
+    EXPECT_EQ(ResolveSlot(kMidiInChannel, btctl::Algo::kHall), kNoParam);
+    EXPECT_EQ(SlotAssignId(kPedalSlot), kPedalAssign);
+    EXPECT_EQ(SlotControl(kPedalSlot), kPedalControl);
+    EXPECT_EQ(SlotControl(kKnobs + 3), 3);
+    EXPECT_FALSE(IsAssignable(kPedalAssign));
+    EXPECT_FALSE(IsAssignable(kMidiInChannel));
+    EXPECT_TRUE(IsSaveable(kMidiInChannel));
+    EXPECT_TRUE(IsSaveable(kPedalAssign));
     EXPECT_EQ(ToggleParam(1), kDelayType);
     EXPECT_EQ(ToggleParam(2), kReverbAlgo);
 }
 
 TEST(Lookup, FactoryLayout) {
     const uint8_t expected[kSlots] = {kDelayMix, kReverbMix, kHallSpace, kDelayTime,      kDelayFeedback, kDelayColor,
-                                      kNoParam,  kNoParam,   kNoParam,   kDelaySosLength, kNoParam,       kNoParam};
+                                      kNoParam,  kNoParam,   kNoParam,   kDelaySosLength, kNoParam,       kNoParam,
+                                      kNoParam};  // the pedal: none
     for (int s = 0; s < kSlots; ++s)
         EXPECT_EQ(ResolveSlot(kParams[SlotAssignId(s)].def, btctl::Algo::kHall), expected[s]) << "slot " << s;
 }

@@ -24,7 +24,9 @@ namespace btparam {
 // kAudio: an offset exponential like an A-taper pot, min + (max - min) * (32^n - 1) / 31; 15 % of the range at n = 0.5.
 enum class Taper : uint8_t { kLinear = 0, kLog = 1, kEnum = 2, kAudio = 3 };
 enum class Control : uint8_t { kNone = 0, kSw1 = 1, kSw2 = 2, kSw3 = 3, kFs1 = 4, kFs2 = 5 };
-enum class Group : uint8_t { kGlobal = 0, kDelay = 1, kHall = 2, kPlate = 3, kCanyon = 4, kEq = 5, kKnobs = 6 };
+enum class Group : uint8_t {
+    kGlobal = 0, kDelay = 1, kHall = 2, kPlate = 3, kCanyon = 4, kEq = 5, kKnobs = 6, kMidi = 7
+};
 
 struct ParamDef {
     uint8_t id;        // == index in kParams
@@ -65,6 +67,7 @@ enum ParamId : uint8_t {
     kDelayTapeScope, kDelayBbdScope,
     kEqMidGain3, kEqMidFreq3, kEqMidQ3,
     kDelaySosMode, kDelaySos, kDelaySosLength, kDelaySosRatio, kDelaySosFeedback, kDelaySosLevel,
+    kPedalAssign, kMidiInChannel, kOutR,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -76,7 +79,7 @@ constexpr Taper L = Taper::kLinear, G = Taper::kLog, E = Taper::kEnum, A = Taper
 constexpr Control N_ = Control::kNone, S1 = Control::kSw1, S2 = Control::kSw2, S3 = Control::kSw3, F1 = Control::kFs1,
                   F2 = Control::kFs2;
 constexpr Group Gl = Group::kGlobal, De = Group::kDelay, Ha = Group::kHall, Pl = Group::kPlate, Ca = Group::kCanyon,
-                Eq = Group::kEq, Kn = Group::kKnobs;
+                Eq = Group::kEq, Kn = Group::kKnobs, Mi = Group::kMidi;
 
 // clang-format off
 inline constexpr ParamDef kParams[] = {
@@ -274,6 +277,17 @@ inline constexpr ParamDef kParams[] = {
     {kDelaySosRatio,        "delay_sos_ratio",        "x delay time",  1.25f, 4,    2.5f,   L, 0,  N_, 0,  De},
     {kDelaySosFeedback,     "delay_sos_feedback",     "%",             0,    100,   90,     L, 20, N_, 0,  De},
     {kDelaySosLevel,        "delay_sos_level",        "%",             0,    100,   100,    L, 20, N_, 0,  De},
+
+    // The expression pedal jack (BurningBungalow, board.h kHasPedal): the parameter it drives like a primary knob
+    // (param_store.h kPedalSlot), none by default; ignored on a HotHouse. Same values as the knob slots.
+    {kPedalAssign,          "pedal_assign",           "param id (255 = none)", 0, kNoParam, kNoParam,       E, 0, N_, 0, Kn},
+    // MIDI IN (BurningBungalow's TRS jack): the channel its CC and NRPN are taken on, 0 = every channel (omni). USB
+    // MIDI is always omni. Ignored on a HotHouse.
+    {kMidiInChannel,        "midi_in_channel",        "0 omni, 1-16 channel", 0, 16, 0,       E, 0,  N_, 0,  Mi},
+    // OUT R, the right output jack (btctl::OutR; MIDI and editor only): left, a copy of OUT L (the default); reverb wet,
+    // the reverb's 100 % wet (its input still follows routing), after neither knob 2 nor a post EQ; delay wet, the delay's
+    // 100 % wet, before the mixes and a post EQ; dry, the raw input (no EQ, no input colors). A change crossfades.
+    {kOutR,                 "out_r",                  "0 left, 1 reverb wet, 2 delay wet, 3 dry", 0, 3, 0, E, 0, N_, 0, Gl},
 };
 // clang-format on
 }  // namespace detail
@@ -340,11 +354,19 @@ inline int FindByCc(uint8_t cc) {
 // The parameter toggle t (0-2: SW1-SW3) sets.
 inline int ToggleParam(int t) { return t == 0 ? kDelayMode : t == 1 ? kDelayType : kReverbAlgo; }
 
-constexpr int kKnobs = 6, kSlots = 12;  // slot s: 0-5 primary of knob s+1, 6-11 FS2 secondary of knob s-5
-static_assert(kKnob1Secondary == kKnob1Primary + kKnobs && kKnob6Secondary == kKnob1Primary + kSlots - 1,
-              "slots are contiguous");
+// Slot s: 0-5 primary of knob s+1, 6-11 FS2 secondary of knob s-5, 12 the expression pedal.
+constexpr int kKnobs = 6, kKnobSlots = 12, kPedalSlot = 12, kSlots = 13;
+// The control positions Store::Update reads: knobs 1-6 (0..1), then the pedal's travel (0..1; kNoPedal without a jack).
+constexpr int kPedalControl = kKnobs, kControls = kKnobs + 1;
+constexpr float kNoPedal = -1.0f;
+static_assert(kKnob1Secondary == kKnob1Primary + kKnobs && kKnob6Secondary == kKnob1Primary + kKnobSlots - 1,
+              "knob slots are contiguous");
 // The assignment parameter of slot s.
-constexpr uint8_t SlotAssignId(int slot) { return uint8_t(kKnob1Primary + slot); }
+constexpr uint8_t SlotAssignId(int slot) {
+    return slot == kPedalSlot ? uint8_t(kPedalAssign) : uint8_t(kKnob1Primary + slot);
+}
+// The control position (index into Store::Update's controls) slot s reads.
+constexpr int SlotControl(int slot) { return slot == kPedalSlot ? kPedalControl : slot % kKnobs; }
 // One of the three algorithms' Space macros.
 inline bool IsSpace(uint8_t id) { return id == kHallSpace || id == kPlateSpace || id == kCanyonSpace; }
 // The Space macro of algorithm a.
@@ -359,8 +381,10 @@ constexpr int kSaveableCount = [] {
     for (uint8_t id = 0; id < kParamCount; ++id) n += IsSaveable(id);
     return n;
 }();
-// Saveable and not an assignment.
-constexpr bool IsAssignable(uint8_t id) { return IsSaveable(id) && kParams[id].group != Group::kKnobs; }
+// Saveable, not an assignment and not MIDI setup.
+constexpr bool IsAssignable(uint8_t id) {
+    return IsSaveable(id) && kParams[id].group != Group::kKnobs && kParams[id].group != Group::kMidi;
+}
 // The parameter an assignment value drives while `active` is the reverb algorithm, or kNoParam.
 inline uint8_t ResolveSlot(float assignment, btctl::Algo active) {
     const long v = std::lround(assignment);

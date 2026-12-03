@@ -28,7 +28,11 @@ export const CODE_MAX = 16383;
 /** STORE's status byte. */
 export const STORE = { ok: 0, failed: 1, badRequest: 2 } as const;
 /** PARAM's group byte. */
-export const GROUP = { global: 0, delay: 1, hall: 2, plate: 3, canyon: 4, eq: 5, knobs: 6 } as const;
+export const GROUP = { global: 0, delay: 1, hall: 2, plate: 3, canyon: 4, eq: 5, knobs: 6, midi: 7 } as const;
+/** The Identity Reply's board byte (daisy/src/board.h kBoardId). */
+export const BOARD = { hothouse: 1, burningBungalow: 2 } as const;
+/** The pedal has an expression pedal jack and a MIDI IN; false while its board is unknown. */
+export const isBurningBungalow = (board: number | null): boolean => board === BOARD.burningBungalow;
 
 /** 0 linear, 1 log, 2 enum, 3 audio. */
 export type Taper = 0 | 1 | 2 | 3;
@@ -55,6 +59,8 @@ const u14 = (v: number): number[] => [(v >> 7) & 0x7f, v & 0x7f];
 const u14At = (p: Uint8Array, i: number): number => (p[i]! << 7) | p[i + 1]!;
 
 export const hello = (): number[] => msg(CMD.hello);
+/** The universal Identity Request (any device); the pedal answers with its Identity Reply. */
+export const identityRequest = (): number[] => [0xf0, 0x7e, 0x7f, 0x06, 0x01, 0xf7];
 /** SET: `code` is clamped to 0..16383 and rounded. */
 export const set = (id: number, code: number): number[] =>
   msg(CMD.set, ...u14(id), ...u14(Math.min(Math.max(Math.round(code), 0), CODE_MAX)));
@@ -72,16 +78,20 @@ export type DeviceMessage =
   | { kind: "dumpEnd"; count: number }
   | { kind: "saved"; id: number; has: boolean; code: number }
   | { kind: "store"; status: number }
-  | { kind: "savedEnd"; count: number };
+  | { kind: "savedEnd"; count: number }
+  | { kind: "identity"; board: number; build: string };
 
 const ascii = (b: Uint8Array): string => String.fromCharCode(...b);
 
 /**
- * A complete message F0 … F7 from the pedal, or null for any other (another device's frame, the identity reply) and
- * for a wrong length.
+ * A complete message F0 … F7 from the pedal, or null for any other (another device's frame or Identity Reply) and
+ * for a wrong length. The pedal's Identity Reply (link.h: F0 7E 7F 06 02 7D 62 00 <board> 00 00 00 00 00 <build id>
+ * F7) is `identity`.
  */
 export function parseMessage(m: Uint8Array): DeviceMessage | null {
   if (m.length < 6 || m[0] !== 0xf0 || m[m.length - 1] !== 0xf7) return null;
+  if (m.length >= 16 && m[1] === 0x7e && m[3] === 0x06 && m[4] === 0x02 && m[5] === HEADER[1] && m[6] === HEADER[2])
+    return { kind: "identity", board: m[8]!, build: ascii(m.subarray(14, m.length - 1)) };
   if (m[1] !== HEADER[1] || m[2] !== HEADER[2] || m[3] !== HEADER[3]) return null;
   const p = m.subarray(5, m.length - 1);
   switch (m[4]) {

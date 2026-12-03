@@ -92,3 +92,12 @@ TEST(Nrpn, ChannelsAreIndependent) {
     EXPECT_EQ(Nrpn(d, {{1, 99, 0}, {1, 98, 7}, {0, 6, 1}, {1, 6, 2}}),
               (std::vector<std::pair<int, int>>{{5, 128}, {7, 256}}));
 }
+
+TEST(ChannelMatches, OmniTakesEveryChannelAndASettingOnlyItsOwn) {
+    EXPECT_TRUE(ChannelMatches(kOmni, 0));
+    EXPECT_TRUE(ChannelMatches(kOmni, 15));
+    EXPECT_TRUE(ChannelMatches(1, 0));
+    EXPECT_FALSE(ChannelMatches(1, 1));
+    EXPECT_TRUE(ChannelMatches(16, 15));
+    EXPECT_FALSE(ChannelMatches(16, 0));
+}

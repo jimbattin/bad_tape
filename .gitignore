@@ -15,3 +15,5 @@ __pycache__/
 .DS_Store
 /editor/node_modules/
 /editor/dist/
+compile_commands.json
+.cache/

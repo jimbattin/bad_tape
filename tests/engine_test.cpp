@@ -1,9 +1,10 @@
-// The chain through btdsp::Engine: the routing (MIDI), the equal-power mixes, the reverb wet levels and bypass
-// spillover.
+// The chain through btdsp::Engine: the routing (MIDI), OUT R's source, the equal-power mixes, the reverb wet levels and
+// bypass spillover.
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 #include "test_util.h"
@@ -39,6 +40,23 @@ std::vector<float> RenderImpulseWet(float routing) {
     std::vector<float> y(in.size());
     r.Feed(in, y, 0, in.size());
     return y;
+}
+
+// in through r in blocks of block, OUT L returned and OUT R into right; change(r) runs at sample at (a block ends
+// there).
+template <class F>
+std::vector<float> RenderSplit(EngineRig& r, const std::vector<float>& in, std::vector<float>& right, size_t at,
+                               F change, size_t block = kBlock) {
+    std::vector<float> out(in.size());
+    right.assign(in.size(), 0.0f);
+    const auto feed = [&](size_t from, size_t to) {
+        for (size_t i = from; i < to; i += block)
+            r.e.Process(in.data() + i, out.data() + i, right.data() + i, std::min(block, to - i));
+    };
+    feed(0, at);
+    change(r);
+    feed(at, in.size());
+    return out;
 }
 
 }  // namespace
@@ -118,6 +136,114 @@ TEST(Routing, BypassIsInputPlusTailsThatDie) {
         EXPECT_GT(Rms(yB, Samples(0.15), Samples(0.5)), 1e-4);  // the tails spill
         EXPECT_LE(Rms(yB, Samples(5.5), n), 1e-5);              // and reach silence
     }
+}
+
+TEST(OutR, LeftIsOutL) {
+    EngineRig r;
+    SetEcho(r.e);
+    r.e.SetParam(btparam::kDelayFeedback, 50.0f);
+    const std::vector<float> in = Noise(Samples(1.0), 0.25f, 21);
+    std::vector<float> right;
+    const std::vector<float> left = r.Render(in, right);
+    EXPECT_EQ(MaxAbsDiff(left, right, 0, in.size()), 0.0f);
+}
+
+// Dry is the raw input whatever the EQ, the input colors and bypass do.
+TEST(OutR, DryIsRawInput) {
+    EngineRig r;
+    SetEcho(r.e);
+    r.e.SetParam(btparam::kDelayFeedback, 50.0f);
+    r.e.SetParam(btparam::kOutR, 3.0f);
+    r.e.SetParam(btparam::kEqEnable, 1.0f);
+    r.e.SetParam(btparam::kEqLowGain, 8.0f);
+    r.e.SetParam(btparam::kEqHighGain, -6.0f);
+    r.e.SetParam(btparam::kDelayColor, 100.0f);
+    const std::vector<float> in = Noise(Samples(1.0), 0.25f, 21);
+    std::vector<float> right;
+    RenderSplit(r, in, right, Samples(0.5), [](EngineRig& x) { x.e.SetParam(btparam::kBypass, 1.0f); });
+    EXPECT_EQ(MaxAbsDiff(right, in, 0, in.size()), 0.0f);
+}
+
+// Delay wet: the reference's OUT L at delay mix 100, reverb mix 0, EQ post and off is exactly the delay's wet.
+TEST(OutR, DelayWetIgnoresMixesAndPostEq) {
+    const std::vector<float> in = Noise(Samples(1.0), 0.25f, 21);
+    EngineRig t, ref;
+    for (EngineRig* r : {&t, &ref}) {
+        SetEcho(r->e);
+        r->e.SetParam(btparam::kDelayFeedback, 50.0f);
+        r->e.SetParam(btparam::kEqPosition, 1.0f);
+    }
+    t.e.SetParam(btparam::kOutR, 2.0f);
+    t.e.SetParam(btparam::kDelayMix, 0.0f);
+    t.e.SetParam(btparam::kReverbMix, 100.0f);
+    t.e.SetParam(btparam::kEqEnable, 1.0f);
+    t.e.SetParam(btparam::kEqLowGain, 8.0f);
+    ref.e.SetParam(btparam::kDelayMix, 100.0f);
+    ref.e.SetParam(btparam::kReverbMix, 0.0f);
+    std::vector<float> rt, rref;
+    const std::vector<float> lt = t.Render(in, rt), lref = ref.Render(in, rref);
+    EXPECT_LE(MaxAbsDiff(rt, lref, 0, in.size()), 1e-6f);
+    EXPECT_GT(MaxAbsDiff(rt, lt, 0, in.size()), 1e-3f);
+}
+
+// Reverb wet: the reference's OUT L at reverb mix 100, EQ post and off is exactly the reverb's wet (the same input:
+// routing mix, delay mix 50 in both).
+TEST(OutR, ReverbWetIgnoresMixesAndPostEq) {
+    const std::vector<float> in = Noise(Samples(1.0), 0.25f, 21);
+    EngineRig t, ref;
+    for (EngineRig* r : {&t, &ref}) {
+        SetEcho(r->e);
+        r->e.SetParam(btparam::kDelayFeedback, 50.0f);
+        r->e.SetParam(btparam::kDelayMix, 50.0f);
+        r->e.SetParam(btparam::kEqPosition, 1.0f);
+    }
+    t.e.SetParam(btparam::kOutR, 1.0f);
+    t.e.SetParam(btparam::kReverbMix, 0.0f);
+    t.e.SetParam(btparam::kEqEnable, 1.0f);
+    t.e.SetParam(btparam::kEqLowGain, 8.0f);
+    ref.e.SetParam(btparam::kReverbMix, 100.0f);
+    std::vector<float> rt, rref;
+    const std::vector<float> lt = t.Render(in, rt), lref = ref.Render(in, rref);
+    EXPECT_LE(MaxAbsDiff(rt, lref, 0, in.size()), 1e-6f);
+    EXPECT_GT(MaxAbsDiff(rt, lt, 0, in.size()), 1e-3f);
+}
+
+// A source change crossfades: OUT R's largest second difference stays within NoClickOnParamJump's bound of the two
+// held sources'.
+TEST(OutR, SourceJumpDoesNotClick) {
+    const std::vector<float> in = Sine(Samples(1.0), 220.0f, 0.25f);
+    constexpr size_t kJumpBlock = 48;
+    const auto render = [&](float a, float b) {
+        EngineRig r;
+        r.e.SetParam(btparam::kOutR, a);
+        std::vector<float> right;
+        RenderSplit(r, in, right, Samples(0.5), [b](EngineRig& x) { x.e.SetParam(btparam::kOutR, b); }, kJumpBlock);
+        return right;
+    };
+    float held[4];
+    for (int v = 0; v < 4; ++v) held[v] = Click(render(float(v), float(v)));
+    for (int a = 0; a < 4; ++a) {
+        for (int b = 0; b < 4; ++b) {
+            if (a == b) continue;
+            SCOPED_TRACE(testing::Message() << a << " -> " << b);
+            EXPECT_LE(Click(render(float(a), float(b))), 2.0f * std::max(held[a], held[b]) + 1e-3f);
+        }
+    }
+}
+
+TEST(OutR, BlockSizeIndependent) {
+    const std::vector<float> in = Noise(Samples(0.5), 0.25f, 21);
+    const auto render = [&](size_t block) {
+        EngineRig r;
+        SetEcho(r.e);
+        r.e.SetParam(btparam::kDelayFeedback, 50.0f);
+        r.e.SetParam(btparam::kOutR, 1.0f);
+        std::vector<float> right;
+        RenderSplit(r, in, right, 30001, [](EngineRig& x) { x.e.SetParam(btparam::kOutR, 2.0f); }, block);
+        return right;
+    };
+    const std::vector<float> a = render(1), b = render(48);
+    EXPECT_EQ(std::memcmp(a.data(), b.data(), a.size() * sizeof(float)), 0);
 }
 
 // Knob 1 crosses over at 50 %, knob 2 at 75 %.

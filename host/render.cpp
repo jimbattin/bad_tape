@@ -106,14 +106,14 @@ int main(int argc, char** argv) {
     engine.Init(btdsp::kSampleRate, delayMem.data(), btdsp::SosLine{sosMem.data(), sosMem.size()},
                 btdsp::ReverbPool{reverbFast.data(), reverbSlow.data()});
     btparam::Store store;
-    store.Init();
-    const float knobs[6] = {};  // no knobs: nothing a --set holds is ever taken back
-    for (const auto& s : sets) store.SetFromMidi(uint8_t(s.first), s.second, knobs);
+    store.Init(false);
+    const float controls[btparam::kControls] = {};  // no knobs: nothing a --set holds is ever taken back
+    for (const auto& s : sets) store.SetFromMidi(uint8_t(s.first), s.second, controls);
     for (uint8_t id = 0; id < btparam::kParamCount; ++id) engine.SetParam(id, store.Value(id));
     std::vector<float> y(x.size());
     for (size_t i = 0; i < x.size(); i += block) {
         const size_t n = x.size() - i < block ? x.size() - i : block;
-        engine.Process(x.data() + i, y.data() + i, n);
+        engine.Process(x.data() + i, y.data() + i, nullptr, n);
     }
     if (!btwav::WriteWavFloat(outPath, y.data(), y.size(), kRate, err)) {
         std::fprintf(stderr, "render: %s\n", err.c_str());

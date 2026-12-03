@@ -6,6 +6,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 - **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (sample degradation), tape (tape age) or digital (bitcrush).
 - **Sound on sound** on every delay type: tap FS2 to hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon).
+- **Two outputs**: OUT L carries the pedal's output; OUT R copies it by default, or carries only the reverb, only the delay (both 100 % wet) or the dry input, for wet/dry rigs (`out_r`, on the editor's Signal tab, which also draws the live signal flow).
 - Every parameter is under USB MIDI control (CC, NRPN, SysEx), with a browser editor and saved power-up values. DFU is entered over USB MIDI, so flashing needs no button presses.
 - **Remappable knobs**: each knob drives any parameter not on a switch or footswitch, and holding FS2 switches every knob to a second parameter of your choice. Set both layers on the editor's Knobs tab; they are saved with the power-up values.
 

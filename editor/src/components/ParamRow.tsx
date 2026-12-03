@@ -18,8 +18,12 @@ interface Props {
   format?: (code: number) => string;
   /** An 8-bit mask: one toggle per bit (BitMask), values shown as bits. */
   mask?: boolean;
+  /** An enum as a menu instead of choice buttons, for labels too long for the buttons. */
+  menu?: boolean;
   /** The knob (1-6) whose primary drives this parameter, if any. */
   knob?: number;
+  /** On the expression pedal slot (pedal_assign; a BurningBungalow). */
+  pedal?: boolean;
   /** The current code; undefined until the pedal has reported it. */
   code: number | undefined;
   /** The code the pedal powers up with: the saved value, else the factory default. */
@@ -37,13 +41,15 @@ const LINK_TITLE =
   "The reverb's Space macro writes this when Space changes; a value set here or saved holds until Space moves more than 3 %";
 const knobTitle = (k: number): string =>
   `On knob ${k} (what you see is what you get): a value set here holds until the knob moves more than 3 %; at power-up the knob sets it`;
+const PEDAL_TITLE =
+  "On the expression pedal (what you see is what you get): a value set here holds until the pedal moves more than 3 %; at power-up the pedal sets it";
 
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** One saveable parameter on one line: lamp, name, control, current, factory and saved values, memory buttons. */
 export function ParamRow(p: Props) {
   const { info, code, saved, enabled, knob } = p;
-  const onKnob = knob !== undefined;
+  const onKnob = knob !== undefined || p.pedal === true;
   const edited = code !== undefined && code !== p.powerUp;
   const text = p.format ?? (p.mask ? (c: number) => maskText(enumIndex(info, c)) : (c: number) => formatCode(info, c));
   const labels = enumLabels(info);
@@ -57,9 +63,13 @@ export function ParamRow(p: Props) {
       <Lamp color={onKnob ? null : edited ? "amber" : "green"} />
       <span class="row-label" title={info.name}>
         <span class="row-name">{p.label}</span>
-        {onKnob ? (
+        {knob !== undefined ? (
           <span class="badge" title={knobTitle(knob)}>
             K{knob}
+          </span>
+        ) : p.pedal ? (
+          <span class="badge" title={PEDAL_TITLE}>
+            Pedal
           </span>
         ) : (
           p.link && (
@@ -73,6 +83,20 @@ export function ParamRow(p: Props) {
         {p.widget ??
           (p.mask ? (
             <BitMask label={p.label} value={index} disabled={off} onChange={(m) => p.onEdit(enumCode(info, m))} />
+          ) : labels && p.menu ? (
+            <select
+              aria-label={p.label}
+              value={String(index)}
+              disabled={off}
+              onChange={(e) => p.onEdit(enumCode(info, Number(e.currentTarget.value)))}
+            >
+              {index < 0 && <option value="-1">—</option>}
+              {labels.map((name, i) => (
+                <option key={name} value={String(i)}>
+                  {capitalise(name)}
+                </option>
+              ))}
+            </select>
           ) : labels ? (
             <Segmented
               label={p.label}

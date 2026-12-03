@@ -1,7 +1,14 @@
 // The editor's view of the pedal: what its messages and the user's edits leave behind (App's reducer).
-import { primaryKnob } from "./knobs";
+import { PEDAL_SLOT, primaryIn, slotParams } from "./knobs";
 import { type LinkSnapshot, NO_LINK } from "./link";
-import { type DeviceMessage, droppedSince, type ParamInfo, type PedalLoad, parseLoad } from "./protocol";
+import {
+  type DeviceMessage,
+  droppedSince,
+  isBurningBungalow,
+  type ParamInfo,
+  type PedalLoad,
+  parseLoad,
+} from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 const LOG_LINES = 1000;
@@ -34,8 +41,10 @@ export interface State {
   savedDone: boolean;
   /** The user's own edits, until they are LOCAL_HOLD_MS old. */
   local: ReadonlyMap<number, { code: number; t: number }>;
-  /** Switch parameters and parameters on a primary knob slot the editor wrote and the pedal still holds: id → the code written. */
+  /** Switch parameters and parameters on a primary knob slot or the pedal the editor wrote and the pedal still holds: id → the code written. */
   overrides: ReadonlyMap<number, number>;
+  /** The Identity Reply's board byte (protocol.ts BOARD); null until it arrives. */
+  board: number | null;
   load: PedalLoad | null;
   /** A dropout total grew at the last status line. */
   xrun: boolean;
@@ -57,6 +66,7 @@ export const initial: State = {
   savedDone: false,
   local: new Map(),
   overrides: new Map(),
+  board: null,
   load: null,
   xrun: false,
   log: [],
@@ -111,6 +121,8 @@ function applyMessage(s: State, m: DeviceMessage, now: number): State {
       const load = parseLoad(m.text);
       return load ? { ...s, log, load, xrun: droppedSince(s.load, load) } : { ...s, log };
     }
+    case "identity":
+      return { ...s, board: m.board };
   }
 }
 
@@ -120,14 +132,23 @@ export function reducer(s: State, a: Action): State {
       // Offline the page keeps its last values, greyed; a new link starts with a fresh DUMP and SAVED?.
       return a.snap.linked
         ? { ...s, link: a.snap }
-        : { ...s, link: a.snap, dumped: false, savedDone: false, local: new Map(), overrides: new Map() };
+        : {
+            ...s,
+            link: a.snap,
+            dumped: false,
+            savedDone: false,
+            local: new Map(),
+            overrides: new Map(),
+            board: null,
+          };
     case "msg":
       return applyMessage(s, a.msg, a.now);
     case "local": {
       const local = new Map(s.local).set(a.id, { code: a.code, t: a.now });
       const control = s.params[a.id]?.control ?? 0;
+      const slots = slotParams(s.params, (id) => shownCode(s, id, a.now), isBurningBungalow(s.board));
       const held =
-        (control >= 1 && control <= 3) || primaryKnob(s.params, (id) => shownCode(s, id, a.now), a.id) !== undefined;
+        (control >= 1 && control <= 3) || primaryIn(slots, a.id) !== undefined || slots[PEDAL_SLOT]?.id === a.id;
       const overrides = held ? new Map(s.overrides).set(a.id, a.code) : s.overrides;
       return { ...s, local, overrides };
     }

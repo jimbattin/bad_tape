@@ -1,7 +1,8 @@
 // MIDI channel-message parsing for parameter control (docs/MIDI.md): Control Change extraction from a raw MIDI byte
-// stream and 14-bit NRPN decoding. Host-portable (no libDaisy, no allocation), covered by tests/midi_test.cpp.
-// libDaisy's MidiUsbTransport delivers the raw bytes of each USB-MIDI packet with the CIN stripped
-// (libDaisy/src/hid/usb_midi.cpp), so running status is handled here.
+// stream, 14-bit NRPN decoding and the MIDI IN channel filter. Host-portable (no libDaisy, no allocation), covered by
+// tests/midi_test.cpp. libDaisy's MidiUsbTransport delivers the raw bytes of each USB-MIDI packet with the CIN
+// stripped (libDaisy/src/hid/usb_midi.cpp), and a BurningBungalow's MIDI IN (midi_in.h) the UART's bytes as
+// received, so running status is handled here.
 #pragma once
 
 #include <cstdint>
@@ -11,6 +12,10 @@ namespace btmidi {
 struct Cc {
     uint8_t channel, number, value;  // channel 0-15
 };
+
+constexpr uint8_t kOmni = 0;  // a channel setting (midi_in_channel) that takes every channel
+// A channel setting (0 omni, 1-16) takes a message on channel (0-15).
+inline bool ChannelMatches(uint8_t setting, uint8_t channel) { return setting == kOmni || channel + 1 == setting; }
 
 // Emits every complete Control Change (Bn cc v, running status included). Other channel messages' data bytes are
 // consumed by length (8n/9n/An/En: 2, Cn/Dn: 1), never read as CC. Realtime bytes (>= F8) are ignored anywhere.

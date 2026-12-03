@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { assignGroups, NO_PARAM, SPACE, slotName, slotParams } from "./knobs";
+import { assignGroups, NO_PARAM, PEDAL_SLOT, SPACE, slotName, slotParams } from "./knobs";
 import { TABS } from "./layout";
 import { GROUP, type ParamInfo } from "./protocol";
 import { toCode } from "./values";
@@ -56,9 +56,21 @@ test("slotParams resolves Space to the active algorithm's and drops none and swi
       if (p.id === algo.id) return toCode(p, a);
       return toCode(p, assigned[p.name] ?? NO_PARAM);
     };
-    const slots = slotParams(params, codeOf);
+    const slots = slotParams(params, codeOf, false);
     expect(slots[0]?.name).toBe(SPACE[a]);
     expect(slots[1]).toBeUndefined();
     expect(slots[2]).toBeUndefined();
   }
+});
+
+test("slotParams resolves the pedal slot from pedal_assign only with a pedal jack", () => {
+  const target = byName("delay_mix");
+  const codeOf = (id: number): number | undefined => {
+    const p = params[id];
+    if (!p) return undefined;
+    return toCode(p, p.name === "pedal_assign" ? target.id : p.name === "reverb_algo" ? 1 : NO_PARAM);
+  };
+  expect(slotName(PEDAL_SLOT)).toBe("pedal_assign");
+  expect(slotParams(params, codeOf, true)[PEDAL_SLOT]?.name).toBe("delay_mix");
+  expect(slotParams(params, codeOf, false)[PEDAL_SLOT]).toBeUndefined();
 });
