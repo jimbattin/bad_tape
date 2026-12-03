@@ -181,7 +181,7 @@ Ids are fixed (new parameters are appended). Smoothing is the one-pole time cons
 |89|`delay_crush_tone`|x hold rate|0.1|0.5|0.4|linear|||20|delay|
 |90|`delay_tape_wow`|ms|0|5|2|linear|||20|delay|
 |91|`delay_tape_flutter`|ms|0|0.5|0.1|linear|||20|delay|
-|92|`delay_tape_drive`|dB|0|18|9|linear|||20|delay|
+|92|`delay_tape_drive`|dB|0|18|12|linear|||20|delay|
 |93|`delay_tape_tone`|Hz|1000|12000|2500|log|||20|delay|
 |94|`delay_tape_bump`|dB|0|6|3|linear|||20|delay|
 |95|`delay_tape_hiss`|dBFS RMS|-90|-40|-60|linear|||20|delay|

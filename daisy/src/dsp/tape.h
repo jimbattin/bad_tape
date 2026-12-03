@@ -2,8 +2,9 @@
 // clockwise), scales every part in from nothing; each setting is its effect at age 1:
 // - wow (kWowHz) and flutter (kFlutterHz): two sines on the read position whose rates and depths drift to a new
 //   random draw every cycle (ReadOffset, interpolated linearly between control ticks);
-// - saturation (Record, in the loop): a soft clipper driven by driveDb, the negative half harder (kTapeAsym) so it
-//   turns asymmetric with age, undone after it so it only ever compresses (|out| <= |in|, slope 1 at 0);
+// - saturation (Record, in the loop): a symmetric soft clipper (SoftClip, tanh-like: odd harmonics only) driven by
+//   driveDb dB, undone after it so it only ever compresses (|out| <= |in|, slope 1 at 0); it crossfades in from the
+//   clean signal over ages 0..kTapeSatFade and is fully wet above;
 // - HF loss (Record, in the loop): a Butterworth lowpass falling log-wise from kMaxCutoff * fs to toneHz;
 // - LF bump (Playback, output only): a peak of bumpDb at kBumpHz;
 // - hiss (Playback, output only): uniform noise at hissDb RMS, gated by a NoiseGate on the wet so it falls with the
@@ -32,7 +33,7 @@ constexpr float kWowHz[2] = {0.5f, 2.0f};
 constexpr float kFlutterHz[2] = {6.0f, 12.0f};
 constexpr float kWobbleDepthMin = 0.6f;  // each cycle's depth multiplier is drawn from [0.6, 1]
 constexpr float kTapeDriftS = 0.5f;      // smoothing of the drawn rates and depths
-constexpr float kTapeAsym = 1.0f;        // the negative half is driven (1 + kTapeAsym * age) x harder
+constexpr float kTapeSatFade = 0.1f;     // the saturation crossfades in from clean over ages 0..this, fully wet above
 constexpr float kBumpHz = 100.0f;        // LF bump centre, Q 1
 constexpr float kDropoutAge = 0.6f;      // no dropouts below this age; the rate rises linearly to age 1
 constexpr float kDropoutMs[2] = {20.0f, 80.0f};
@@ -45,7 +46,7 @@ struct TapeSettings {
     float age = 0.0f;           // 0..1
     float wowMs = 2.0f;         // the rest at age 1; defaults = the params.h defaults
     float flutterMs = 0.1f;
-    float driveDb = 9.0f;
+    float driveDb = 12.0f;
     float toneHz = 2500.0f;
     float bumpDb = 3.0f;
     float hissDb = -60.0f;
@@ -77,7 +78,7 @@ public:
         drop_.Init(fs_, kDropoutSmoothS, 1.0f);
         dropT_ = 1.0f;
         dropLeft_ = 0;
-        drive_ = invDrive_ = driveNeg_ = invDriveNeg_ = 1.0f;
+        drive_ = invDrive_ = 1.0f;
         blend_ = bumpGm1_ = hissAmp_ = dropP_ = wowS_ = flutS_ = 0.0f;
         active_ = colorOn_ = false;
         recCold_ = playCold_ = true;
@@ -107,9 +108,7 @@ public:
         colorOn_ = true;
         drive_ = DbToGain(s.driveDb * c);
         invDrive_ = 1.0f / drive_;
-        driveNeg_ = drive_ * (1.0f + kTapeAsym * c);
-        invDriveNeg_ = 1.0f / driveNeg_;
-        blend_ = c;
+        blend_ = std::min(1.0f, c / kTapeSatFade);
         lp_.Set(kMaxCutoff * std::pow((s.toneHz / fs_) / kMaxCutoff, c), kButterworth2K);
         bumpGm1_ = DbToGain(s.bumpDb * c) - 1.0f;
         hissAmp_ = c * DbToGain(s.hissDb) * kUniformPeakPerRms;
@@ -157,7 +156,7 @@ public:
             lp_.Warm(v);
             recCold_ = false;
         }
-        const float sat = v >= 0.0f ? SoftClip(drive_ * v) * invDrive_ : SoftClip(driveNeg_ * v) * invDriveNeg_;
+        const float sat = SoftClip(drive_ * v) * invDrive_;
         return lp_.Process(v + blend_ * (sat - v));
     }
 
@@ -213,7 +212,7 @@ private:
     float driftA_ = 0.0f;
     TickRamp mod_, span_;  // the read offset and its bound, ramped across each tick
     float wowS_ = 0.0f, flutS_ = 0.0f;
-    float drive_ = 1.0f, invDrive_ = 1.0f, driveNeg_ = 1.0f, invDriveNeg_ = 1.0f, blend_ = 0.0f;
+    float drive_ = 1.0f, invDrive_ = 1.0f, blend_ = 0.0f;
     float bumpGm1_ = 0.0f, hissAmp_ = 0.0f;
     NoiseGate gate_;
     float dropP_ = 0.0f, dropT_ = 1.0f;
