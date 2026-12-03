@@ -31,7 +31,7 @@ namespace btdsp {
 constexpr float kTapeOff = 1e-4f;  // ages at or below this bypass the stage
 constexpr float kWowHz[2] = {0.5f, 2.0f};
 constexpr float kFlutterHz[2] = {6.0f, 12.0f};
-constexpr float kWobbleDepthMin = 0.6f;  // each cycle's depth multiplier is drawn from [0.6, 1]
+constexpr float kWobbleDepth[2] = {0.6f, 1.0f};  // each cycle's depth multiplier is drawn from this range
 constexpr float kTapeDriftS = 0.5f;      // smoothing of the drawn rates and depths
 constexpr float kTapeSatFade = 0.1f;     // the saturation crossfades in from clean over ages 0..this, fully wet above
 constexpr float kBumpHz = 100.0f;        // LF bump centre, Q 1
@@ -64,8 +64,7 @@ public:
     // Tick is called once every kControlInterval samples.
     void Init(float sampleRate, uint32_t seed = kTapeSeed) {
         fs_ = sampleRate;
-        tickS_ = float(kControlInterval);
-        tickRate_ = fs_ / tickS_;
+        tickRate_ = fs_ / float(kControlInterval);
         rng_ = XorShift32{seed};
         lp_ = bump_ = Svf{};
         bump_.Set(kBumpHz / fs_, 1.0f);
@@ -112,8 +111,7 @@ public:
         lp_.Set(kMaxCutoff * std::pow((s.toneHz / fs_) / kMaxCutoff, c), kButterworth2K);
         bumpGm1_ = DbToGain(s.bumpDb * c) - 1.0f;
         hissAmp_ = c * DbToGain(s.hissDb) * kUniformPeakPerRms;
-        dropP_ = s.dropoutsPerMin / 60.0f * std::clamp((c - kDropoutAge) / (1.0f - kDropoutAge), 0.0f, 1.0f) * tickS_ /
-                 fs_;
+        dropP_ = s.dropoutsPerMin / 60.0f * std::clamp((c - kDropoutAge) / (1.0f - kDropoutAge), 0.0f, 1.0f) / tickRate_;
     }
 
     BT_ITCM bool Active() const { return active_; }  // wow and flutter live
@@ -129,9 +127,9 @@ public:
         if (dropLeft_ > 0) {
             if (--dropLeft_ == 0) dropT_ = 1.0f;
         } else if (dropP_ > 0.0f && rng_.Uniform() < dropP_) {
-            const float ms = kDropoutMs[0] + (kDropoutMs[1] - kDropoutMs[0]) * rng_.Uniform();
+            const float ms = Draw(kDropoutMs);
             dropLeft_ = std::max(1L, std::lround(ms * 1e-3f * tickRate_));
-            dropT_ = kDropoutGain[0] + (kDropoutGain[1] - kDropoutGain[0]) * rng_.Uniform();
+            dropT_ = Draw(kDropoutGain);
         }
     }
 
@@ -192,18 +190,21 @@ private:
         dropLeft_ = 0;
     }
 
+    // A uniform draw from the range r.
+    BT_ITCM float Draw(const float (&r)[2]) { return r[0] + (r[1] - r[0]) * rng_.Uniform(); }
+
     BT_ITCM void Advance(Wobble& o, const float (&hz)[2]) {
         o.phase += o.rate / tickRate_;
         if (o.phase >= 1.0f) {
             o.phase -= 1.0f;
-            o.rateT = hz[0] + (hz[1] - hz[0]) * rng_.Uniform();
-            o.depthT = kWobbleDepthMin + (1.0f - kWobbleDepthMin) * rng_.Uniform();
+            o.rateT = Draw(hz);
+            o.depthT = Draw(kWobbleDepth);
         }
         o.rate += driftA_ * (o.rateT - o.rate);
         o.depth += driftA_ * (o.depthT - o.depth);
     }
 
-    float fs_ = 0.0f, tickS_ = 0.0f, tickRate_ = 0.0f;  // Init
+    float fs_ = 0.0f, tickRate_ = 0.0f;  // Init
     TapeSettings last_;
     bool active_ = false, colorOn_ = false;
     bool recCold_ = true, playCold_ = true;  // Record's or Playback's filters stopped while the color was off
