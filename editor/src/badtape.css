@@ -840,6 +840,8 @@ select {
   color: var(--rh-error);
 }
 .fw-warnings {
+  margin: 0;
+  padding-left: 1.25rem;
   color: var(--rh-amber);
 }
 .fw-note {

@@ -49,9 +49,14 @@ A tap that turned a knob or flipped a toggle while FS2 was down does not toggle 
 ## Flashing Your Device
 For folks who don't want to bother with building their own firmware, you can grab one from Releases.
 
-Grab the firmware for your pedal from [Releases](https://github.com/jimbattin/bad_tape/releases), `bad_tape_hothouse.bin` for a HotHouse or `bad_tape_burningbungalow.bin` for a BurningBungalow, optionally along with the firmware version's corresponding `editor.html`, which currently supports Google Chrome over Web MIDI.
+Grab the firmware for your pedal from [Releases](https://github.com/jimbattin/bad_tape/releases), `bad_tape_hothouse.bin` for a HotHouse or `bad_tape_burningbungalow.bin` for a BurningBungalow, along with that release's `editor.html` (Google Chrome).
 
-Navigate to Daisy's web programmer: https://flash.daisy.audio/ and upload and flash that file.
+- **Pedal already running Bad Tape**: open `editor.html`, click **Upload firmware…**, choose the file and click **Upload**. No buttons on the Seed, and your saved values stay.
+- **New Seed, or one without the Daisy bootloader**: flash it with Daisy's web programmer, https://flash.daisy.audio/ (the Daisy bootloader once, then the firmware).
+
+[`docs/FIRMWARE.md`](docs/FIRMWARE.md) walks through both, with screenshots.
+
+<img src="docs/firmware-done.png" width="640" alt="The editor's Upload firmware dialog after an upload">
 
 ## Editor
 You can also grab `editor.html` for control of over 130 parameters - these can be tweaked live, saved as new default, or you can revert back to "factory" to get back home.
@@ -77,6 +82,7 @@ make -C editor serve                # editor at http://localhost:3000/ (needs Bu
 
 ## Documentation
 
+- [`docs/FIRMWARE.md`](docs/FIRMWARE.md): updating the firmware, from the editor or the Daisy web programmer.
 - [`docs/SOS.md`](docs/SOS.md): sound on sound, a player's guide.
 - [`daisy/README.md`](daisy/README.md): firmware: controls, signal flow, USB MIDI link, log, performance, memory map.
 - [`docs/MIDI.md`](docs/MIDI.md): the MIDI implementation (generated from `daisy/src/params.h`).

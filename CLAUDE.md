@@ -11,7 +11,7 @@ A guitar pedal on the Electrosmith Daisy Seed in a Cleveland Music Co. HotHouse 
 |`tests/`|Host tests (GoogleTest) of everything in `daisy/src` that has no libDaisy dependency.|
 |`host/`|Host programs: `render.cpp` (the DSP chain offline on a WAV), `gen_midi_doc.cpp` (writes `docs/MIDI.md`).|
 |`tools/`|Python reverb measurements: `stimuli.py`, `features.py` (run with `uv`).|
-|`docs/`|`MIDI.md` (generated: never edit by hand), `EQ.md` (the EQ's specification), `SOS.md` (sound on sound, a player's guide).|
+|`docs/`|`MIDI.md` (generated: never edit by hand), `EQ.md` (the EQ's specification), `SOS.md` (sound on sound, a player's guide), `FIRMWARE.md` (updating the firmware: the editor's upload or the Daisy web programmer, with screenshots).|
 
 ## Build, test, flash
 
