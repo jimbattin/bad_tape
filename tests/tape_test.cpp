@@ -1,11 +1,13 @@
 // The tape type (SW2 middle) through btdsp::Engine: age 0 is clean, wow and flutter stay within their depths, a time
 // change glides at any age, maximum age with feedback stays bounded, the hiss level and gate, dropouts only at high
-// age, and delay_tape_scope all coloring and wobbling the dry while the loop stays clean.
+// age, and delay_tape_scope all coloring and wobbling the dry while the loop stays clean, the saturation symmetric and
+// audible from noon.
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 #include "test_util.h"
@@ -222,6 +224,35 @@ TEST(Tape, AllColorsTheDry) {
     const double a = Amplitude(render(1.0f), from, to, 5000.0);
     EXPECT_GE(a, 0.1 * kAmp);
     EXPECT_LE(a, 0.5 * kAmp);
+}
+
+// The saturation is symmetric (no 2nd harmonic) and fully wet from 10 % of knob 6, its drive in dB proportional to
+// age: a 1 kHz note at kAmp on the dry (scope all, tone at its 12 kHz maximum) carries its 3rd harmonic at about
+// -35 dB at color 50 (6 dB drive) and -24 dB at color 100 (12 dB).
+TEST(Tape, SaturationSymmetricFollowsAge) {
+    const std::vector<float> in = Sine(Samples(1.0), 1000.0f, kAmp);
+    const size_t from = Samples(0.5), to = Samples(1.0);
+    const auto ratios = [&](float color) {
+        TapeRig r(color);
+        r.Set(btparam::kDelayTapeScope, 1.0f);
+        r.Set(btparam::kDelayMix, 0.0f);
+        r.Set(btparam::kDelayTapeWow, 0.0f);
+        r.Set(btparam::kDelayTapeFlutter, 0.0f);
+        r.Set(btparam::kDelayTapeDropouts, 0.0f);
+        r.Set(btparam::kDelayTapeHiss, -90.0f);
+        r.Set(btparam::kDelayTapeTone, 12000.0f);
+        const std::vector<float> y = r.Render(in);
+        const double h1 = Amplitude(y, from, to, 1000.0);
+        return std::pair<double, double>{Amplitude(y, from, to, 2000.0) / h1, Amplitude(y, from, to, 3000.0) / h1};
+    };
+    const auto [h2Noon, h3Noon] = ratios(50.0f);
+    const auto [h2Full, h3Full] = ratios(100.0f);
+    EXPECT_LE(h2Noon, 1e-3);
+    EXPECT_LE(h2Full, 1e-3);
+    EXPECT_GE(h3Noon, 0.013);
+    EXPECT_LE(h3Noon, 0.025);
+    EXPECT_GE(h3Full, 0.045);
+    EXPECT_LE(h3Full, 0.08);
 }
 
 // With all, wow wobbles the dry too.

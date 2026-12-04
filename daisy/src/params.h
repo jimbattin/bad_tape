@@ -191,7 +191,7 @@ inline constexpr ParamDef kParams[] = {
     // clockwise); age scales them all in from nothing fully counter-clockwise.
     {kDelayTapeWow,         "delay_tape_wow",         "ms",            0,    5,     2,      L, 20, N_, 0,  De},
     {kDelayTapeFlutter,     "delay_tape_flutter",     "ms",            0,    0.5f,  0.1f,   L, 20, N_, 0,  De},
-    {kDelayTapeDrive,       "delay_tape_drive",       "dB",            0,    18,    9,      L, 20, N_, 0,  De},
+    {kDelayTapeDrive,       "delay_tape_drive",       "dB",            0,    18,    12,     L, 20, N_, 0,  De},
     {kDelayTapeTone,        "delay_tape_tone",        "Hz",            1000, 12000, 2500,   G, 20, N_, 0,  De},
     {kDelayTapeBump,        "delay_tape_bump",        "dB",            0,    6,     3,      L, 20, N_, 0,  De},
     {kDelayTapeHiss,        "delay_tape_hiss",        "dBFS RMS",      -90,  -40,   -60,    L, 20, N_, 0,  De},
