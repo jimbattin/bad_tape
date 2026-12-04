@@ -84,9 +84,9 @@ void ServeHelloDfu(void (*onHello)()) {
     uint8_t b;
     while (ReadByte(b)) {
         if (!gHostIn.Feed(b)) continue;
-        const int cmd = btlink::PedalCommand(gHostIn.data(), gHostIn.size());
-        if (cmd == btlink::kHello && gHostIn.size() == 6) onHello();
-        else if (cmd == btlink::kDfu && gHostIn.size() == 6) EnterDfu();
+        if (btlink::IsDfuRequest(gHostIn.data(), gHostIn.size())) EnterDfu();
+        else if (btlink::PedalCommand(gHostIn.data(), gHostIn.size()) == btlink::kHello && gHostIn.size() == 6)
+            onHello();
     }
     Flush();
 }

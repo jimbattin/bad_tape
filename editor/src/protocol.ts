@@ -2,12 +2,13 @@
 
 const HEADER = [0xf0, 0x7d, 0x62, 0x02];
 
-/** Host → pedal commands the editor sends (link.h; GET and DFU are not used here). */
+/** Host → pedal commands the editor sends (link.h; GET is not used here). */
 const CMD = {
   hello: 0x01,
   set: 0x03,
   dump: 0x04,
   watch: 0x05,
+  dfu: 0x06,
   save: 0x07,
   clear: 0x08,
   savedQuery: 0x09,
@@ -33,6 +34,9 @@ export const GROUP = { global: 0, delay: 1, hall: 2, plate: 3, canyon: 4, eq: 5,
 export const BOARD = { hothouse: 1, burningBungalow: 2 } as const;
 /** The pedal has an expression pedal jack and a MIDI IN; false while its board is unknown. */
 export const isBurningBungalow = (board: number | null): boolean => board === BOARD.burningBungalow;
+/** The board byte as a name. */
+export const boardName = (b: number): string =>
+  b === BOARD.hothouse ? "HotHouse" : b === BOARD.burningBungalow ? "BurningBungalow" : `board ${b}`;
 
 /** 0 linear, 1 log, 2 enum, 3 audio. */
 export type Taper = 0 | 1 | 2 | 3;
@@ -70,6 +74,8 @@ const idsMsg = (cmd: number, ids: readonly number[]): number[] => msg(cmd, ...id
 export const save = (ids: readonly number[]): number[] => idsMsg(CMD.save, ids);
 export const clear = (ids: readonly number[]): number[] => idsMsg(CMD.clear, ids);
 export const savedQuery = (): number[] => msg(CMD.savedQuery);
+/** The DFU frames, link versions 01 and 02 (link.h; usb_log.py --dfu): each firmware restarts into its bootloader on one. */
+export const dfuRequests = (): number[][] => [[0xf0, 0x7d, 0x62, 0x01, 0x06, 0xf7], msg(CMD.dfu)];
 
 export type DeviceMessage =
   | { kind: "log"; text: string }

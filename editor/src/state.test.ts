@@ -88,10 +88,13 @@ describe("the pedal's board", () => {
       board,
     );
 
-  test("an Identity Reply sets the board and losing the link forgets it", () => {
+  test("an Identity Reply sets the board and build, and losing the link forgets them", () => {
     const s = identity(start(), BOARD.burningBungalow);
     expect(s.board).toBe(BOARD.burningBungalow);
-    expect(reducer(s, { type: "link", snap: { ...linked, linked: false } }).board).toBeNull();
+    expect(s.build).toBe("abc1234");
+    const lost = reducer(s, { type: "link", snap: { ...linked, linked: false } });
+    expect(lost.board).toBeNull();
+    expect(lost.build).toBeNull();
   });
 
   test("on a BurningBungalow a local edit of the pedal's parameter marks it", () => {
@@ -100,5 +103,18 @@ describe("the pedal's board", () => {
 
   test("on a HotHouse the pedal assignment is ignored", () => {
     expect(isOverridden(edited(withPedal(BOARD.hothouse), plain.id, 12000), plain.id)).toBe(false);
+  });
+});
+
+describe("a dump from an older firmware (fewer parameters)", () => {
+  test("DUMP END trims what a newer firmware left and completes the table", () => {
+    const five = [0, 1, 2, 3, 4].reduce(
+      (s, id) => reducer(s, { type: "msg", msg: { kind: "param", info: { ...plain, id }, code: 100 }, now: 0 }),
+      reducer(initial, { type: "link", snap: linked }),
+    );
+    const s = reducer(five, { type: "msg", msg: { kind: "dumpEnd", count: 3 }, now: 0 });
+    expect(s.params.length).toBe(3);
+    expect(s.dumped).toBe(true);
+    expect([...s.current.keys()].sort()).toEqual([0, 1, 2]);
   });
 });

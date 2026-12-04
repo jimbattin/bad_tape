@@ -120,12 +120,11 @@ void handleHost(const uint8_t* m, size_t n) {
         gSendIdentity = true;
         return;
     }
+    if (btlink::IsDfuRequest(m, n)) btusb::EnterDfu();
     const int cmd = btlink::PedalCommand(m, n);
     if (cmd < 0) return;
     if (cmd == btlink::kHello && n == 6) {
         gOnHello();
-    } else if (cmd == btlink::kDfu && n == 6) {
-        btusb::EnterDfu();
     } else if (cmd == btlink::kGet || cmd == btlink::kSet || cmd == btlink::kDump) {
         const size_t want = cmd == btlink::kGet ? 8 : cmd == btlink::kSet ? 10 : 6;
         if (n != want || (cmd != btlink::kDump && btlink::GetU14(m + 5) >= kParamCount)) {

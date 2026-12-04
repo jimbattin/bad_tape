@@ -92,7 +92,8 @@ def pedal_msg(cmd: int, payload: bytes = b'') -> bytes:
 
 
 LEGACY_DFU = bytes([0xF0, 0x7D, 0x62, 0x01, DFU, 0xF7])  # link version 01 firmware (one-byte ids)
-# Each firmware ignores the other version's frame, so --dfu restarts a pedal running either.
+# Older firmware ignores the other version's frame (current firmware takes DFU in any version), so --dfu restarts
+# a pedal running either.
 DFU_PACKETS = sysex_packets(LEGACY_DFU) + sysex_packets(pedal_msg(DFU))
 IDENTITY_PACKETS = sysex_packets(IDENTITY_REQUEST)
 

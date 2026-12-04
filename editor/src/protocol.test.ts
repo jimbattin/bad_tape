@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   clear,
+  dfuRequests,
   droppedSince,
   dump,
   hello,
@@ -30,6 +31,11 @@ test("encoders", () => {
   expect(save([9, 74])).toEqual([0xf0, 0x7d, 0x62, 0x02, 0x07, 0x00, 0x09, 0x00, 0x4a, 0xf7]);
   expect(clear([9])).toEqual([...HEAD, 0x08, 0x00, 0x09, 0xf7]);
   expect(savedQuery()).toEqual([...HEAD, 0x09, 0xf7]);
+  // Version 01 first (link.h IsDfuRequest; usb_log.py --dfu).
+  expect(dfuRequests()).toEqual([
+    [0xf0, 0x7d, 0x62, 0x01, 0x06, 0xf7],
+    [0xf0, 0x7d, 0x62, 0x02, 0x06, 0xf7],
+  ]);
 });
 
 // Shared with tests/link_test.cpp (Saved.*).

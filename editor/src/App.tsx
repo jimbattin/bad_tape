@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AssignSelect } from "./components/AssignSelect";
 import { ChannelSelect, channelText } from "./components/ChannelSelect";
 import { EqGraph } from "./components/EqGraph";
+import { FirmwareDialog } from "./components/FirmwareDialog";
 import { FrontPanel } from "./components/FrontPanel";
 import { LogView } from "./components/LogView";
 import { ParamRow, ParamRowsHead } from "./components/ParamRow";
 import { ParamSection } from "./components/ParamSection";
 import { SignalFlow } from "./components/SignalFlow";
-import { NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
+import { errorText, NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
 import { type NavTab, TabNav } from "./components/TabNav";
 import { Toolbar } from "./components/Toolbar";
 import { readEqSettings } from "./eqModel";
@@ -19,13 +20,13 @@ import { effectiveSaved, isEdited, shownAlgo, shownCode, shownValue } from "./st
 import { usePedal } from "./usePedal";
 import { enumCode, enumIndex, isSaveable, toCode } from "./values";
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const valueCount = (n: number): string => `${n} value${n === 1 ? "" : "s"}`;
 
 export function App() {
   const { s, link, dispatch, store } = usePedal();
   const [tab, setTab] = useState<TabId>("delay");
   const [busy, setBusy] = useState<string | null>(null);
+  const [fwOpen, setFwOpen] = useState(false);
   const busyRef = useRef(false);
   const [status, setStatus] = useState<Status>(NO_STATUS);
   // The signal flow's last jump: the element to scroll to and whether it flashes (a new object per click).
@@ -241,6 +242,8 @@ export function App() {
         onRecallSaved={onRecallSaved}
         onRecallFactory={onRecallFactory}
         onClearSaved={onClearSaved}
+        uploadEnabled={"usb" in navigator && busy === null}
+        onUploadFirmware={() => setFwOpen(true)}
       />
       <div class="window-body">
         <FrontPanel s={s} now={now} slots={slots} enabled={ready} onEdit={onEdit} />
@@ -278,6 +281,15 @@ export function App() {
         </div>
       </div>
       <StatusLine text={busy ?? status.text} error={busy === null && status.error} />
+      <FirmwareDialog
+        open={fwOpen}
+        onClose={() => setFwOpen(false)}
+        link={link}
+        linked={linked}
+        hasOutput={s.link.outputId !== ""}
+        board={s.board}
+        build={s.build}
+      />
     </main>
   );
 }

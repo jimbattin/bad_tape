@@ -1,7 +1,8 @@
 // The pedal's link over the Seed's USB MIDI port: SysEx `F0 7D 62 02 <cmd> <payload> F7` (manufacturer 0x7D =
 // non-commercial, device 0x62, version 0x02), packed as USB-MIDI event packets. Ids and counts travel as two 7-bit
 // bytes like codes (hi = v >> 7, lo = v & 0x7F); version-01 frames (the previous format, one byte per id) are other
-// devices' frames and ignored. Host-portable (no libDaisy), so the host tests (tests/link_test.cpp) cover it. Read the
+// devices' frames and ignored, except DFU (accepted in every version). Host-portable (no libDaisy), so the host tests
+// (tests/link_test.cpp) cover it. Read the
 // log with daisy/tools/usb_log.py. Host tools identify (Identity Request/Reply), restart (DFU) and flash the pedal
 // with these messages.
 //
@@ -10,7 +11,9 @@
 //                                     `bad_tape <board> sysclk N MHz <build id>` (the bench: `bad_tape_bench ...`;
 //                                     the latency image: `bad_tape_latency <board> seed <version> <build id>`).
 //   06 DFU                            (no payload) the pedal logs `dfu reset` and restarts into the Daisy bootloader's
-//                                     DFU mode (no timeout), ready for daisy/tools/flash_when_ready.sh.
+//                                     DFU mode (no timeout), ready for daisy/tools/flash_when_ready.sh or the editor.
+//                                     Accepted with any version byte (F0 7D 62 <any> 06 F7, IsDfuRequest): it and the
+//                                     Identity Request/Reply are the update contract, which future link versions keep.
 //   02 GET <id hi> <id lo>            the pedal answers 13 VALUE for parameter id (params.h).
 //   03 SET <id hi> <id lo> <hi> <lo>  sets parameter id from code hi << 7 | lo (params.h FromCode) as a MIDI write
 //                                     (held against its knob slot, param_store.h) and answers 13 VALUE with the stored
@@ -279,6 +282,12 @@ inline bool IsIdentityRequest(const uint8_t* m, size_t n) {
 // other devices' frames, e.g. another device's DFU frame, and version-01 frames).
 inline int PedalCommand(const uint8_t* m, size_t n) {
     return n >= 6 && m[1] == kManufacturer && m[2] == kDevice && m[3] == kVersion ? m[4] : -1;
+}
+
+// A complete message is the DFU frame F0 7D 62 <any version> 06 F7. Every firmware restarts into the bootloader on
+// it whatever its link version, so any editor or host tool can update any Bad Tape firmware: never change it.
+inline bool IsDfuRequest(const uint8_t* m, size_t n) {
+    return n == 6 && m[1] == kManufacturer && m[2] == kDevice && m[4] == kDfu;
 }
 
 // A parameter whose code went from sent to code is worth a VALUE in the WATCH stream: any change of an enum, the

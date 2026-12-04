@@ -4,6 +4,7 @@ export interface Status {
   error: boolean;
 }
 export const NO_STATUS: Status = { text: "", error: false };
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** The window's status bar; it keeps its height while the text is empty. */
 export function StatusLine({ text, error }: Status) {

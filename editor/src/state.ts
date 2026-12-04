@@ -45,6 +45,8 @@ export interface State {
   overrides: ReadonlyMap<number, number>;
   /** The Identity Reply's board byte (protocol.ts BOARD); null until it arrives. */
   board: number | null;
+  /** The Identity Reply's build id; null until it arrives. */
+  build: string | null;
   load: PedalLoad | null;
   /** A dropout total grew at the last status line. */
   xrun: boolean;
@@ -67,6 +69,7 @@ export const initial: State = {
   local: new Map(),
   overrides: new Map(),
   board: null,
+  build: null,
   load: null,
   xrun: false,
   log: [],
@@ -102,8 +105,17 @@ function applyMessage(s: State, m: DeviceMessage, now: number): State {
         overrides: released(s, m.info.id, m.code, now),
       };
     }
-    case "dumpEnd":
-      return { ...s, dumped: m.count === s.params.filter((p) => p !== undefined).length };
+    case "dumpEnd": {
+      // Ids are dense 0..count-1 (host_session.cpp DUMP): anything past them is left over from a newer firmware.
+      const params = s.params.slice(0, m.count);
+      return {
+        ...s,
+        params,
+        current: new Map([...s.current].filter(([id]) => id < m.count)),
+        saved: new Map([...s.saved].filter(([id]) => id < m.count)),
+        dumped: m.count === params.filter((p) => p !== undefined).length,
+      };
+    }
     case "value":
       return {
         ...s,
@@ -122,7 +134,7 @@ function applyMessage(s: State, m: DeviceMessage, now: number): State {
       return load ? { ...s, log, load, xrun: droppedSince(s.load, load) } : { ...s, log };
     }
     case "identity":
-      return { ...s, board: m.board };
+      return { ...s, board: m.board, build: m.build };
   }
 }
 
@@ -140,6 +152,7 @@ export function reducer(s: State, a: Action): State {
             local: new Map(),
             overrides: new Map(),
             board: null,
+            build: null,
           };
     case "msg":
       return applyMessage(s, a.msg, a.now);

@@ -15,7 +15,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "lib": ["ES2024", "DOM"],
-    "types": ["bun"]
+    "types": ["bun", "w3c-web-usb"]
   },
   "include": ["src", "server.ts", "build.ts"]
 }

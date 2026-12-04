@@ -58,6 +58,21 @@ TEST(PedalCommand, OwnFrameOnly) {
     EXPECT_EQ(PedalCommand(otherHeader, sizeof otherHeader), -1);
 }
 
+TEST(IsDfuRequest, AnyVersion) {
+    const uint8_t v01[] = {0xF0, 0x7D, 0x62, 0x01, 0x06, 0xF7};
+    const uint8_t v02[] = {0xF0, 0x7D, 0x62, 0x02, 0x06, 0xF7};
+    const uint8_t v03[] = {0xF0, 0x7D, 0x62, 0x03, 0x06, 0xF7};
+    const uint8_t otherDevice[] = {0xF0, 0x7D, 0x70, 0x02, 0x06, 0xF7};
+    const uint8_t hello[] = {0xF0, 0x7D, 0x62, 0x02, 0x01, 0xF7};
+    const uint8_t payload[] = {0xF0, 0x7D, 0x62, 0x02, 0x06, 0x00, 0xF7};
+    EXPECT_TRUE(IsDfuRequest(v01, sizeof v01));
+    EXPECT_TRUE(IsDfuRequest(v02, sizeof v02));
+    EXPECT_TRUE(IsDfuRequest(v03, sizeof v03));
+    EXPECT_FALSE(IsDfuRequest(otherDevice, sizeof otherDevice));
+    EXPECT_FALSE(IsDfuRequest(hello, sizeof hello));
+    EXPECT_FALSE(IsDfuRequest(payload, sizeof payload));
+}
+
 TEST(SysExAssembler, SkipsRealtimeInsideMessage) {
     SysExAssembler<64> a;
     const uint8_t in[] = {0xF0, 0x7D, 0x62, 0xF8, 0x02, 0x06, 0xF7};

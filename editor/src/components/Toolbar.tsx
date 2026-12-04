@@ -14,9 +14,15 @@ interface Props {
   onRecallSaved: () => void;
   onRecallFactory: () => void;
   onClearSaved: () => void;
+  /** WebUSB is there and no SAVE/CLEAR is running (its flash write must not be cut off by the DFU restart). */
+  uploadEnabled: boolean;
+  onUploadFirmware: () => void;
 }
 
-/** The strip under the title bar: the MIDI link and its ports, then the actions on every saved value at once. */
+/**
+ * The strip under the title bar: the MIDI link and its ports, then the actions on every saved value at once, then
+ * the firmware upload (FirmwareDialog).
+ */
 export function Toolbar(p: Props) {
   const { link, edited, saved, enabled } = p;
   return (
@@ -39,6 +45,16 @@ export function Toolbar(p: Props) {
       </button>
       <button type="button" class="btn" disabled={!enabled || saved === 0} onClick={p.onClearSaved}>
         Clear saved ({saved})
+      </button>
+      <span class="toolbar-sep" aria-hidden="true" />
+      <button
+        type="button"
+        class="btn"
+        disabled={!p.uploadEnabled}
+        title={"usb" in navigator ? undefined : "WebUSB needs Chrome"}
+        onClick={p.onUploadFirmware}
+      >
+        Upload firmware…
       </button>
     </div>
   );
