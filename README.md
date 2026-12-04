@@ -49,9 +49,9 @@ A tap that turned a knob or flipped a toggle while FS2 was down does not toggle 
 ## Flashing Your Device
 For folks who don't want to bother with building their own firmware, you can grab one from Releases.
 
-Grab the `bad_tape.bin` file from [Releases](https://github.com/jimbattin/bad_tape/releases) optionally along with the firmware version's corresponding `editor.html`, which currently supports Google Chrome over Web MIDI.
+Grab the firmware for your pedal from [Releases](https://github.com/jimbattin/bad_tape/releases), `bad_tape_hothouse.bin` for a HotHouse or `bad_tape_burningbungalow.bin` for a BurningBungalow, optionally along with the firmware version's corresponding `editor.html`, which currently supports Google Chrome over Web MIDI.
 
-Navigate to Daisy's web programmer: https://flash.daisy.audio/ and upload and flash `bad_tape.bin`
+Navigate to Daisy's web programmer: https://flash.daisy.audio/ and upload and flash that file.
 
 ## Editor
 You can also grab `editor.html` for control of over 130 parameters - these can be tweaked live, saved as new default, or you can revert back to "factory" to get back home.
