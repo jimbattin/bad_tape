@@ -10,13 +10,16 @@
 // BBD (bbd.h: compander, clocked sample-and-hold, filters, overload, noise; its base character stays at 0; and a
 // triangle clock LFO (delay_bbd_mod_rate, delay_bbd_mod_depth) that bends the pitch regardless of color), tape (tape.h:
 // wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts) or digital (crush.h: bitcrush). Each color
-// sits in the feedback loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats, or on
-// the chain's input after a pre EQ with all (the default: Delay::ColorInput), where the dry, the delay and every reverb
-// input take it; tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the pitch on
+// sits in the feedback loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats (the
+// default), or on the chain's input after a pre EQ with all (Delay::ColorInput), where the dry, the delay and every
+// reverb input take it; tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the pitch on
 // a time change; digital crossfades. delay_mode reverse plays every repeat backwards in windows as long as the delay
 // time, and the SOS head backwards (delay.h); forward and reverse crossfade at a switch. delay_mode off stops recording
 // new input while the repeats ring out in the last direction (the reverb keeps its input). Sound on sound
-// (delay_sos_mode, delay_sos) adds one more head on a long second line (delay.h) into the delay's wet.
+// (delay_sos_mode, delay_sos) adds one more head on a long second line (delay.h) into the delay's wet. Ducking
+// (delay_bbd_duck, delay_tape_duck, delay_crush_duck for the SW2 type; delay_duck_threshold, _depth, _release) turns the
+// delay's wet down while the raw input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the reverb's
+// input and bypass tails all take the ducked wet.
 //
 // Mixes: the delay mixed by delay_mix, then the reverb SW3 selects (reverb_algo: plate.h, hall.h or canyon.h) mixed by
 // reverb_mix. Both are equal-power: sqrt(1 - t) dry + sqrt(t) wet, t = delay_mix for knob 1 and t = reverb_mix ^
@@ -121,7 +124,7 @@ public:
             for (size_t i = 0; i < k; ++i) {  // in is copied here, so in == out is fine
                 const float raw = in[i0 + i];
                 const float x = delay_.ColorInput(eqPost ? raw : eq_.Process(raw));
-                const float w = delay_.Process(x);
+                const float w = delay_.Process(x, raw);
                 const float gw = delayMix_.wet.Process(delayMix_.wetT);
                 const float d = delayMix_.dry.Process(delayMix_.dryT) * x + gw * w;  // the delay mix
                 const float b = by_.Process(byT_);
@@ -204,6 +207,12 @@ private:
         dt.crushScope = param_[kDelayCrushScope];
         dt.tapeScope = param_[kDelayTapeScope];
         dt.bbdScope = param_[kDelayBbdScope];
+        dt.duck.on = param_[dt.type == btctl::DelayType::kBbd    ? kDelayBbdDuck
+                            : dt.type == btctl::DelayType::kTape ? kDelayTapeDuck
+                                                                 : kDelayCrushDuck] > 0.5f;
+        dt.duck.thresholdDb = param_[kDelayDuckThreshold];
+        dt.duck.depthDb = param_[kDelayDuckDepth];
+        dt.duck.releaseMs = param_[kDelayDuckRelease];
         dt.tape.wowMs = param_[kDelayTapeWow];
         dt.tape.flutterMs = param_[kDelayTapeFlutter];
         dt.tape.driveDb = param_[kDelayTapeDrive];

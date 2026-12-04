@@ -70,10 +70,19 @@ export const TABS: TabDef[] = [
         ],
       },
       {
+        title: "Ducking",
+        rows: [
+          row("delay_duck_threshold", "Threshold"),
+          row("delay_duck_depth", "Depth"),
+          row("delay_duck_release", "Release"),
+        ],
+      },
+      {
         title: "Bucket brigade",
         activeWhen: { name: "delay_type", value: 0 },
         rows: [
           row("delay_bbd_scope", "Colors"),
+          row("delay_bbd_duck", "Ducking"),
           row("delay_bbd_stages", "Stages"),
           row("delay_bbd_tone", "Tone"),
           row("delay_bbd_drive", "Drive"),
@@ -88,6 +97,7 @@ export const TABS: TabDef[] = [
         activeWhen: { name: "delay_type", value: 1 },
         rows: [
           row("delay_tape_scope", "Colors"),
+          row("delay_tape_duck", "Ducking"),
           row("delay_tape_wow", "Wow"),
           row("delay_tape_flutter", "Flutter"),
           row("delay_tape_drive", "Drive"),
@@ -102,6 +112,7 @@ export const TABS: TabDef[] = [
         activeWhen: { name: "delay_type", value: 2 },
         rows: [
           row("delay_crush_scope", "Colors"),
+          row("delay_crush_duck", "Ducking"),
           row("delay_crush_drive", "Drive"),
           row("delay_crush_rate", "Hold rate"),
           row("delay_crush_aa", "Anti-alias"),

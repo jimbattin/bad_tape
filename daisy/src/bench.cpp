@@ -48,10 +48,11 @@ constexpr struct {
     {btparam::kHallSpread, 100},        {btparam::kHallEchoLevel1, 0},     {btparam::kHallEchoLevel2, 0},
     {btparam::kHallEchoLevel3, 0},      {btparam::kHallEchoLevel4, 0},     {btparam::kCanyonMasterDelay, 100},
     {btparam::kCanyonMasterDepth, 100}, {btparam::kCanyonFeedback, 100},  {btparam::kDelayType, 0},
+    {btparam::kDelayBbdScope, 1},
     {btparam::kEqEnable, 1},            {btparam::kEqPosition, 1},         {btparam::kEqLowGain, 12},
     {btparam::kEqMidGain1, 12},         {btparam::kEqMidGain2, 12},        {btparam::kEqMidGain3, 12},
     {btparam::kEqHighGain, 12},         {btparam::kDelaySosMode, 2},       {btparam::kDelaySos, 1},
-    {btparam::kDelaySosRatio, 4},
+    {btparam::kDelaySosRatio, 4},       {btparam::kDelayBbdDuck, 1},
 };
 
 btboard::Board hw;
@@ -103,11 +104,11 @@ BT_ITCM void blockControls(int, const float*) {
 }
 // gDelay alone.
 BT_ITCM void blockDelay(int, const float* in) {
-    for (size_t i = 0; i < kBlockSize; ++i) gOut[i] = gDelay.Process(in[i]);
+    for (size_t i = 0; i < kBlockSize; ++i) gOut[i] = gDelay.Process(in[i], in[i]);
 }
 // gDelay with its input colors (every scope all).
 BT_ITCM void blockDelayAll(int, const float* in) {
-    for (size_t i = 0; i < kBlockSize; ++i) gOut[i] = gDelay.Process(gDelay.ColorInput(in[i]));
+    for (size_t i = 0; i < kBlockSize; ++i) gOut[i] = gDelay.Process(gDelay.ColorInput(in[i]), in[i]);
 }
 // gStageReverb alone, at kReverbRate: half a block's samples, the block period's worth.
 BT_ITCM void blockReverb(int, const float* in) { gStageReverb->Process(in, gL, gR, kBlockSize / 2); }
@@ -199,6 +200,7 @@ void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all 
     t.sosMode = btctl::SosMode::k501;
     t.sosOn = true;
     t.sosRatio = 4.0f;
+    t.duck.on = true;  // the ducker live
     gDelay.Init(btdsp::kSampleRate, gDelayMem, btdsp::SosLine{gSosMem, btdsp::kSosSamples});
     gDelay.SetTargets(t);
     gDelay.Snap();

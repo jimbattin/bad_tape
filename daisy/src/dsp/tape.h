@@ -4,7 +4,8 @@
 //   random draw every cycle (ReadOffset, interpolated linearly between control ticks);
 // - saturation (Record, in the loop): a symmetric soft clipper (SoftClip, tanh-like: odd harmonics only) driven by
 //   driveDb dB, undone after it so it only ever compresses (|out| <= |in|, slope 1 at 0); it crossfades in from the
-//   clean signal over ages 0..kTapeSatFade and is fully wet above;
+//   clean signal over ages 0..kTapeSatFade and is fully wet above, the blend ramped linearly across each tick (a
+//   hot signal's step from clean to saturated, a few % of it, would click at the control rate);
 // - HF loss (Record, in the loop): a Butterworth lowpass falling log-wise from kMaxCutoff * fs to toneHz;
 // - LF bump (Playback, output only): a peak of bumpDb at kBumpHz;
 // - hiss (Playback, output only): uniform noise at hissDb RMS, gated by a NoiseGate on the wet so it falls with the
@@ -72,7 +73,7 @@ public:
         wow_ = {0.0f, 1.0f, 1.0f, 0.8f, 0.8f};
         flut_ = {0.0f, 8.0f, 8.0f, 0.8f, 0.8f};
         driftA_ = TimeCoef(kTapeDriftS, tickRate_);
-        mod_ = span_ = TickRamp{};
+        mod_ = span_ = blendR_ = TickRamp{};
         gate_.Init(fs_);
         drop_.Init(fs_, kDropoutSmoothS, 1.0f);
         dropT_ = 1.0f;
@@ -131,6 +132,14 @@ public:
             dropLeft_ = std::max(1L, std::lround(ms * 1e-3f * tickRate_));
             dropT_ = Draw(kDropoutGain);
         }
+        blendR_.Snap();  // lands exactly on the last target
+        blendR_.Set(colorOn_ ? blend_ : 0.0f);
+    }
+
+    // The saturation blend at its target now (Delay::Snap, after Set).
+    void SnapBlend() {
+        blendR_.t = blendR_.v = colorOn_ ? blend_ : 0.0f;
+        blendR_.d = 0.0f;
     }
 
     // Per sample: the read-position offset in samples, |offset| <= (wowMs + flutterMs) x age x fs / 1000.
@@ -155,7 +164,7 @@ public:
             recCold_ = false;
         }
         const float sat = SoftClip(drive_ * v) * invDrive_;
-        return lp_.Process(v + blend_ * (sat - v));
+        return lp_.Process(v + blendR_.Step() * (sat - v));
     }
 
     // Per sample, on the output only (never fed back): LF bump and gated hiss.
@@ -211,7 +220,7 @@ private:
     XorShift32 rng_{kTapeSeed};
     Wobble wow_{}, flut_{};
     float driftA_ = 0.0f;
-    TickRamp mod_, span_;  // the read offset and its bound, ramped across each tick
+    TickRamp mod_, span_, blendR_;  // the read offset and its bound, and the saturation blend, ramped across each tick
     float wowS_ = 0.0f, flutS_ = 0.0f;
     float drive_ = 1.0f, invDrive_ = 1.0f, blend_ = 0.0f;
     float bumpGm1_ = 0.0f, hissAmp_ = 0.0f;

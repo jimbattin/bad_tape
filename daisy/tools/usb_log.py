@@ -17,7 +17,7 @@ re-enumerates each time) for as long as it is asked to run.
 
 Usage:
     uv run daisy/tools/usb_log.py [SECONDS] [--port BUS-PORT] [--dfu] [--identity]
-        [--dump] [--get NAME]... [--set NAME=VALUE]... [--check-params]
+        [--dump] [--get NAME]... [--set NAME=VALUE]... [--save NAME]... [--check-params]
 
 --port picks the Seed by its USB path (BUS-PORT, e.g. 3-3, as in
 /sys/bus/usb/devices and dfu-util's -p); it is required when more than one
@@ -41,6 +41,10 @@ and --dfu); the script then exits, with SECONDS as the overall deadline:
     --get NAME           print `-- value NAME = V UNIT (code C)`, after any --set
     --set NAME=VALUE     set in engineering units (a MIDI write: held until
                          its knob moves more than 3 %), print the stored value
+    --save NAME          after any --set, save NAME's current value as its
+                         power-up value (one SAVE for all of them); prints
+                         `-- saved NAME = V UNIT (code C)` per SAVED reply and
+                         `-- store S` (exit 1 unless S is 0)
     --check-params       for every parameter SET a set of codes (0, 8191,
                          16383 and the default; every value of an enum), each
                          checked in the VALUE reply and by GET, then restore the
@@ -64,11 +68,12 @@ import usb.util
 # Bytes per USB-MIDI event packet by code index number (libDaisy usb_midi.cpp).
 CIN_SIZE = (3, 3, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1)
 PEDAL_HEADER = bytes([0xF0, 0x7D, 0x62, 0x02])
-LOG, VALUE, PARAM, DUMP_END = 0x12, 0x13, 0x14, 0x15  # pedal -> host
-GET, SET, DUMP, DFU = 0x02, 0x03, 0x04, 0x06  # host -> pedal
+LOG, VALUE, PARAM, DUMP_END, SAVED, STORE = 0x12, 0x13, 0x14, 0x15, 0x16, 0x17  # pedal -> host
+GET, SET, DUMP, DFU, SAVE = 0x02, 0x03, 0x04, 0x06, 0x07  # host -> pedal
 IDENTITY_REQUEST = bytes([0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7])
 IDENTITY_REPLY_HEADER = bytes([0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x7D])
 REPLY_TIMEOUT = 1.0
+SAVE_TIMEOUT = 5.0  # SAVE's replies follow the flash write
 CODE_MAX = 16383
 TAPER_LOG, TAPER_ENUM, TAPER_AUDIO = 1, 2, 3
 CONTROL_NAMES = ('-', 'SW1', 'SW2', 'SW3', 'FS1', 'FS2')
@@ -292,6 +297,19 @@ def set_code(s: Session, p: Param, code: int) -> int:
     return m[7] << 7 | m[8]
 
 
+def save(s: Session, ps: list, by_id: dict) -> int:
+    s.send(pedal_msg(SAVE, b''.join(bytes([p.id >> 7, p.id & 0x7F]) for p in ps)))
+    for m in s.messages(min(time.time() + SAVE_TIMEOUT, s.end)):
+        if m[4] == SAVED and len(m) >= 11:
+            p = by_id[m[5] << 7 | m[6]]
+            code = m[8] << 7 | m[9]
+            print(f'-- saved {p.name} = {fmt(p, code)} (code {code})', flush=True)
+        elif m[4] == STORE:
+            print(f'-- store {m[5]}', flush=True)
+            return 0 if m[5] == 0 else 1
+    raise Timeout('-- timeout waiting for STORE')
+
+
 def check_params(s: Session, table: list) -> int:
     ok = 0
     for p in table:
@@ -319,10 +337,14 @@ def run_params(s: Session, args) -> int:
     s.show_log = not args.check_params
     table = dump(s)
     by_name = {p.name: p for p in table}
-    names = list(args.get) + [kv.split('=', 1)[0] for kv in args.set]
+    names = list(args.get) + [kv.split('=', 1)[0] for kv in args.set] + list(args.save)
     for name in names:
         if name not in by_name:
             print(f'-- unknown parameter {name!r} (see docs/MIDI.md)', flush=True)
+            return 2
+    for name in args.save:
+        if by_name[name].control != 0:
+            print(f'-- {name} is on a switch or footswitch: not saveable', flush=True)
             return 2
     sets = []
     for kv in args.set:
@@ -344,6 +366,10 @@ def run_params(s: Session, args) -> int:
     for p, v in sets:
         code = set_code(s, p, p.code(v))
         print(f'-- value {p.name} = {fmt(p, code)} (code {code})', flush=True)
+    if args.save:
+        rc = save(s, [by_name[name] for name in args.save], {p.id: p for p in table})
+        if rc:
+            return rc
     for name in args.get:
         p = by_name[name]
         code = get_code(s, p)
@@ -364,7 +390,7 @@ def read_midi(d, cfg, ms_if, end: float, pending: list, args):
             packets, text = pending.pop(0)
             s.ep_out.write(packets, timeout=1000)
             emit(s.t0, f'-- sent {text}')
-        if args.dump or args.get or args.set or args.check_params:
+        if args.dump or args.get or args.set or args.save or args.check_params:
             try:
                 return run_params(s, args)
             except Timeout as e:
@@ -397,6 +423,8 @@ def main() -> None:
     ap.add_argument('--get', action='append', default=[], metavar='NAME', help='print a parameter (repeatable)')
     ap.add_argument('--set', action='append', default=[], metavar='NAME=VALUE',
                     help='set a parameter in engineering units (repeatable)')
+    ap.add_argument('--save', action='append', default=[], metavar='NAME',
+                    help="save a parameter's current value (after any --set) as its power-up value (repeatable)")
     ap.add_argument('--check-params', action='store_true', help='SET/GET round trip of every parameter')
     args = ap.parse_args()
     for kv in args.set:
@@ -432,7 +460,7 @@ def main() -> None:
         except usb.core.USBError as e:
             print(f'-- usb: {e}', flush=True)
             time.sleep(0.5)
-    if args.dump or args.get or args.set or args.check_params:
+    if args.dump or args.get or args.set or args.save or args.check_params:
         print('-- no pedal answered before the deadline', flush=True)
         sys.exit(1)
 
