@@ -17,6 +17,8 @@ export interface RowDef {
   channel?: boolean;
   /** An enum shown as a menu (ParamRow menu): its labels are too long for choice buttons. */
   menu?: boolean;
+  /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
+  options?: string[];
 }
 
 export interface SectionDef {
@@ -40,6 +42,12 @@ const numbered = (prefix: string, label: string, n: number): RowDef[] =>
   Array.from({ length: n }, (_, i) => row(`${prefix}_${i + 1}`, `${label} ${i + 1}`));
 
 const EQ_ON = { name: "eq_enable", value: 1 };
+
+/** reverb_gate_sync's options: 0 the ms hold, 1-32 sixteenths of the MIDI clock's beat. */
+export const GATE_SYNC_OPTIONS = [
+  "Off (ms hold)",
+  ...Array.from({ length: 32 }, (_, i) => `${i + 1}/16 (${(i + 1) / 4} beat${i + 1 === 4 ? "" : "s"})`),
+];
 
 /** The reverb tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
 export const ALGO_TABS = ["plate", "hall", "canyon"] as const satisfies readonly TabId[];
@@ -75,6 +83,15 @@ export const TABS: TabDef[] = [
           row("delay_duck_threshold", "Threshold"),
           row("delay_duck_depth", "Depth"),
           row("delay_duck_release", "Release"),
+        ],
+      },
+      {
+        title: "Reverb gate",
+        rows: [
+          row("reverb_gate_threshold", "Threshold"),
+          row("reverb_gate_hold", "Hold"),
+          { name: "reverb_gate_sync", label: "Clock hold", options: GATE_SYNC_OPTIONS },
+          row("reverb_gate_release", "Release"),
         ],
       },
       {
@@ -162,6 +179,7 @@ export const TABS: TabDef[] = [
           row("plate_stop_delay", "Stop delay"),
         ],
       },
+      { title: "Gate", rows: [row("plate_gate", "Gate")] },
     ],
   },
   {
@@ -197,6 +215,7 @@ export const TABS: TabDef[] = [
         title: "Echoes",
         rows: [...numbered("hall_echo_level", "Level", 4), ...numbered("hall_echo_delay", "Delay", 4)],
       },
+      { title: "Gate", rows: [row("hall_gate", "Gate")] },
     ],
   },
   {
@@ -228,6 +247,7 @@ export const TABS: TabDef[] = [
           ...numbered("canyon_depth", "Depth", 6),
         ],
       },
+      { title: "Gate", rows: [row("canyon_gate", "Gate")] },
     ],
   },
   {

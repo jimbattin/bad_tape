@@ -52,7 +52,8 @@ constexpr struct {
     {btparam::kEqEnable, 1},            {btparam::kEqPosition, 1},         {btparam::kEqLowGain, 12},
     {btparam::kEqMidGain1, 12},         {btparam::kEqMidGain2, 12},        {btparam::kEqMidGain3, 12},
     {btparam::kEqHighGain, 12},         {btparam::kDelaySosMode, 2},       {btparam::kDelaySos, 1},
-    {btparam::kDelaySosRatio, 4},       {btparam::kDelayBbdDuck, 1},
+    {btparam::kDelaySosRatio, 4},       {btparam::kDelayBbdDuck, 1},       {btparam::kPlateGate, 1},
+    {btparam::kHallGate, 1},            {btparam::kCanyonGate, 1},
 };
 
 btboard::Board hw;

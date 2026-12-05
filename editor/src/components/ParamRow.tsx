@@ -20,6 +20,8 @@ interface Props {
   mask?: boolean;
   /** An enum as a menu instead of choice buttons, for labels too long for the buttons. */
   menu?: boolean;
+  /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
+  options?: string[];
   /** The knob (1-6) whose primary drives this parameter, if any. */
   knob?: number;
   /** On the expression pedal slot (pedal_assign; a BurningBungalow). */
@@ -51,8 +53,14 @@ export function ParamRow(p: Props) {
   const { info, code, saved, enabled, knob } = p;
   const onKnob = knob !== undefined || p.pedal === true;
   const edited = code !== undefined && code !== p.powerUp;
-  const text = p.format ?? (p.mask ? (c: number) => maskText(enumIndex(info, c)) : (c: number) => formatCode(info, c));
-  const labels = enumLabels(info);
+  const text =
+    p.format ??
+    (p.mask
+      ? (c: number) => maskText(enumIndex(info, c))
+      : p.options
+        ? (c: number) => p.options?.[enumIndex(info, c)] ?? formatCode(info, c)
+        : (c: number) => formatCode(info, c));
+  const labels = p.options ?? enumLabels(info);
   const index = code === undefined ? -1 : enumIndex(info, code);
   const readout = code === undefined ? "—" : text(code);
   const factory = text(info.defCode);
@@ -83,7 +91,7 @@ export function ParamRow(p: Props) {
         {p.widget ??
           (p.mask ? (
             <BitMask label={p.label} value={index} disabled={off} onChange={(m) => p.onEdit(enumCode(info, m))} />
-          ) : labels && p.menu ? (
+          ) : labels && (p.menu || p.options) ? (
             <select
               aria-label={p.label}
               value={String(index)}

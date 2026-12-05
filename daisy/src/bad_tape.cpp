@@ -13,9 +13,9 @@
 // They share only atomics, each with one writer:
 // - callback -> main loop: gKnob, gPedal, gToggle, gFsHeld, gFs1Presses, gUnderruns, gPeak, gLoadAvg, gLoadMax
 //   (relaxed);
-// - main loop -> callback: gPeakReset, gLoadReset, gParam (relaxed) and gParamGen, incremented (release) after a
-//   publish that stored a value; the callback scans gParam only when gParamGen moved (acquire), so it misses no update
-//   and skips the kParamCount-entry scan otherwise.
+// - main loop -> callback: gPeakReset, gLoadReset, gClockBeatMs, gParam (relaxed) and gParamGen, incremented (release)
+//   after a publish that stored a value; the callback scans gParam only when gParamGen moved (acquire), so it misses no
+//   update and skips the kParamCount-entry scan otherwise.
 // Memory (memory.h; the map is in daisy/README.md): AudioCallback and the DSP's per-sample and per-tick functions run
 // from ITCM; the engine and the callback's own state live in DTCM; the delay line, the SOS line and the reverb pool's
 // slow region in SDRAM, the pool's fast region in D2 SRAM. FPSCR.FZ is on (denormals flush to zero).
@@ -31,6 +31,7 @@
 #include "firmware.h"
 #include "host_session.h"
 #include "memory.h"
+#include "midi_clock.h"
 #include "midi_in.h"
 #include "param_store.h"
 #include "params.h"
@@ -62,6 +63,9 @@ btboard::Board hw;
 // Main loop only: the parameter values and their arbitration.
 btparam::Store gStore;
 uint32_t gFs1Seen = 0;  // FS1 presses applied to gStore
+btmidi::ClockTracker gClock;  // MIDI clock from USB and MIDI IN: reverb_gate_sync's beat
+int gClockLoggedOwner = -1;   // the clock's port and tempo (bpm) as last logged; -1 none running
+float gClockLoggedBpm = 0.0f;
 
 // Audio callback only (after boot).
 BT_DTCM Led gLed1;  // Update once per block (Init at the block rate)
@@ -93,6 +97,7 @@ std::atomic<float> gLoadAvg{0.0f}, gLoadMax{0.0f};  // gLoad's, published every 
 // Main loop -> callback.
 std::atomic<bool> gPeakReset{false};  // restart gPeakAcc
 std::atomic<bool> gLoadReset{false};  // restart gLoad
+std::atomic<float> gClockBeatMs{0.0f};  // gClock's beat (ms), 0 until one has been measured
 // The parameter values (gStore's), written by the main loop only, and gParamGen, incremented after every publish that
 // stored a value.
 std::atomic<float> gParam[kParamCount];
@@ -187,6 +192,7 @@ BT_ITCM void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffe
 
     float peak = 0.0f;
     for (size_t i = 0; i < size; i++) peak = std::fmax(peak, std::fabs(in[0][i]));
+    gEngine.SetClockBeatMs(gClockBeatMs.load(std::memory_order_relaxed));
     gEngine.Process(in[0], out[0], out[1], size);
 
     if (gPeakReset.exchange(false, std::memory_order_relaxed)) gPeakAcc = 0.0f;
@@ -253,6 +259,24 @@ void logStatus() {
                gStore.Value(btparam::kDelaySos) > 0.5f ? "on" : "off");
 }
 
+// The MIDI clock's tempo when a clock starts or its tempo moves by half a bpm, and once when it stops.
+void logClock() {
+    const auto tenths = [](float bpm) { return int(lroundf(bpm * 10.0f)); };
+    const int owner = gClock.Owner();
+    if (owner >= 0 && gClock.BeatMs() > 0.0f) {
+        const float bpm = 60000.0f / gClock.BeatMs();
+        if (owner == gClockLoggedOwner && std::fabs(bpm - gClockLoggedBpm) < 0.5f) return;
+        gClockLoggedOwner = owner;
+        gClockLoggedBpm = bpm;
+        const int t = tenths(bpm);
+        btusb::Log("clock %d.%d bpm %s", t / 10, t % 10, owner == btmidi::kClockUsb ? "usb" : "midi in");
+    } else if (owner < 0 && gClockLoggedOwner >= 0) {
+        gClockLoggedOwner = -1;
+        const int t = tenths(gClockLoggedBpm);
+        btusb::Log("clock stopped, gate hold keeps %d.%d bpm", t / 10, t % 10);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -290,11 +314,19 @@ int main() {
     for (;;) {
         btusb::Poll();
         uint8_t rx;
-        while (btusb::ReadByte(rx)) bthost::Feed(rx);
+        while (btusb::ReadByte(rx)) {
+            if (rx == btmidi::kClockByte) gClock.Tick(btmidi::kClockUsb, System::GetUs());
+            bthost::Feed(rx);
+        }
         if constexpr (btboard::kHasMidiIn) {
             btmidiin::Poll();
-            while (btmidiin::ReadByte(rx)) bthost::FeedMidiIn(rx);
+            while (btmidiin::ReadByte(rx)) {
+                if (rx == btmidi::kClockByte) gClock.Tick(btmidi::kClockMidiIn, System::GetUs());
+                bthost::FeedMidiIn(rx);
+            }
         }
+        gClock.Poll(System::GetUs());
+        gClockBeatMs.store(gClock.BeatMs(), std::memory_order_relaxed);
         const uint32_t now = System::GetNow();
         if (now - audioStart >= kControlSettleMs) updateControls();
         bthost::Send(now);
@@ -302,6 +334,7 @@ int main() {
             lastLog = now;
             logControls();
             logStatus();
+            logClock();
         }
         publishParams();
         btusb::Flush();

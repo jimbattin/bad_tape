@@ -170,6 +170,7 @@ export function App() {
         {...slotProps}
         mask={c.mask}
         menu={c.menu}
+        options={c.options}
         code={code}
         powerUp={powerUp}
         saved={s.saved.get(info.id)}
