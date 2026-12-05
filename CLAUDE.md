@@ -53,14 +53,14 @@ The knobs are remappable (factory layout below; editor Knobs tab, `knob_N_primar
 |SW2|Delay type: up digital, middle tape, down BBD|
 |SW3|Reverb: up Canyon, middle Hall, down Plate|
 |FS1|Bypass (LED1 lit = effect on). Dry at unity; delay and reverb tails spill over.|
-|FS2|Tap (released with no knob moved more than 3 % and no toggle changed): sound on sound on/off (`delay_sos`, when `delay_sos_mode` is not off). Held: knob N drives its FS2 secondary `knob_N_secondary` (factory: knob 4 drives `delay_sos_length`, the others none). Debounced 5 ms press / 30 ms release. No tap tempo or MIDI clock.|
+|FS2|Tap (released with no knob moved more than 3 % and no toggle changed): sound on sound on/off (`delay_sos`, when `delay_sos_mode` is not off). Held: knob N drives its FS2 secondary `knob_N_secondary` (factory: knob 4 drives `delay_sos_length`, the others none). Debounced 5 ms press / 30 ms release. No tap tempo; MIDI clock sets only the reverb gate's hold (`reverb_gate_sync`).|
 |LED2|Input meter on the raw left input: off ≤ −30 dBFS, full ≥ −10 dBFS, linear in dB, instant attack, 150 ms release. Blinks at 2 Hz while sound on sound is on.|
 
 A MIDI write holds a parameter on a knob slot until that knob moves more than 3 %. A knob turned under FS2 keeps its primary until it moves more than 3 % again with FS2 up. A toggle that changes position always wins. Details: `docs/MIDI.md` "Arbitration".
 
 ## Signal flow
 
-The formulas are in `daisy/README.md` "Signal flow" and the code is `daisy/src/dsp/engine.h`. The reverb's input is the `routing` parameter (MIDI only): delay wet, delay mix (default) or dry. OUT R is the `out_r` parameter (MIDI and editor, saveable): left (a copy of OUT L, default), the reverb's 100 % wet (no knob 2, no post EQ), the delay's 100 % wet (before the mixes) or the raw input, crossfaded over 20 ms. Knobs 1 and 2 are equal-power mixes (knob 2's equal point is at 75 %). In bypass the dry input is never equalised or crushed.
+The formulas are in `daisy/README.md` "Signal flow" and the code is `daisy/src/dsp/engine.h`. The reverb's input is the `routing` parameter (MIDI only): delay wet, delay mix (default) or dry. OUT R is the `out_r` parameter (MIDI and editor, saveable): left (a copy of OUT L, default), the reverb's 100 % wet (no knob 2, no post EQ), the delay's 100 % wet (before the mixes) or the raw input, crossfaded over 20 ms. Knobs 1 and 2 are equal-power mixes (knob 2's equal point is at 75 %). The SW2 type's ducker (`delay_*_duck`, `dsp/duck.h`) turns the main head's wet down while the raw input plays; SW3's algorithm's gate (`*_gate`, `dsp/gate.h`) silences the reverb's wet (knob 2's wet, OUT R's reverb wet, the bypass tail) between phrases. Neither touches the loop, the SOS head or the reverb's input. In bypass the dry input is never equalised or crushed.
 
 ## Delay
 
@@ -68,12 +68,16 @@ The formulas are in `daisy/README.md` "Signal flow" and the code is `daisy/src/d
 
 Sound on sound (`delay_sos_mode`: off, 301 (the default), 501, overdub; `delay_sos` on FS2 and CC 26) is a second line in SDRAM (`kSosSamples`, 44 MiB, 120 s) that records what the loop writes, every sample, and one more head into the wet: 301 `delay_sos_length` back, once; 501 at `delay_sos_ratio` × the delay time, fed back into the loop; overdub `delay_sos_length` back, the line keeping `delay_sos_feedback` of it. Idle, `Delay::Process` is the delay's own plus one store; live, `ProcessSos` runs out of line with its ramps, gains and 501 glide on the control tick (`SosTick`). SW1 down reverses the SOS head on its own grains (`sosGrains_`), turning around where it plays, then in windows of `delay_sos_length` (301, capped at 60.05 s: `SosRevMaxHop`), the head's delay (501) or half the loop (overdub); the line records forward, and the 501 feedback and the overdub keep stay forward. `docs/SOS.md` is the player's guide.
 
+Ducking (`duck.h`, off by default): one switch per type (`delay_bbd_duck`, `delay_tape_duck`, `delay_crush_duck`; the SW2 type's applies) turns the main head's wet down by `delay_duck_depth` (−18 dB) while the raw input is above `delay_duck_threshold` (−30 dBFS), recovering over `delay_duck_release` (100 ms). The loop and the SOS head are never ducked.
+
 ## Reverb
 
 There are three native C++ algorithms. Each aims at the character of its source, and none emulates it: no ROM code, microcode, or ROM-derived tables or data. Every algorithm parameter is a firmware parameter, even though only Space is on a knob.
 - Hall (`hall.h`): after the Lexicon 480L Random Hall.
 - Plate (`plate.h`): after the Lexicon 224XL Rich Plate.
 - Canyon (`canyon.h`): after the Eventide H3000 Breathing Canyon (our own six-line modulated FDN).
+
+Each algorithm has a gate (`gate.h`, off by default: `plate_gate`, `hall_gate`, `canyon_gate`; SW3's applies), keyed by the raw input. It opens in 1 ms above `reverb_gate_threshold` (−40 dBFS), holds `reverb_gate_hold` (300 ms) or `reverb_gate_sync` sixteenths of the MIDI clock's beat, then closes to silence over `reverb_gate_release` (20 ms). It gates the wet, not the input, so the tank rings on underneath.
 
 The reverbs run at 48 kHz (`kReverbRate`; their line lengths are 48 kHz sample counts) inside a 2:1 half-band decimator and interpolator (`halfband.h` `HalfRateReverb`), the rest of the chain at 96 kHz. The three share one pool: `reverb_pool.h` sizes it from the largest algorithm's footprint per region, `reverb.h` holds the interface. The fast region is in D2 SRAM and the slow region in SDRAM. An SW3 change fades out, clears the pool (the old tail is lost) and fades in. Each header documents its topology, laws and deviations.
 
@@ -85,6 +89,7 @@ A five-band parametric. `docs/EQ.md` is the normative spec and `daisy/src/dsp/eq
 
 - `daisy/src/params.h` is the single source of truth: ids, names, units, ranges, tapers, smoothing, switches, CCs, the knob-slot assignments and the Space links. Ids are fixed: append new parameters, never renumber. Ids are a `uint8_t` up to 254 (255 is `kNoParam`, a knob slot's none). Run `make midi-doc` after every change; `make test` fails while `docs/MIDI.md` is stale.
 - The USB MIDI device takes CC (the factory knob parameters, the switches, FS1 and FS2), 14-bit NRPN (MSB = id >> 7, LSB = id & 0x7F) and SysEx for every parameter, on every channel; a BurningBungalow's MIDI IN takes the same CC and NRPN on `midi_in_channel`. SysEx frames are `F0 7D 62 02 <cmd> … F7` (manufacturer 0x7D non-commercial, device 0x62, link version 02: ids, counts and codes as two 7-bit bytes), specified in `daisy/src/link.h`. DFU is `F0 7D 62 02 06 F7`; `usb_log.py --dfu` also sends the version-01 frame `F0 7D 62 01 06 F7`, so it restarts older firmware. The Identity Reply carries the board (1 HotHouse, 2 BurningBungalow) and the build id (short commit, `+dirty`). Frames for other devices and version-01 frames are ignored.
+- MIDI clock (`F8`) from USB and MIDI IN feeds `midi_clock.h` `ClockTracker` (first port owns it until 0.5 s of silence); only `reverb_gate_sync` reads it.
 - The pedal sends only SysEx: a CC or NRPN write is applied and logged, never echoed (the Morningstar MC6 Pro takes incoming CCs on its channel as commands and rebooted on the echo). The editor learns of MIDI changes through WATCH.
 - Saved power-up values (editor SAVE) exist only for parameters not on a switch or footswitch (the knob layout included; a knob's primary replaces its saved value at power-up). They live in two QSPI slots (`saved_store.h`; a 256-id payload, the older 128-id payload still read). There are no presets.
 - The status log line reports the callback's CPU load (avg/max ‰) once a second. The bench image times every stage.
@@ -92,7 +97,7 @@ A five-band parametric. `docs/EQ.md` is the normative spec and `daisy/src/dsp/eq
 ## Development rules
 
 - C++17 (`gnu++17`), plain Make, `-O3`, no `-ffast-math`, FPSCR.FZ on. No heap anywhere in the firmware: check with `nm -u` on `daisy/build/hothouse/*.o`.
-- `daisy/src/dsp/`, `params.h`, `param_store.h`, `controls.h`, `midi.h`, `link.h` and `saved_store.h` must stay host-portable (no libDaisy), so `tests/` and `host/render` build them.
+- `daisy/src/dsp/`, `params.h`, `param_store.h`, `controls.h`, `midi.h`, `link.h`, `midi_clock.h` and `saved_store.h` must stay host-portable (no libDaisy), so `tests/` and `host/render` build them.
 - DSP output must not depend on block size. 96 kHz, 24-bit codec, 32-sample blocks (`btdsp::kSampleRate`, `btdsp::kBlockSize` in `dsp/blocks.h`); control ticks at 3 kHz (`kControlInterval` 32, the reverbs' `kReverbControlInterval` 16 at 48 kHz). Parameter changes must not click; `tests/dsp_invariants_test.cpp` checks every stage.
 - Memory placement (`daisy/src/memory.h`): `BT_ITCM` on every per-sample and per-tick function and `AudioCallback`, and every caller of a `BT_ITCM` function is itself `BT_ITCM` or cold. GCC drops `BT_ITCM` from template instantiations: hot templates are `[[gnu::always_inline]]`. Hot state goes in DTCM (`BT_DTCM`), the delay and SOS lines and the reverb pool's slow region in SDRAM (`BT_SDRAM`; the delay line `BT_SDRAM_BANK`, in its own SDRAM bank), and the pool's fast region in D2 (`BT_D2`). NOLOAD regions are not zeroed at startup: their owner clears them.
 - Per-sample code avoids float compares where an exact bit test does the job: on the Seed each compare is `vcmp` + `vmrs`, a pipeline stall. `dsp/blocks.h` has the tests and selects (`IsZero`, `IsPositive`, `Below`/`Above` against a positive constant, `SameBits`, `Min`/`Max`/`Clamp` as `vminnm`/`vmaxnm`; `Flush` tests the bits); `tests/blocks_test.cpp` checks them against the compares.

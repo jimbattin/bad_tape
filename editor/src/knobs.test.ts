@@ -23,7 +23,10 @@ const enumOf = (id: number, name: string, group: number, control: number, max: n
   max,
 });
 
-/** Every laid-out row as a parameter (control 0, group from its page), then reverb_algo on SW3. */
+/**
+ * Every laid-out row as a parameter (control 0, group from its page's TAB_GROUP entry, else global), then
+ * reverb_algo on SW3.
+ */
 const params: ParamInfo[] = PAGES.flatMap((p) =>
   p.sections.flatMap((sec) => sec.rows.map((r) => ({ name: r.name, group: TAB_GROUP[p.id] ?? 0 }))),
 ).map(({ name, group }, id) =>

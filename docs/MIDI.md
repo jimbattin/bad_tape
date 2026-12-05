@@ -34,6 +34,10 @@ A CC value 0-127 maps to 0..1 along the parameter's taper (`value/127`, see Tape
 - The code (0-16383) maps to 0..1 as `code/16383` along the parameter's taper. Code 0 is exactly the minimum, 16383 exactly the maximum.
 - Data entry is ignored until both CC 99 and CC 98 have been received on that channel. CC 101/100 (RPN select) and the null NRPN (99 = 127, 98 = 127) deselect; CC 96/97 (increment/decrement) are ignored. Each channel keeps its own selection, and USB and MIDI IN keep theirs apart.
 
+## Clock
+
+The pedal reads MIDI timing clock (`F8`, 24 per quarter note) on USB and on a BurningBungalow's MIDI IN. Only `reverb_gate_sync` uses it: 1-32 sets the reverb gate's hold to that many sixteenths of the clock's beat. The first port to send clock owns it until it has been silent for 0.5 s, and the other port's clock is ignored meanwhile. The beat is the time of the last 24 intervals, measured once 25 ticks have arrived, and it is kept after the clock stops. Start, stop, continue and song position are ignored. The pedal logs the tempo as `clock T bpm usb|midi in`.
+
 ## Tapers
 
 With `n` in 0..1 (CC `value/127`, NRPN/SysEx `code/16383`):

@@ -93,7 +93,7 @@ Level:
 
 Placement:
 
-- `eq_position` pre: the first stage, `x = EQ(in)` feeds the delay, both dry paths and the reverb, as in the signal-flow formulas of `daisy/README.md` ("Signal flow"). Post: the last stage, on the mixed output (`bad_tape.cpp` copies L Out to R). A change fades the EQ out over 20 ms, moves it and fades it back in.
+- `eq_position` pre: the first stage, `x = EQ(in)` feeds the delay, both dry paths and the reverb, as in the signal-flow formulas of `daisy/README.md` ("Signal flow"). Post: the last stage, on the mixed OUT L (`dsp/engine.h`); OUT R copies OUT L by default, and its other `out_r` sources (the reverb and delay wets, the dry) bypass a post EQ. A change fades the EQ out over 20 ms, moves it and fades it back in.
 - In FS1 bypass the output is the unequalised input plus the tails; post, the tails pass through the EQ. LED2 keeps metering the raw input.
 
 Cost:

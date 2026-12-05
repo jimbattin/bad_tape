@@ -1,7 +1,7 @@
 // Where each saveable parameter sits in the editor: tabs of sections of rows, after the pedal's parameter table
 // (daisy/src/params.h; layout.test.ts checks every saveable parameter of docs/MIDI.md appears exactly once). The
-// Reverb tab holds the settings every algorithm shares, then one sub-tab per algorithm. A saveable parameter missing
-// here still shows, in the "Other" section of its group's page (unplacedRows).
+// Reverb tab holds the settings every algorithm shares and each algorithm's gate switch, then one sub-tab per
+// algorithm. A saveable parameter missing here still shows, in the "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
 export type TabId = "delay" | "reverb" | "eq" | "knobs" | "signal" | "log";

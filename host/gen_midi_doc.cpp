@@ -74,6 +74,14 @@ int main() {
                 "(RPN select) and the null NRPN (99 = 127, 98 = 127) deselect; CC 96/97 (increment/decrement) are "
                 "ignored. Each channel keeps its own selection, and USB and MIDI IN keep theirs apart.\n\n");
 
+    std::printf("## Clock\n\n");
+    std::printf("The pedal reads MIDI timing clock (`F8`, 24 per quarter note) on USB and on a BurningBungalow's MIDI "
+                "IN. Only `reverb_gate_sync` uses it: 1-32 sets the reverb gate's hold to that many sixteenths of the "
+                "clock's beat. The first port to send clock owns it until it has been silent for 0.5 s, and the other "
+                "port's clock is ignored meanwhile. The beat is the time of the last 24 intervals, measured once 25 "
+                "ticks have arrived, and it is kept after the clock stops. Start, stop, continue and song position "
+                "are ignored. The pedal logs the tempo as `clock T bpm usb|midi in`.\n\n");
+
     std::printf("## Tapers\n\n");
     std::printf("With `n` in 0..1 (CC `value/127`, NRPN/SysEx `code/16383`):\n\n");
     std::printf("- linear: `value = min + n * (max - min)`\n");
