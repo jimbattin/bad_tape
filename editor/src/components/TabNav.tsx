@@ -11,10 +11,14 @@ interface Props<T extends string> {
   tabs: readonly NavTab<T>[];
   active: T;
   onSelect: (id: T) => void;
+  /** The list's accessible name. */
+  label: string;
+  /** Each tab's element id is "<prefix>-<id>"; the panel's is "<prefix>panel". */
+  prefix: string;
 }
 
-/** Horizontal WAI-ARIA tab list; the panel is the element with id "tabpanel". Left/Right cycle, Home/End jump. */
-export function TabNav<T extends string>({ tabs, active, onSelect }: Props<T>) {
+/** Horizontal WAI-ARIA tab list; the panel is the element with id "<prefix>panel". Left/Right cycle, Home/End jump. */
+export function TabNav<T extends string>({ tabs, active, onSelect, label, prefix }: Props<T>) {
   const onKeyDown = (e: KeyboardEvent) => {
     const i = tabs.findIndex((t) => t.id === active);
     const n = tabs.length;
@@ -39,20 +43,20 @@ export function TabNav<T extends string>({ tabs, active, onSelect }: Props<T>) {
     if (!next) return;
     e.preventDefault();
     onSelect(next.id);
-    document.getElementById(`tab-${next.id}`)?.focus();
+    document.getElementById(`${prefix}-${next.id}`)?.focus();
   };
   return (
-    <nav class="tabnav" aria-label="Sections">
+    <nav class="tabnav" aria-label={label}>
       <div role="tablist" aria-orientation="horizontal" onKeyDown={onKeyDown}>
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
-            id={`tab-${t.id}`}
+            id={`${prefix}-${t.id}`}
             class="tab"
             aria-selected={t.id === active}
-            aria-controls="tabpanel"
+            aria-controls={`${prefix}panel`}
             tabIndex={t.id === active ? 0 : -1}
             onClick={() => onSelect(t.id)}
           >

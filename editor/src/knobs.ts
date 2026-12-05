@@ -1,7 +1,7 @@
 // The knob slots (daisy/src/params.h knob_N_primary / knob_N_secondary) and the expression pedal's (pedal_assign, a
 // BurningBungalow only): each holds the id of the parameter knob N drives without FS2 (primary) or with FS2 held
 // (secondary), or the pedal drives. A port of params.h IsAssignable and ResolveSlot.
-import { ALGO_TABS, TABS } from "./layout";
+import { ALGO_TABS, PAGES } from "./layout";
 import { GROUP, type ParamInfo } from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
@@ -57,19 +57,20 @@ export function primaryIn(slots: Slots, id: number): number | undefined {
   return k < 0 ? undefined : k + 1;
 }
 
-/** Each laid-out row's place: name → "<section> · <row>" on the Delay tab, "<tab> <section> · <row>" elsewhere. */
+/** Each laid-out row's place: name → "<section> · <row>" on the Delay page and in a section titled as its page,
+ * "<page> <section> · <row>" elsewhere. */
 const PLACE = new Map(
-  TABS.flatMap((t) =>
-    t.sections.flatMap((sec) =>
+  PAGES.flatMap((pg) =>
+    pg.sections.flatMap((sec) =>
       sec.rows.map((r) => {
         const place = `${sec.title} · ${r.label}`;
-        return [r.name, t.id === "delay" ? place : `${t.label} ${place}`] as const;
+        return [r.name, pg.id === "delay" || sec.title === pg.label ? place : `${pg.label} ${place}`] as const;
       }),
     ),
   ),
 );
 
-/** "None", "Space (active reverb)", else "<section> · <row>" on the Delay tab and "<tab> <section> · <row>" elsewhere (layout.ts TABS). */
+/** "None", "Space (active reverb)", else the row's place (layout.ts PAGES): "<section> · <row>" or "<page> <section> · <row>". */
 export function assignLabel(name: string): string {
   if (name === "") return "None";
   if (isSpace(name)) return "Space (active reverb)";
@@ -81,7 +82,7 @@ export interface AssignGroup {
   options: { id: number; label: string }[];
 }
 
-/** First group "" = [None, Space (active reverb)]; then one group per layout tab with assignable rows, in layout order, of those rows except *_space, labelled by assignLabel. */
+/** First group "" = [None, Space (active reverb)]; then one group per layout page with assignable rows, in layout order, of those rows except *_space, labelled by assignLabel. */
 export function assignGroups(params: ParamTable): AssignGroup[] {
   const hallSpace = paramNamed(params, "hall_space");
   const first: AssignGroup = {
@@ -91,14 +92,14 @@ export function assignGroups(params: ParamTable): AssignGroup[] {
       ...(hallSpace ? [{ id: hallSpace.id, label: assignLabel(hallSpace.name) }] : []),
     ],
   };
-  const tabs = TABS.map((t) => ({
-    label: t.label,
-    options: t.sections.flatMap((sec) =>
+  const pages = PAGES.map((pg) => ({
+    label: pg.label,
+    options: pg.sections.flatMap((sec) =>
       sec.rows.flatMap((r) => {
         const p = paramNamed(params, r.name);
         return p && isAssignable(p) && !isSpace(p.name) ? [{ id: p.id, label: assignLabel(p.name) }] : [];
       }),
     ),
   }));
-  return [first, ...tabs.filter((g) => g.options.length > 0)];
+  return [first, ...pages.filter((g) => g.options.length > 0)];
 }

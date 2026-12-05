@@ -549,6 +549,30 @@ select {
   flex: 1;
   color: var(--rh-dim);
 }
+/* Sub-tabs (the Reverb tab's algorithms): smaller tabs on an etched rule; the rows below keep the panel's columns. */
+.subtabs {
+  margin-top: 0.75rem;
+}
+.subtabs .tab {
+  height: 1.1875rem;
+  font-size: 0.6875rem;
+}
+.subtabs .tab[aria-selected="true"] {
+  height: 1.3125rem;
+}
+.subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--rh-edge);
+  box-shadow: inset 0 1px 0 var(--rh-light);
+}
+.subpanel-note {
+  padding: 0.25rem 0.5rem 0;
+  font-size: 0.625rem;
+  color: var(--rh-dim);
+}
 
 /* ---- Parameter rows ---- */
 

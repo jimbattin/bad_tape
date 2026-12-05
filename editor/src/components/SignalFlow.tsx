@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { pageLabel } from "../layout";
 import { type Flow, type FlowNode, type Jump, jumpOf, readFlow } from "../signalFlow";
 import { type State, shownParam, shownValue } from "../state";
 import { formatCode } from "../values";
@@ -18,16 +19,6 @@ const VIEW_H = 300;
 const Y = 130;
 const NODE_H = 44;
 
-const TAB_LABELS: Record<Jump["tab"], string> = {
-  delay: "Delay",
-  plate: "Plate",
-  hall: "Hall",
-  canyon: "Canyon",
-  eq: "EQ",
-  knobs: "Knobs",
-  signal: "Signal",
-  log: "Log",
-};
 const TYPE_NAMES = ["BBD", "Tape", "Digital"] as const;
 const MODE_NAMES = ["rev", "off", "fwd"] as const;
 const SOS_NAMES = ["off", "301", "501", "overdub"] as const;
@@ -80,7 +71,8 @@ export function SignalFlow({ s, now, onJump }: Props) {
     children: ComponentChildren,
   ) => {
     const j = jumpOf(id, f);
-    const text = `${title}: open ${TAB_LABELS[j.tab]}${j.section ? ` › ${j.section}` : ""}`;
+    const place = [pageLabel(j.tab), ...(j.sub ? [pageLabel(j.sub)] : []), ...(j.section ? [j.section] : [])];
+    const text = `${title}: open ${place.join(" › ")}`;
     // As EqGraph's handles: an SVG group made focusable, since SVG has no link without a URL.
     const link = {
       role: "link" as const,
