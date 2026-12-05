@@ -8,9 +8,12 @@ export type ParamTable = readonly (ParamInfo | undefined)[];
 export const paramNamed = (params: ParamTable, name: string): ParamInfo | undefined =>
   params.find((p) => p?.name === name);
 
+/** v limited to lo..hi. */
+export const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+
 /** v along p's taper as 0..1 (clamped). */
 function toNorm(p: ParamInfo, v: number): number {
-  const c = Math.min(Math.max(v, p.min), p.max);
+  const c = clamp(v, p.min, p.max);
   if (p.taper === 1) return Math.log(c / p.min) / Math.log(p.max / p.min);
   if (p.taper === 3) return Math.log2(1 + (31 * (c - p.min)) / (p.max - p.min)) / 5;
   return (c - p.min) / (p.max - p.min);
@@ -40,7 +43,10 @@ export const enumCode = (p: ParamInfo, index: number): number => toCode(p, p.min
 /** A parameter not on a switch or footswitch: the editor can edit and save it. */
 export const isSaveable = (p: ParamInfo): boolean => p.control === 0;
 
-/** An enum's value names in value order (index = value − min), parsed from its unit "0 reverse, 1 off, …"; else null. */
+/**
+ * An enum's value names in value order (index = value − min), parsed from its unit "0 reverse, 1 off, …"; else
+ * null.
+ */
 export function enumLabels(p: ParamInfo): string[] | null {
   if (p.taper !== 2) return null;
   return p.unit.split(",").map((s) => s.trim().replace(/^-?\d+\s+/, ""));

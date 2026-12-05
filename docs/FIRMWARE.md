@@ -45,7 +45,7 @@ The editor names the pedal's board when it is linked, and warns when a file is f
 
 6. The pedal restarts into the new firmware, and the dialog reports the build it now runs. The editor links again by itself, with your saved values unchanged.
 
-   <img src="firmware-done.png" width="640" alt="Uploaded. The pedal runs build d030fdd (BurningBungalow).">
+   <img src="firmware-done.png" width="640" alt="Uploaded. The pedal runs build 0d91ec2 (BurningBungalow).">
 
 You can go back to an older release the same way: upload its file and use its own `editor.html` afterwards.
 

@@ -10,19 +10,25 @@
 // BBD (bbd.h: compander, clocked sample-and-hold, filters, overload, noise; its base character stays at 0; and a
 // triangle clock LFO (delay_bbd_mod_rate, delay_bbd_mod_depth) that bends the pitch regardless of color), tape (tape.h:
 // wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts) or digital (crush.h: bitcrush). Each color
-// sits in the feedback loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats, or on
-// the chain's input after a pre EQ with all (the default: Delay::ColorInput), where the dry, the delay and every reverb
-// input take it; tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the pitch on
+// sits in the feedback loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats (the
+// default), or on the chain's input after a pre EQ with all (Delay::ColorInput), where the dry, the delay and every
+// reverb input take it; tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the pitch on
 // a time change; digital crossfades. delay_mode reverse plays every repeat backwards in windows as long as the delay
 // time, and the SOS head backwards (delay.h); forward and reverse crossfade at a switch. delay_mode off stops recording
 // new input while the repeats ring out in the last direction (the reverb keeps its input). Sound on sound
-// (delay_sos_mode, delay_sos) adds one more head on a long second line (delay.h) into the delay's wet.
+// (delay_sos_mode, delay_sos) adds one more head on a long second line (delay.h) into the delay's wet. Ducking
+// (delay_bbd_duck, delay_tape_duck, delay_crush_duck for the SW2 type; delay_duck_threshold, _depth, _release) turns the
+// delay's wet down while the raw input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the reverb's
+// input and bypass tails all take the ducked wet.
 //
 // Mixes: the delay mixed by delay_mix, then the reverb SW3 selects (reverb_algo: plate.h, hall.h or canyon.h) mixed by
 // reverb_mix. Both are equal-power: sqrt(1 - t) dry + sqrt(t) wet, t = delay_mix for knob 1 and t = reverb_mix ^
 // kReverbMixExp for knob 2 (dry and wet equal at reverb_mix 75 %); the gains (not t) are smoothed; 0 % and 100 % target
 // exactly 1 and 0. The reverb runs at kReverbRate (half the chain's rate) inside a half-band decimator and interpolator
-// (halfband.h HalfRateReverb); its wet is kReverbFold * (L + R) back at the chain's rate.
+// (halfband.h HalfRateReverb); its wet is kReverbFold * (L + R) back at the chain's rate. The gate (gate.h; plate_gate,
+// hall_gate, canyon_gate for the SW3 algorithm; reverb_gate_threshold, _hold, _release, _sync) silences that wet after
+// the reverb (the tank rings on underneath) once the raw input has stayed below the threshold for the hold; knob 2's
+// wet, OUT R's reverb wet and the bypass tail all take the gated wet.
 //
 // Routing (MIDI only) selects the reverb's input with a kRouteRampS crossfade: the delay's 100 % wet, the delay mix
 // (default) or the dry input (through the EQ when pre, and the input colors).
@@ -41,7 +47,7 @@
 //
 // Bypass passes the raw input (never equalised or crushed) at unity, stops recording, mutes the reverb's input and
 // lets the repeats and the reverb tail spill over (dry + sqrt(mix) * delay wet + the knob 2 wet gain * reverb wet); the
-// tails pass the EQ when it is post; pre, they were equalised on the way in.
+// tails pass the EQ when it is post; pre, they were equalised on the way in. The reverb tail is gated (above).
 //
 // Priming: parameters set between Init and the first Process apply without smoothing (reverb_algo too: no fade, no
 // clear).
@@ -57,6 +63,7 @@
 #include "../params.h"
 #include "delay.h"
 #include "eq.h"
+#include "gate.h"
 #include "halfband.h"
 #include "reverb_pool.h"
 
@@ -92,6 +99,8 @@ public:
         clearPos_ = -1;
         primed_ = false;
         reverse_ = false;
+        gate_.Init(sampleRate);
+        clockBeatMs_ = 0.0f;
     }
     // btparam::Clamp()ed; ids >= kParamCount are ignored.
     void SetParam(uint8_t id, float v) {
@@ -105,6 +114,8 @@ public:
         else if (g == Group::kEq) eq_.SetParam(id, param_[id]);
     }
     float Param(uint8_t id) const { return id < btparam::kParamCount ? param_[id] : 0.0f; }
+    // The MIDI clock's quarter note (ms), 0 none: reverb_gate_sync's beat. Any time; applies at the next Process.
+    void SetClockBeatMs(float ms) { clockBeatMs_ = ms; }
 
     // Any n. outR: OUT R per out_r, or nullptr for the left only (host render, tests); in may equal outL or outR (it
     // is copied into xs per chunk before any write).
@@ -121,7 +132,7 @@ public:
             for (size_t i = 0; i < k; ++i) {  // in is copied here, so in == out is fine
                 const float raw = in[i0 + i];
                 const float x = delay_.ColorInput(eqPost ? raw : eq_.Process(raw));
-                const float w = delay_.Process(x);
+                const float w = delay_.Process(x, raw);
                 const float gw = delayMix_.wet.Process(delayMix_.wetT);
                 const float d = delayMix_.dry.Process(delayMix_.dryT) * x + gw * w;  // the delay mix
                 const float b = by_.Process(byT_);
@@ -148,14 +159,15 @@ public:
                 rs_.Process(*reverb_, rin, wet, k);
             }
             for (size_t i = 0; i < k; ++i) {
-                const float rw = reverbMix_.wet.Process(reverbMix_.wetT) * wet[i] * sg[i];
+                const float gg = sg[i] * gate_.Process(xs[i]);  // the SW3 switch gain and the gate's
+                const float rw = reverbMix_.wet.Process(reverbMix_.wetT) * wet[i] * gg;
                 const float y = reverbMix_.dry.Process(reverbMix_.dryT) * dm[i] + rw;
                 // bypass: dry at unity (never equalised or crushed) + tails
                 const float l = eqPost ? eq_.Process((1.0f - bs[i]) * y + bs[i] * (mw[i] + rw)) + bs[i] * xs[i]
                                        : (1.0f - bs[i]) * y + bs[i] * (xs[i] + mw[i] + rw);
                 outL[i0 + i] = l;
                 if (outR)
-                    outR[i0 + i] = outL_.Process(outLT_) * l + outRev_.Process(outRevT_) * (wet[i] * sg[i]) +
+                    outR[i0 + i] = outL_.Process(outLT_) * l + outRev_.Process(outRevT_) * (wet[i] * gg) +
                                    outDel_.Process(outDelT_) * dw[i] + outDry_.Process(outDryT_) * xs[i];
             }
         }
@@ -204,6 +216,12 @@ private:
         dt.crushScope = param_[kDelayCrushScope];
         dt.tapeScope = param_[kDelayTapeScope];
         dt.bbdScope = param_[kDelayBbdScope];
+        dt.duck.on = param_[dt.type == btctl::DelayType::kBbd    ? kDelayBbdDuck
+                            : dt.type == btctl::DelayType::kTape ? kDelayTapeDuck
+                                                                 : kDelayCrushDuck] > 0.5f;
+        dt.duck.thresholdDb = param_[kDelayDuckThreshold];
+        dt.duck.depthDb = param_[kDelayDuckDepth];
+        dt.duck.releaseMs = param_[kDelayDuckRelease];
         dt.tape.wowMs = param_[kDelayTapeWow];
         dt.tape.flutterMs = param_[kDelayTapeFlutter];
         dt.tape.driveDb = param_[kDelayTapeDrive];
@@ -240,6 +258,15 @@ private:
         outDelT_ = r == btctl::OutR::kDelayWet ? 1.0f : 0.0f;
         outDryT_ = r == btctl::OutR::kDry ? 1.0f : 0.0f;
         want_ = btctl::ToAlgo(uint8_t(param_[kReverbAlgo]));
+        GateSettings gs;
+        gs.on = param_[want_ == btctl::Algo::kPlate    ? kPlateGate
+                       : want_ == btctl::Algo::kCanyon ? kCanyonGate
+                                                       : kHallGate] > 0.5f;
+        gs.thresholdDb = param_[kReverbGateThreshold];
+        const float six = param_[kReverbGateSync];
+        gs.holdMs = six > 0.5f && clockBeatMs_ > 0.0f ? six * 0.25f * clockBeatMs_ : param_[kReverbGateHold];
+        gs.releaseMs = param_[kReverbGateRelease];
+        gate_.Set(gs);
     }
 
     // The first Process call: every stage, smoother and ramp at its target.
@@ -248,6 +275,7 @@ private:
         delay_.Snap();
         reverb_->Snap();
         eq_.Snap();
+        gate_.Snap();  // a gate that is on starts closed
         delayMix_.Snap(fs_, btparam::SmoothSeconds(btparam::kDelayMix));
         reverbMix_.Snap(fs_, btparam::SmoothSeconds(btparam::kReverbMix));
         toWet_.Init(fs_, kRouteRampS, toWetT_);
@@ -331,6 +359,8 @@ private:
     float outLT_ = 1.0f, outRevT_ = 0.0f, outDelT_ = 0.0f, outDryT_ = 0.0f;
     Ramp outL_, outRev_, outDel_, outDry_;  // out_r: OUT R's source gains
     Ramp by_;                     // bypass
+    ReverbGate gate_;             // the reverb wet's gate
+    float clockBeatMs_ = 0.0f;    // the MIDI clock's quarter note (ms), 0 when there is none
 };
 
 }  // namespace btdsp

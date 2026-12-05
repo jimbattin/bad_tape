@@ -12,7 +12,10 @@ import {
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 const LOG_LINES = 1000;
-/** A local edit this young wins over the pedal's value: VALUE echoes of older throttled SETs must not snap a drag back. */
+/**
+ * A local edit this young wins over the pedal's value: VALUE echoes of older throttled SETs must not snap a drag
+ * back.
+ */
 const LOCAL_HOLD_MS = 250;
 /** A pedal value within this many codes of the editor's write still counts as the editor's (rounding, knob jitter). */
 const OVERRIDE_SLACK = 16;
@@ -41,7 +44,10 @@ export interface State {
   savedDone: boolean;
   /** The user's own edits, until they are LOCAL_HOLD_MS old. */
   local: ReadonlyMap<number, { code: number; t: number }>;
-  /** Switch parameters and parameters on a primary knob slot or the pedal the editor wrote and the pedal still holds: id → the code written. */
+  /**
+   * Switch parameters and parameters on a primary knob slot or the pedal the editor wrote and the pedal still holds:
+   * id → the code written.
+   */
   overrides: ReadonlyMap<number, number>;
   /** The Identity Reply's board byte (protocol.ts BOARD); null until it arrives. */
   board: number | null;

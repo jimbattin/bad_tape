@@ -1,9 +1,14 @@
 // Where each saveable parameter sits in the editor: tabs of sections of rows, after the pedal's parameter table
-// (daisy/src/params.h; layout.test.ts checks every saveable parameter of docs/MIDI.md appears exactly once). A
-// saveable parameter missing here still shows, in the "Other" section of its group's tab (unplacedRows).
+// (daisy/src/params.h; layout.test.ts checks every saveable parameter of docs/MIDI.md appears exactly once). The
+// Reverb tab holds the settings every algorithm shares and each algorithm's gate switch, then one sub-tab per
+// algorithm. A saveable parameter missing here still shows, in the "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
-export type TabId = "delay" | "plate" | "hall" | "canyon" | "eq" | "knobs" | "signal" | "log";
+export type TabId = "delay" | "reverb" | "eq" | "knobs" | "signal" | "log";
+/** The Reverb tab's sub-tabs, one per algorithm. */
+export type AlgoId = "plate" | "hall" | "canyon";
+/** A page of sections: a tab's own, or an algorithm's sub-tab. */
+export type PageId = TabId | AlgoId;
 
 export interface RowDef {
   /** The parameter's name (params.h). */
@@ -17,6 +22,8 @@ export interface RowDef {
   channel?: boolean;
   /** An enum shown as a menu (ParamRow menu): its labels are too long for choice buttons. */
   menu?: boolean;
+  /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
+  options?: string[];
 }
 
 export interface SectionDef {
@@ -28,10 +35,15 @@ export interface SectionDef {
   board?: number;
 }
 
-interface TabDef {
-  id: TabId;
+export interface PageDef<T extends PageId = PageId> {
+  id: T;
   label: string;
   sections: SectionDef[];
+}
+
+interface TabDef extends PageDef<TabId> {
+  /** Sub-tabs shown under the tab's own sections. */
+  subs?: PageDef<AlgoId>[];
 }
 
 const row = (name: string, label: string, link?: string): RowDef => ({ name, label, link });
@@ -41,8 +53,17 @@ const numbered = (prefix: string, label: string, n: number): RowDef[] =>
 
 const EQ_ON = { name: "eq_enable", value: 1 };
 
-/** The reverb tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
-export const ALGO_TABS = ["plate", "hall", "canyon"] as const satisfies readonly TabId[];
+/** reverb_gate_sync's options: 0 the ms hold, 1-32 sixteenths of the MIDI clock's beat. */
+const GATE_SYNC_OPTIONS = [
+  "Off (ms hold)",
+  ...Array.from({ length: 32 }, (_, i) => `${i + 1}/16 (${(i + 1) / 4} beat${i + 1 === 4 ? "" : "s"})`),
+];
+
+/** The algorithm sub-tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
+export const ALGO_TABS = ["plate", "hall", "canyon"] as const satisfies readonly AlgoId[];
+
+/** SW2's delay types in `delay_type` order (params.h: 0 bbd, 1 tape, 2 digital). */
+export const DELAY_TYPES = ["BBD", "Tape", "Digital"] as const;
 
 export const TABS: TabDef[] = [
   {
@@ -58,7 +79,6 @@ export const TABS: TabDef[] = [
           row("delay_color", "Color"),
         ],
       },
-      { title: "Reverb", rows: [row("reverb_mix", "Mix"), row("routing", "Input")] },
       {
         title: "Sound on sound",
         rows: [
@@ -70,10 +90,19 @@ export const TABS: TabDef[] = [
         ],
       },
       {
+        title: "Ducking",
+        rows: [
+          row("delay_duck_threshold", "Threshold"),
+          row("delay_duck_depth", "Depth"),
+          row("delay_duck_release", "Release"),
+        ],
+      },
+      {
         title: "Bucket brigade",
         activeWhen: { name: "delay_type", value: 0 },
         rows: [
           row("delay_bbd_scope", "Colors"),
+          row("delay_bbd_duck", "Ducking"),
           row("delay_bbd_stages", "Stages"),
           row("delay_bbd_tone", "Tone"),
           row("delay_bbd_drive", "Drive"),
@@ -88,6 +117,7 @@ export const TABS: TabDef[] = [
         activeWhen: { name: "delay_type", value: 1 },
         rows: [
           row("delay_tape_scope", "Colors"),
+          row("delay_tape_duck", "Ducking"),
           row("delay_tape_wow", "Wow"),
           row("delay_tape_flutter", "Flutter"),
           row("delay_tape_drive", "Drive"),
@@ -102,6 +132,7 @@ export const TABS: TabDef[] = [
         activeWhen: { name: "delay_type", value: 2 },
         rows: [
           row("delay_crush_scope", "Colors"),
+          row("delay_crush_duck", "Ducking"),
           row("delay_crush_drive", "Drive"),
           row("delay_crush_rate", "Hold rate"),
           row("delay_crush_aa", "Anti-alias"),
@@ -116,105 +147,126 @@ export const TABS: TabDef[] = [
     ],
   },
   {
-    id: "plate",
-    label: "Plate",
+    id: "reverb",
+    label: "Reverb",
     sections: [
+      { title: "Reverb", rows: [row("routing", "Input"), row("reverb_mix", "Mix")] },
       {
-        title: "Decay",
+        title: "Gate",
         rows: [
-          row("plate_mid_decay", "Mid decay", "plate_space"),
-          row("plate_lf_decay", "LF decay", "plate_space"),
-          row("plate_crossover", "Crossover"),
-          row("plate_treble_decay", "Treble decay"),
-          row("plate_hf_bandwidth", "HF bandwidth"),
-        ],
-      },
-      {
-        title: "Space",
-        rows: [
-          row("plate_space", "Macro"),
-          row("plate_size", "Size", "plate_space"),
-          row("plate_depth", "Depth", "plate_space"),
-          row("plate_predelay", "Predelay"),
-          row("plate_diffusion", "Diffusion"),
-          row("plate_definition", "Definition"),
-          row("plate_chorus", "Chorus"),
-          row("plate_decay_opt", "Decay opt"),
-        ],
-      },
-      {
-        title: "Stop",
-        rows: [
-          row("plate_stop_decay", "Stop decay"),
-          row("plate_lf_stop_decay", "LF stop decay"),
-          row("plate_mid_stop_decay", "Mid stop decay"),
-          row("plate_stop_delay", "Stop delay"),
+          row("plate_gate", "Plate"),
+          row("hall_gate", "Hall"),
+          row("canyon_gate", "Canyon"),
+          row("reverb_gate_threshold", "Threshold"),
+          row("reverb_gate_hold", "Hold"),
+          { name: "reverb_gate_sync", label: "Clock hold", options: GATE_SYNC_OPTIONS },
+          row("reverb_gate_release", "Release"),
         ],
       },
     ],
-  },
-  {
-    id: "hall",
-    label: "Hall",
-    sections: [
+    subs: [
       {
-        title: "Decay",
-        rows: [
-          row("hall_rt_mid", "RT mid", "hall_space"),
-          row("hall_bass_mult", "Bass mult"),
-          row("hall_crossover", "Crossover"),
-          row("hall_rt_hf_cut", "RT HF cut"),
-          row("hall_hf_cutoff", "HF cutoff"),
+        id: "plate",
+        label: "Plate",
+        sections: [
+          {
+            title: "Decay",
+            rows: [
+              row("plate_mid_decay", "Mid decay", "plate_space"),
+              row("plate_lf_decay", "LF decay", "plate_space"),
+              row("plate_crossover", "Crossover"),
+              row("plate_treble_decay", "Treble decay"),
+              row("plate_hf_bandwidth", "HF bandwidth"),
+            ],
+          },
+          {
+            title: "Space",
+            rows: [
+              row("plate_space", "Macro"),
+              row("plate_size", "Size", "plate_space"),
+              row("plate_depth", "Depth", "plate_space"),
+              row("plate_predelay", "Predelay"),
+              row("plate_diffusion", "Diffusion"),
+              row("plate_definition", "Definition"),
+              row("plate_chorus", "Chorus"),
+              row("plate_decay_opt", "Decay opt"),
+            ],
+          },
+          {
+            title: "Stop",
+            rows: [
+              row("plate_stop_decay", "Stop decay"),
+              row("plate_lf_stop_decay", "LF stop decay"),
+              row("plate_mid_stop_decay", "Mid stop decay"),
+              row("plate_stop_delay", "Stop delay"),
+            ],
+          },
         ],
       },
       {
-        title: "Space",
-        rows: [
-          row("hall_space", "Macro"),
-          row("hall_size", "Size", "hall_space"),
-          row("hall_shape", "Shape", "hall_space"),
-          row("hall_spread", "Spread", "hall_space"),
-          row("hall_diffusion", "Diffusion"),
-          row("hall_predelay", "Predelay"),
+        id: "hall",
+        label: "Hall",
+        sections: [
+          {
+            title: "Decay",
+            rows: [
+              row("hall_rt_mid", "RT mid", "hall_space"),
+              row("hall_bass_mult", "Bass mult"),
+              row("hall_crossover", "Crossover"),
+              row("hall_rt_hf_cut", "RT HF cut"),
+              row("hall_hf_cutoff", "HF cutoff"),
+            ],
+          },
+          {
+            title: "Space",
+            rows: [
+              row("hall_space", "Macro"),
+              row("hall_size", "Size", "hall_space"),
+              row("hall_shape", "Shape", "hall_space"),
+              row("hall_spread", "Spread", "hall_space"),
+              row("hall_diffusion", "Diffusion"),
+              row("hall_predelay", "Predelay"),
+            ],
+          },
+          {
+            title: "Motion & output",
+            rows: [row("hall_spin", "Spin"), row("hall_wander", "Wander"), row("hall_output_shelf", "Output shelf")],
+          },
+          {
+            title: "Echoes",
+            rows: [...numbered("hall_echo_level", "Level", 4), ...numbered("hall_echo_delay", "Delay", 4)],
+          },
         ],
       },
       {
-        title: "Motion & output",
-        rows: [row("hall_spin", "Spin"), row("hall_wander", "Wander"), row("hall_output_shelf", "Output shelf")],
-      },
-      {
-        title: "Echoes",
-        rows: [...numbered("hall_echo_level", "Level", 4), ...numbered("hall_echo_delay", "Delay", 4)],
-      },
-    ],
-  },
-  {
-    id: "canyon",
-    label: "Canyon",
-    sections: [
-      {
-        title: "Master",
-        rows: [
-          row("canyon_space", "Space macro"),
-          row("canyon_feedback", "Feedback", "canyon_space"),
-          row("canyon_feedback_invert", "Invert"),
-          row("canyon_master_delay", "Delay", "canyon_space"),
-          row("canyon_master_rate", "Rate"),
-          row("canyon_master_depth", "Depth", "canyon_space"),
-          row("canyon_glide_rate", "Glide rate"),
-          row("canyon_delay_gliding", "Gliding"),
-        ],
-      },
-      {
-        title: "Levels",
-        rows: [row("canyon_mix", "Mix"), row("canyon_in_trim", "In trim"), row("canyon_out_trim", "Out trim")],
-      },
-      {
-        title: "Lines",
-        rows: [
-          ...numbered("canyon_delay", "Delay", 6),
-          ...numbered("canyon_rate", "Rate", 6),
-          ...numbered("canyon_depth", "Depth", 6),
+        id: "canyon",
+        label: "Canyon",
+        sections: [
+          {
+            title: "Master",
+            rows: [
+              row("canyon_space", "Space macro"),
+              row("canyon_feedback", "Feedback", "canyon_space"),
+              row("canyon_feedback_invert", "Invert"),
+              row("canyon_master_delay", "Delay", "canyon_space"),
+              row("canyon_master_rate", "Rate"),
+              row("canyon_master_depth", "Depth", "canyon_space"),
+              row("canyon_glide_rate", "Glide rate"),
+              row("canyon_delay_gliding", "Gliding"),
+            ],
+          },
+          {
+            title: "Levels",
+            rows: [row("canyon_mix", "Mix"), row("canyon_in_trim", "In trim"), row("canyon_out_trim", "Out trim")],
+          },
+          {
+            title: "Lines",
+            rows: [
+              ...numbered("canyon_delay", "Delay", 6),
+              ...numbered("canyon_rate", "Rate", 6),
+              ...numbered("canyon_depth", "Depth", 6),
+            ],
+          },
         ],
       },
     ],
@@ -257,16 +309,22 @@ export const TABS: TabDef[] = [
   { id: "log", label: "Log", sections: [] },
 ];
 
-/** A section's element id, the target of the signal flow's jumps. */
-export const sectionId = (tab: TabId, title: string): string =>
-  `sec-${tab}-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+/** Every page, each tab's before its sub-tabs, in tab order. */
+export const PAGES: readonly PageDef[] = TABS.flatMap((t) => [t, ...(t.subs ?? [])]);
 
-/** Every laid-out row, in tab order. */
-export const ROWS: readonly RowDef[] = TABS.flatMap((t) => t.sections.flatMap((s) => s.rows));
+/** A page's label: its tab or sub-tab's. */
+export const pageLabel = (id: PageId): string => PAGES.find((p) => p.id === id)?.label ?? id;
+
+/** A section's element id, the target of the signal flow's jumps. */
+export const sectionId = (page: PageId, title: string): string =>
+  `sec-${page}-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+/** Every laid-out row, in page order. */
+export const ROWS: readonly RowDef[] = PAGES.flatMap((p) => p.sections.flatMap((s) => s.rows));
 const PLACED = new Set(ROWS.map((r) => r.name));
 
-/** The tab of a group's parameters that the layout does not place. */
-const TAB_OF_GROUP: Record<number, TabId> = {
+/** The page of a group's parameters that the layout does not place. */
+const PAGE_OF_GROUP: Record<number, PageId> = {
   [GROUP.global]: "delay",
   [GROUP.delay]: "delay",
   [GROUP.hall]: "hall",
@@ -277,15 +335,15 @@ const TAB_OF_GROUP: Record<number, TabId> = {
   [GROUP.midi]: "knobs",
 };
 
-/** Saveable parameters the layout does not place, by their group's tab, labelled with their name. */
-export function unplacedRows(saveable: readonly ParamInfo[]): Map<TabId, RowDef[]> {
-  const byTab = new Map<TabId, RowDef[]>();
+/** Saveable parameters the layout does not place, by their group's page, labelled with their name. */
+export function unplacedRows(saveable: readonly ParamInfo[]): Map<PageId, RowDef[]> {
+  const byPage = new Map<PageId, RowDef[]>();
   for (const p of saveable) {
     if (PLACED.has(p.name)) continue;
-    const tab = TAB_OF_GROUP[p.group] ?? "delay";
-    const rows = byTab.get(tab) ?? [];
+    const page = PAGE_OF_GROUP[p.group] ?? "delay";
+    const rows = byPage.get(page) ?? [];
     rows.push({ name: p.name, label: p.name });
-    byTab.set(tab, rows);
+    byPage.set(page, rows);
   }
-  return byTab;
+  return byPage;
 }

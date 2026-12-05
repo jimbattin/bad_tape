@@ -5,7 +5,7 @@ import { EqGraph } from "./components/EqGraph";
 import { FirmwareDialog } from "./components/FirmwareDialog";
 import { FrontPanel } from "./components/FrontPanel";
 import { LogView } from "./components/LogView";
-import { ParamRow, ParamRowsHead } from "./components/ParamRow";
+import { ParamRow, type ParamRowProps, ParamRowsHead } from "./components/ParamRow";
 import { ParamSection } from "./components/ParamSection";
 import { SignalFlow } from "./components/SignalFlow";
 import { errorText, NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
@@ -13,7 +13,19 @@ import { type NavTab, TabNav } from "./components/TabNav";
 import { Toolbar } from "./components/Toolbar";
 import { readEqSettings } from "./eqModel";
 import { assignGroups, assignLabel, assignValue, PEDAL_SLOT, primaryIn, SLOTS, slotName, slotParams } from "./knobs";
-import { ALGO_TABS, type RowDef, type SectionDef, sectionId, TABS, type TabId, unplacedRows } from "./layout";
+import {
+  ALGO_TABS,
+  type AlgoId,
+  type PageDef,
+  type PageId,
+  pageLabel,
+  type RowDef,
+  type SectionDef,
+  sectionId,
+  TABS,
+  type TabId,
+  unplacedRows,
+} from "./layout";
 import { clear, GROUP, isBurningBungalow, type ParamInfo, save, set } from "./protocol";
 import type { Jump } from "./signalFlow";
 import { effectiveSaved, isEdited, shownAlgo, shownCode, shownValue } from "./state";
@@ -25,6 +37,8 @@ const valueCount = (n: number): string => `${n} value${n === 1 ? "" : "s"}`;
 export function App() {
   const { s, link, dispatch, store } = usePedal();
   const [tab, setTab] = useState<TabId>("delay");
+  // The algorithm sub-tab picked on the Reverb tab; null follows SW3.
+  const [algoPick, setAlgoPick] = useState<AlgoId | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [fwOpen, setFwOpen] = useState(false);
   const busyRef = useRef(false);
@@ -42,12 +56,21 @@ export function App() {
       el.addEventListener("animationend", () => el.removeAttribute("data-flash"), { once: true });
     }
   }, [jump]);
-  const goTo = (j: Jump) => {
-    setTab(j.tab);
-    setJump({ id: j.section ? sectionId(j.tab, j.section) : "tabpanel", flash: j.section !== undefined });
-  };
 
   const now = Date.now();
+  const algo = shownAlgo(s, now);
+  const runningAlgo: AlgoId | undefined = algo === undefined ? undefined : ALGO_TABS[algo];
+  const shownAlgoTab: AlgoId = algoPick ?? runningAlgo ?? "hall";
+  // Picking the algorithm SW3 runs goes back to following SW3.
+  const pickAlgo = (id: AlgoId) => setAlgoPick(id === runningAlgo ? null : id);
+  const goTo = (j: Jump) => {
+    setTab(j.tab);
+    if (j.sub) pickAlgo(j.sub);
+    setJump({
+      id: j.section ? sectionId(j.sub ?? j.tab, j.section) : j.sub ? "subtabs" : "tabpanel",
+      flash: j.section !== undefined,
+    });
+  };
   const linked = s.link.linked;
   const ready = linked && s.dumped && s.savedDone && busy === null;
   const saveable = useMemo(() => s.params.filter((p): p is ParamInfo => p !== undefined && isSaveable(p)), [s.params]);
@@ -127,49 +150,61 @@ export function App() {
   );
   const layoutChanged = assignments.some((p) => shownCode(s, p.id, now) !== p.defCode);
   const onFactoryLayout = () => recallMany(assignments.map((p) => ({ id: p.id, code: p.defCode })));
+  /** A row's own control (a MIDI channel or knob-slot menu) and readout, else its knob, pedal and Space marks. */
+  const rowExtras = (
+    c: RowDef,
+    info: ParamInfo,
+    code: number | undefined,
+    label: string,
+  ): Pick<ParamRowProps, "widget" | "format" | "knob" | "pedal" | "link"> => {
+    const disabled = !ready || code === undefined;
+    if (c.channel) {
+      return {
+        widget: (
+          <ChannelSelect
+            label={label}
+            value={code === undefined ? 0 : enumIndex(info, code)}
+            disabled={disabled}
+            onSelect={(n) => onEdit(info.id, enumCode(info, n))}
+          />
+        ),
+        format: (v) => channelText(enumIndex(info, v)),
+      };
+    }
+    if (info.group === GROUP.knobs) {
+      return {
+        widget: (
+          <AssignSelect
+            label={label}
+            groups={groups}
+            value={code === undefined ? -1 : assignValue(s.params, info, code)}
+            disabled={disabled}
+            onSelect={(id) => onEdit(info.id, toCode(info, id))}
+          />
+        ),
+        format: (v) => assignLabel(s.params[assignValue(s.params, info, v)]?.name ?? ""),
+      };
+    }
+    return {
+      knob: primaryIn(slots, info.id),
+      pedal: onPedal(info.id),
+      link: slots.some((p) => p?.id === info.id) ? undefined : c.link,
+    };
+  };
   const renderRow = (c: RowDef, sectionTitle: string) => {
     const info = infoByName.get(c.name);
     if (!info) return null;
     const powerUp = effectiveSaved(s, info.id);
     const code = shownCode(s, info.id, now);
-    const slotProps = c.channel
-      ? {
-          widget: (
-            <ChannelSelect
-              label={`${sectionTitle} ${c.label}`}
-              value={code === undefined ? 0 : enumIndex(info, code)}
-              disabled={!ready || code === undefined}
-              onSelect={(n) => onEdit(info.id, enumCode(info, n))}
-            />
-          ),
-          format: (v: number) => channelText(enumIndex(info, v)),
-        }
-      : info.group === GROUP.knobs
-        ? {
-            widget: (
-              <AssignSelect
-                label={`${sectionTitle} ${c.label}`}
-                groups={groups}
-                value={code === undefined ? -1 : assignValue(s.params, info, code)}
-                disabled={!ready || code === undefined}
-                onSelect={(id) => onEdit(info.id, toCode(info, id))}
-              />
-            ),
-            format: (v: number) => assignLabel(s.params[assignValue(s.params, info, v)]?.name ?? ""),
-          }
-        : {
-            knob: primaryIn(slots, info.id),
-            pedal: onPedal(info.id),
-            link: slots.some((p) => p?.id === info.id) ? undefined : c.link,
-          };
     return (
       <ParamRow
         key={c.name}
         info={info}
         label={c.label}
-        {...slotProps}
+        {...rowExtras(c, info, code, `${sectionTitle} ${c.label}`)}
         mask={c.mask}
         menu={c.menu}
+        options={c.options}
         code={code}
         powerUp={powerUp}
         saved={s.saved.get(info.id)}
@@ -182,19 +217,29 @@ export function App() {
       />
     );
   };
-  const renderSection = (sec: SectionDef, tabId: TabId) => {
+  const renderSection = (sec: SectionDef, page: PageId) => {
     if (sec.board !== undefined && sec.board !== s.board) return null;
     const w = sec.activeWhen;
     const active = w ? shownValue(s, w.name, now) === w.value : undefined;
     return (
       <ParamSection
         key={sec.title}
-        id={sectionId(tabId, sec.title)}
+        id={sectionId(page, sec.title)}
         title={sec.title}
         active={s.dumped ? active : undefined}
       >
         {sec.rows.map((r) => renderRow(r, sec.title))}
       </ParamSection>
+    );
+  };
+  /** A page's sections, then its "Other" section of the parameters the layout misses. */
+  const renderPage = (page: PageDef) => {
+    const extra = others.get(page.id);
+    return (
+      <>
+        {page.sections.map((sec) => renderSection(sec, page.id))}
+        {extra && <ParamSection title="Other">{extra.map((r) => renderRow(r, "Other"))}</ParamSection>}
+      </>
     );
   };
   const eqSettings = readEqSettings((n) => shownValue(s, n, now));
@@ -203,7 +248,6 @@ export function App() {
     if (info) onEdit(info.id, toCode(info, v));
   };
 
-  const algo = shownAlgo(s, now);
   /** A tab's lamp: its section is in use on the pedal; undefined: no lamp. */
   const tabLit = (id: TabId): boolean | undefined => {
     if (!s.dumped) return undefined;
@@ -216,15 +260,18 @@ export function App() {
       case "signal":
       case "log":
         return undefined;
-      case "plate":
-      case "hall":
-      case "canyon":
-        return algo !== undefined && ALGO_TABS[algo] === id;
+      case "reverb":
+        return (shownValue(s, "reverb_mix", now) ?? 0) > 0;
     }
   };
   const tabs: NavTab<TabId>[] = TABS.map((t) => ({ id: t.id, label: t.label, lit: tabLit(t.id) }));
   const current = TABS.find((t) => t.id === tab);
-  const extra = others.get(tab);
+  const algoTabs: NavTab<AlgoId>[] = (current?.subs ?? []).map((p) => ({
+    id: p.id,
+    label: p.label,
+    lit: s.dumped ? p.id === runningAlgo : undefined,
+  }));
+  const sub = current?.subs?.find((p) => p.id === shownAlgoTab);
 
   return (
     <main class="window">
@@ -248,7 +295,7 @@ export function App() {
       <div class="window-body">
         <FrontPanel s={s} now={now} slots={slots} enabled={ready} onEdit={onEdit} />
         <div class="workspace">
-          <TabNav tabs={tabs} active={tab} onSelect={setTab} />
+          <TabNav tabs={tabs} active={tab} onSelect={setTab} label="Sections" prefix="tab" />
           <div class="tabpanel" role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`}>
             {tab === "log" ? (
               <LogView lines={s.log} />
@@ -273,8 +320,26 @@ export function App() {
                   </div>
                 )}
                 <ParamRowsHead />
-                {current?.sections.map((sec) => renderSection(sec, current.id))}
-                {extra && <ParamSection title="Other">{extra.map((r) => renderRow(r, "Other"))}</ParamSection>}
+                {current && renderPage(current)}
+                {sub && (
+                  <div class="subtabs" id="subtabs">
+                    <TabNav
+                      tabs={algoTabs}
+                      active={sub.id}
+                      onSelect={pickAlgo}
+                      label={`${current?.label} algorithms`}
+                      prefix="subtab"
+                    />
+                    <div class="subpanel" role="tabpanel" id="subtabpanel" aria-labelledby={`subtab-${sub.id}`}>
+                      {s.dumped && runningAlgo !== undefined && sub.id !== runningAlgo && (
+                        <p class="subpanel-note">
+                          Not selected on pedal (SW3: {pageLabel(runningAlgo)}) · still editable
+                        </p>
+                      )}
+                      {renderPage(sub)}
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>

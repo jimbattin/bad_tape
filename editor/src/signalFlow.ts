@@ -1,7 +1,7 @@
 // The pedal's signal flow as the Signal tab draws it (components/SignalFlow.tsx), from the parameters
 // (daisy/src/dsp/engine.h: EQ pre or post, the input color, the delay, sound on sound, the mixes, the reverb's input,
 // bypass and OUT R's source), and where each block's parameters are edited.
-import { ALGO_TABS, type TabId } from "./layout";
+import { ALGO_TABS, type AlgoId, type TabId } from "./layout";
 
 export interface Flow {
   bypass: boolean;
@@ -26,7 +26,7 @@ export interface Flow {
 }
 
 /** The scope parameter of each delay type, in delay_type order. */
-export const SCOPE_OF_TYPE = ["delay_bbd_scope", "delay_tape_scope", "delay_crush_scope"] as const;
+const SCOPE_OF_TYPE = ["delay_bbd_scope", "delay_tape_scope", "delay_crush_scope"] as const;
 
 /** The flow from parameter values by name; null while any is unknown. */
 export function readFlow(get: (name: string) => number | undefined): Flow | null {
@@ -67,9 +67,11 @@ export function readFlow(get: (name: string) => number | undefined): Flow | null
 
 export type FlowNode = "eq" | "color" | "delay" | "sos" | "delayMix" | "reverbIn" | "reverb" | "reverbMix" | "outR";
 
-/** A place in the editor: a tab, and a section of it (its title in layout.ts) or the whole tab. */
+/** A place in the editor: a tab, optionally one of its sub-tabs, and a section of that page (its title in layout.ts)
+ * or the whole page. */
 export interface Jump {
   tab: TabId;
+  sub?: AlgoId;
   section?: string;
 }
 
@@ -90,9 +92,9 @@ export function jumpOf(node: FlowNode, f: Flow): Jump {
       return { tab: "delay", section: "Sound on sound" };
     case "reverbIn":
     case "reverbMix":
-      return { tab: "delay", section: "Reverb" };
+      return { tab: "reverb", section: "Reverb" };
     case "reverb":
-      return { tab: ALGO_TABS[f.algo] };
+      return { tab: "reverb", sub: ALGO_TABS[f.algo] };
     case "outR":
       return { tab: "signal", section: "Outputs" };
   }

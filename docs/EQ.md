@@ -93,7 +93,7 @@ Level:
 
 Placement:
 
-- `eq_position` pre: the first stage, `x = EQ(in)` feeds the delay, both dry paths and the reverb, as in the signal-flow formulas of `daisy/README.md` ("Signal flow"). Post: the last stage, on the mixed output (`bad_tape.cpp` copies L Out to R). A change fades the EQ out over 20 ms, moves it and fades it back in.
+- `eq_position` pre: the first stage, `x = EQ(in)` feeds the delay, both dry paths and the reverb, as in the signal-flow formulas of `daisy/README.md` ("Signal flow"). Post: the last stage, on the mixed OUT L (`dsp/engine.h`); OUT R copies OUT L by default, and its other `out_r` sources (the reverb and delay wets, the dry) bypass a post EQ. A change fades the EQ out over 20 ms, moves it and fades it back in.
 - In FS1 bypass the output is the unequalised input plus the tails; post, the tails pass through the EQ. LED2 keeps metering the raw input.
 
 Cost:
@@ -109,4 +109,4 @@ Cost:
 - `editor/src/eqModel.ts`: the same model for the editor's response graph (`editor/src/components/EqGraph.tsx`); `editor/src/eqModel.test.ts` checks it against section 3.
 - Measured digital error against the model at 96 kHz, worst over section 4's cases and a 1/6-octave grid from 20 Hz to 20 kHz: 0.0022 dB (bell 1, +12 dB at 40 Hz, Q 8, at 40 Hz).
 - A coefficient change ramps linearly across its 32-sample control tick (`SectionF::RampTo`): stepping the coefficients once per tick clicked on fast Q and gain jumps (`NoClickOnParamJump`). A section starting from 0 dB is set to its identity coefficients and ramps from there to its glide's first step: set there at once, the high shelf (whose `m0 = A²` scales the whole signal) stepped the output (`BandStartingFromFlatDoesNotClick`).
-- Cost on the Seed (`daisy/README.md` Performance, 2026-11-15, 96 kHz, 32-sample blocks): the EQ alone with all five sections live 47.7 ‰ of the block period, 97.9 ‰ average and 107.6 ‰ at most while every gain and frequency moves (62.9, 110.6 and 120.3 ‰ before `Flush` tested the bits instead of a float compare). On the pedal at `kWorst` (sound on sound on) the worst row (reverse delay, the Hall) is `load avg 627-630 max 704 permille`, and 719 ‰ at most while the five gains flip between ±12 dB on the reverse/Plate row: under the 850 ‰ budget.
+- Cost on the Seed (`daisy/README.md` Performance, 2026-12-04, 96 kHz, 32-sample blocks): the EQ alone with all five sections live 47.7 ‰ of the block period, 97.5 ‰ average and 105.9 ‰ at most while every gain and frequency moves (62.9, 110.6 and 120.3 ‰ before `Flush` tested the bits instead of a float compare). On the pedal at `kWorst` (sound on sound on, the ducker and every gate on) the worst row (reverse delay, the Hall) is `load avg 662-665 max 742 permille`, and 759 ‰ at most while the five gains flip between ±12 dB on the reverse/Plate row: under the 850 ‰ budget.

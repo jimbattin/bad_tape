@@ -68,6 +68,8 @@ enum ParamId : uint8_t {
     kEqMidGain3, kEqMidFreq3, kEqMidQ3,
     kDelaySosMode, kDelaySos, kDelaySosLength, kDelaySosRatio, kDelaySosFeedback, kDelaySosLevel,
     kPedalAssign, kMidiInChannel, kOutR,
+    kDelayBbdDuck, kDelayTapeDuck, kDelayCrushDuck, kDelayDuckThreshold, kDelayDuckDepth, kDelayDuckRelease,
+    kPlateGate, kHallGate, kCanyonGate, kReverbGateThreshold, kReverbGateHold, kReverbGateRelease, kReverbGateSync,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -252,14 +254,14 @@ inline constexpr ParamDef kParams[] = {
     // Where the digital color (SW2 up, knob 6) sits: repeats, in the feedback loop, so each repeat is crushed again;
     // all, on the chain's input (after a pre EQ), so the dry, the repeats (once: the loop stays clean) and every reverb
     // input are crushed. Bypass passes the raw input either way.
-    {kDelayCrushScope,      "delay_crush_scope",      "0 repeats, 1 all", 0, 1,     1,      E, 20, N_, 0,  De},
+    {kDelayCrushScope,      "delay_crush_scope",      "0 repeats, 1 all", 0, 1,     0,      E, 20, N_, 0,  De},
     // Where the tape color (SW2 middle, knob 6) sits: repeats, in the feedback loop (bump and hiss on the wet output),
     // so each repeat is colored again; all, on the chain's input (after a pre EQ), so the dry, the repeats (once: the
     // loop stays clean) and every reverb input are colored. Wow and flutter stay on the repeats either way and also
     // wobble the input in all. Bypass passes the raw input either way.
-    {kDelayTapeScope,       "delay_tape_scope",       "0 repeats, 1 all", 0, 1,     1,      E, 20, N_, 0,  De},
+    {kDelayTapeScope,       "delay_tape_scope",       "0 repeats, 1 all", 0, 1,     0,      E, 20, N_, 0,  De},
     // The same for the bucket brigade (SW2 down, knob 6); its clock LFO stays on the repeats.
-    {kDelayBbdScope,        "delay_bbd_scope",        "0 repeats, 1 all", 0, 1,     1,      E, 20, N_, 0,  De},
+    {kDelayBbdScope,        "delay_bbd_scope",        "0 repeats, 1 all", 0, 1,     0,      E, 20, N_, 0,  De},
 
     // The EQ's third bell (see the EQ block above).
     {kEqMidGain3,           "eq_mid_gain_3",          "dB",            -12,  12,    0,      L, 20, N_, 0,  Eq},
@@ -288,6 +290,28 @@ inline constexpr ParamDef kParams[] = {
     // the reverb's 100 % wet (its input still follows routing), after neither knob 2 nor a post EQ; delay wet, the delay's
     // 100 % wet, before the mixes and a post EQ; dry, the raw input (no EQ, no input colors). A change crossfades.
     {kOutR,                 "out_r",                  "0 left, 1 reverb wet, 2 delay wet, 3 dry", 0, 3, 0, E, 0, N_, 0, Gl},
+    // Ducking (dsp/duck.h): the delay's wet (the repeats; never the loop or the SOS head) turned down by
+    // delay_duck_depth while the raw input is above delay_duck_threshold, recovering over delay_duck_release once it
+    // falls 3 dB below. One switch per delay type (the SW2 type's applies); threshold, depth and release are shared.
+    {kDelayBbdDuck,         "delay_bbd_duck",         "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  De},
+    {kDelayTapeDuck,        "delay_tape_duck",        "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  De},
+    {kDelayCrushDuck,       "delay_crush_duck",       "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  De},
+    {kDelayDuckThreshold,   "delay_duck_threshold",   "dBFS",          -60,  0,     -30,    L, 0,  N_, 0,  De},
+    {kDelayDuckDepth,       "delay_duck_depth",       "dB",            -40,  0,     -18,    L, 0,  N_, 0,  De},
+    {kDelayDuckRelease,     "delay_duck_release",     "ms",            50,   2000,  100,    G, 0,  N_, 0,  De},
+    // Gated reverb (dsp/gate.h): the reverb's wet (knob 2's wet, OUT R's reverb wet, the bypass tail; never its input,
+    // so the tank rings on underneath) opens in 1 ms once the raw input (what LED2 meters) rises above
+    // reverb_gate_threshold, stays open reverb_gate_hold after the input last did (until it falls 3 dB below the
+    // threshold), then closes to silence over reverb_gate_release. reverb_gate_sync 1-32 replaces the hold with that
+    // many sixteenths of the MIDI clock's beat (USB or MIDI IN; the last measured tempo is kept when the clock stops;
+    // the ms hold until a clock has been measured). One switch per algorithm (SW3's applies); the rest is shared.
+    {kPlateGate,            "plate_gate",             "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Pl},
+    {kHallGate,             "hall_gate",              "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ha},
+    {kCanyonGate,           "canyon_gate",            "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ca},
+    {kReverbGateThreshold,  "reverb_gate_threshold",  "dBFS",          -60,  0,     -40,    L, 0,  N_, 0,  Gl},
+    {kReverbGateHold,       "reverb_gate_hold",       "ms",            10,   2000,  300,    G, 0,  N_, 0,  Gl},
+    {kReverbGateRelease,    "reverb_gate_release",    "ms",            5,    500,   20,     G, 0,  N_, 0,  Gl},
+    {kReverbGateSync,       "reverb_gate_sync",       "0 off, 1-32 sixteenths", 0, 32, 0,   E, 0,  N_, 0,  Gl},
 };
 // clang-format on
 }  // namespace detail

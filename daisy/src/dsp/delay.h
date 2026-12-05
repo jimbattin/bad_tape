@@ -24,6 +24,8 @@
 // one pass newer), then in windows of delay_sos_length capped at SosRevMaxHop (301: 60.05 s; a longer length gets
 // 60.05 s windows and a shorter first grain, 53 ms at 120 s), the head's delay (501, wobbling) or half the loop
 // (overdub). The SOS line records forward, and the 501 feedback and the overdub keep take the forward head.
+// The ducker (duck.h) scales the main head's wet before the output colors, keyed by the caller's raw input; the loop and
+// the SOS head are never ducked.
 // Sound on sound (delay_sos_mode, delay_sos): a second line (SosLine, caller-provided; 44 MiB of SDRAM on the Seed)
 // records what the loop writes, every sample in every mode, and one more head reads it into the wet, through the
 // same output-only colors as the repeats (bit inversion, tape bump and hiss). delay_sos fades the head in and out
@@ -52,6 +54,7 @@
 #include "bbd.h"
 #include "blocks.h"
 #include "crush.h"
+#include "duck.h"
 #include "tape.h"
 
 namespace btdsp {
@@ -135,6 +138,7 @@ struct DelayTargets {
     btctl::SosMode sosMode = btctl::SosMode::kOff;
     bool sosOn = false;
     float sosLengthS = 15.0f, sosRatio = 2.5f, sosFeedback = 0.9f, sosLevel = 1.0f;
+    DuckSettings duck;  // The ducker (duck.h): on is the SW2 type's delay_*_duck.
 };
 
 // A settings field and the parameter whose smoothMs it smooths with.
@@ -302,6 +306,7 @@ public:
         grains_.Init(fadeLen_);
         sosGrains_.Init(fadeLen_);
         gc_.Init(fs_);
+        duck_.Init(fs_);
         sosGc_.Init(fs_ / kControlInterval);
         ctl_ = 1;
         targetD_ = 2.0f;
@@ -339,6 +344,7 @@ public:
         bbdModT_ = t.bbdMod;
         inT_ = t.inputOn ? 1.0f : 0.0f;
         revT_ = t.reverse ? 1.0f : 0.0f;
+        duck_.Set(t.duck);
         // SOS: mode off fades the head out with the old mode's behaviour (sosMode_ and the weights stay).
         const bool armed = t.sosMode != btctl::SosMode::kOff;
         sosOnT_ = armed && t.sosOn ? 1.0f : 0.0f;
@@ -381,6 +387,8 @@ public:
         crushIn_.SnapMask();
         InitSmoothers(tapeS_, kTapeSmooth, ctlRate, tapeT_);
         SetTapes(tapeT_, tapeScopeT_);
+        tape_.SnapBlend();
+        tapeIn_.SnapBlend();
         tapeScopeR_.Init(fs_, btparam::SmoothSeconds(btparam::kDelayTapeScope), tapeScopeT_);
         InitSmoothers(bbdS_, kBbdSmooth, ctlRate, bbdT_);
         bbd_.Set(bbdT_);
@@ -411,10 +419,12 @@ public:
         sosFbIn_.Snap();
         sosKeep_.Snap();
         sosLive_ = sosOnT_ > 0.0f;
+        duck_.Snap();
     }
 
-    // One sample in, the wet (read) sample out.
-    BT_ITCM float Process(float x) {
+    // One sample in (x), the ducker's key (the raw input), the wet out.
+    BT_ITCM float Process(float x, float key) {
+        duck_.Follow(key);
         const float tsc = tapeScopeR_.Process(tapeScopeT_);
         const float bsc = bbdScopeR_.Process(bbdScopeT_);
         const float fb = fb_.Process(fbT_);
@@ -424,6 +434,7 @@ public:
             SetTapes(StepSmoothers(tapeS_, kTapeSmooth, tapeT_), tsc);
             tape_.Tick();
             tapeIn_.Tick();
+            duck_.Tick();
             bbdLfo_.Set(bbdModT_.rateHz, bbdModS_.Process(bbdOnT_ * bbdModT_.depth));
             if (bbdOnT_ > 0.0f || bbdOn_.Value() > 0.0f) {  // the smoothers resume from where they stopped
                 const BbdSettings bs = StepSmoothers(bbdS_, kBbdSmooth, bbdT_);
@@ -472,6 +483,7 @@ public:
                 sosGrains_.Reset();
             }
         }
+        w *= duck_.Step();  // the ducker: the heard repeats only (the loop takes wF; the SOS head is added after)
         // SOS: idle, the loop is exactly the delay's own (a branch, not a zero gain, so the output stays bit-identical)
         // and the line just records; live, out of line (inlined, its registers cost the idle path ~25 ‰ on the bench).
         if (sosLive_) return ProcessSos(g * x, fb, wF, w, bsc, moved, off, r);
@@ -549,10 +561,10 @@ private:
     }
 
     // The rest of Process while SOS is live: gx the loop's input (g x), fb the feedback, wF the main forward read, w
-    // the main wet, bsc the BBD scope, moved and off the main head's wobble (tape wow and flutter, the BBD clock LFO),
-    // applied to a 501 head, r the direction ramp (0 forward .. 1 reverse): the SOS wet crossfades between its forward
-    // head and its reverse grains like the main head. Returns the wet. Per sample only the head, its read, three linear
-    // gain steps and, in reverse, the grains; the rest is SosTick's, on Process's control ticks.
+    // the main wet (ducked), bsc the BBD scope, moved and off the main head's wobble (tape wow and flutter, the BBD
+    // clock LFO), applied to a 501 head, r the direction ramp (0 forward .. 1 reverse): the SOS wet crossfades between
+    // its forward head and its reverse grains like the main head. Returns the wet. Per sample only the head, its read,
+    // three linear gain steps and, in reverse, the grains; the rest is SosTick's, on Process's control ticks.
     [[gnu::noinline]] BT_ITCM float ProcessSos(float gx, float fb, float wF, float w, float bsc, bool moved,
                                                float off, float r) {
         if (ctl_ == kControlInterval) SosTick();  // Process ticked this sample
@@ -690,6 +702,7 @@ private:
     Crush crushIn_;  // delay_crush_scope all (ColorInput)
     Tape tape_;
     Tape tapeIn_;                   // delay_tape_scope all (ColorInput)
+    Ducker duck_;                   // the main wet's ducker (duck.h)
     Line tapeLine_;                 // its wow line, in tapeBuf_
     float tapeBuf_[kTapeInputLine];
     // The BBD stage (SW2 down).

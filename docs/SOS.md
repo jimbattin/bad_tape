@@ -67,5 +67,6 @@ SW1 in the middle keeps SOS playing in the last direction.
 - In Overdub, put SW1 in the middle to stop adding new sound while the loop keeps playing.
 - SOS plays through the delay's wet signal, so knob 1 (delay mix) sets how much of it you hear.
 - SOS keeps playing when you bypass with FS1 (the left footswitch).
+- Ducking (Delay tab) turns the repeats down while you play, never the sound-on-sound head: SOS stays at its level under your playing.
 - A MIDI controller can switch SOS with CC 26 (values 64 and up mean on). See [MIDI.md](MIDI.md).
 - The 301 and 501 modes are named after the Roland RE-301 and RE-501 Space Echo, which had these heads.

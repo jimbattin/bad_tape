@@ -1,4 +1,5 @@
 import { useRef } from "preact/hooks";
+import { clamp } from "../values";
 
 interface Props {
   /** The accessible name. */
@@ -18,7 +19,6 @@ interface Props {
 const FINE = 10; // Shift divides the speed by this
 const KEY_STEP = 0.01;
 const TICKS = Array.from({ length: 11 }, (_, i) => i);
-const clamp01 = (n: number): number => Math.min(Math.max(n, 0), 1);
 
 /** The position a key moves to from norm, or null for a key the slider ignores. */
 function keyTarget(key: string, norm: number): number | null {
@@ -72,7 +72,7 @@ export function Slider({ label, norm, text, disabled, ticks, onNorm, onReset }: 
         const span = Math.max(track.width - thumb, 1);
         let start = norm;
         if (!(e.target instanceof Element && e.target.closest(".slider-thumb"))) {
-          start = clamp01((e.clientX - track.left - thumb / 2) / span);
+          start = clamp((e.clientX - track.left - thumb / 2) / span, 0, 1);
           onNorm(start);
         }
         drag.current = { x: e.clientX, norm: start, fine: e.shiftKey, span };
@@ -80,7 +80,7 @@ export function Slider({ label, norm, text, disabled, ticks, onNorm, onReset }: 
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d || disabled) return;
-        const at = clamp01(d.norm + (e.clientX - d.x) / (d.span * (d.fine ? FINE : 1)));
+        const at = clamp(d.norm + (e.clientX - d.x) / (d.span * (d.fine ? FINE : 1)), 0, 1);
         // Shift pressed or released mid-drag: continue from here at the new speed.
         if (e.shiftKey !== d.fine) drag.current = { ...d, x: e.clientX, norm: at, fine: e.shiftKey };
         else onNorm(at);
@@ -95,7 +95,7 @@ export function Slider({ label, norm, text, disabled, ticks, onNorm, onReset }: 
         const target = keyTarget(e.key, norm);
         if (target === null) return;
         e.preventDefault();
-        onNorm(clamp01(target));
+        onNorm(clamp(target, 0, 1));
       }}
     >
       <div class="slider-track">

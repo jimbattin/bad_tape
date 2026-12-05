@@ -4,7 +4,7 @@ import { BOARD, boardName } from "./protocol";
 /** Where the Daisy bootloader keeps the app (dfu-util -s 0x90040000). */
 export const APP_ADDRESS = 0x90040000;
 /** A BOOT_SRAM image runs from AXI SRAM: 512 KiB less the bootloader's 32 KiB (the linker script's SRAM). */
-export const MAX_IMAGE_BYTES = 491520;
+const MAX_IMAGE_BYTES = 491520;
 
 export type FirmwareKind = "pedal" | "bench" | "latency" | "other";
 

@@ -1,6 +1,6 @@
-// The EQ's model (docs/EQ.md section 2), ported from the firmware's tests (tests/eq_model.h): five bands in series, each
-// the RBJ cookbook bell or shelf under the bilinear transform prewarped at its frequency, at the firmware's rate, so
-// the curve is the pedal's exact response. The editor's EQ graph draws it; eqModel.test.ts checks it against the
+// The EQ's model (docs/EQ.md section 2), ported from the firmware's tests (tests/eq_model.h): five bands in series,
+// each the RBJ cookbook bell or shelf under the bilinear transform prewarped at its frequency, at the firmware's rate,
+// so the curve is the pedal's exact response. The editor's EQ graph draws it; eqModel.test.ts checks it against the
 // specification.
 
 export type BandId = "low" | "mid1" | "mid2" | "mid3" | "high";

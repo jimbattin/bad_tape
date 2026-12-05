@@ -74,7 +74,10 @@ const idsMsg = (cmd: number, ids: readonly number[]): number[] => msg(cmd, ...id
 export const save = (ids: readonly number[]): number[] => idsMsg(CMD.save, ids);
 export const clear = (ids: readonly number[]): number[] => idsMsg(CMD.clear, ids);
 export const savedQuery = (): number[] => msg(CMD.savedQuery);
-/** The DFU frames, link versions 01 and 02 (link.h; usb_log.py --dfu): each firmware restarts into its bootloader on one. */
+/**
+ * The DFU frames, link versions 01 and 02 (link.h; usb_log.py --dfu): each firmware restarts into its bootloader on
+ * one.
+ */
 export const dfuRequests = (): number[][] => [[0xf0, 0x7d, 0x62, 0x01, 0x06, 0xf7], msg(CMD.dfu)];
 
 export type DeviceMessage =

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { assignGroups, NO_PARAM, PEDAL_SLOT, SPACE, slotName, slotParams } from "./knobs";
-import { TABS } from "./layout";
+import { PAGES } from "./layout";
 import { GROUP, type ParamInfo } from "./protocol";
 import { toCode } from "./values";
 
@@ -23,9 +23,12 @@ const enumOf = (id: number, name: string, group: number, control: number, max: n
   max,
 });
 
-/** Every laid-out row as a parameter (control 0, group from its tab), then reverb_algo on SW3. */
-const params: ParamInfo[] = TABS.flatMap((t) =>
-  t.sections.flatMap((sec) => sec.rows.map((r) => ({ name: r.name, group: TAB_GROUP[t.id] ?? 0 }))),
+/**
+ * Every laid-out row as a parameter (control 0, group from its page's TAB_GROUP entry, else global), then
+ * reverb_algo on SW3.
+ */
+const params: ParamInfo[] = PAGES.flatMap((p) =>
+  p.sections.flatMap((sec) => sec.rows.map((r) => ({ name: r.name, group: TAB_GROUP[p.id] ?? 0 }))),
 ).map(({ name, group }, id) =>
   group === GROUP.knobs ? enumOf(id, name, group, 0, 255) : { ...base, id, name, group },
 );

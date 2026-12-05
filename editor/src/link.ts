@@ -255,7 +255,10 @@ export class PedalLink {
     this.setStatus(this.linkStatus());
   }
 
-  /** Publishes a new status; "LINKED" is the only status with `linked` set, so an unchanged status is an unchanged link. */
+  /**
+   * Publishes a new status; "LINKED" is the only status with `linked` set, so an unchanged status is an unchanged
+   * link.
+   */
   private setStatus(s: string): void {
     if (s === this.status) return;
     this.status = s;

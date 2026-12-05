@@ -9,7 +9,10 @@ interface Props {
   onSelect: (id: number) => void;
 }
 
-/** A knob slot's parameter: a menu of the assignable parameters, by tab; the unlabelled group has no heading. */
+/**
+ * A knob slot's parameter: a menu of the assignable parameters, by page (a tab or an algorithm sub-tab); the
+ * unlabelled group has no heading.
+ */
 export function AssignSelect({ label, groups, value, disabled, onSelect }: Props) {
   const options = (g: AssignGroup) =>
     g.options.map((o) => (
