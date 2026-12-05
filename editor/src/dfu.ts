@@ -4,7 +4,8 @@
 
 /** The Daisy bootloader (and the STM32 ROM bootloader, which the memory check rejects). */
 export const BOOTLOADER_FILTER: USBDeviceFilter = { vendorId: 0x0483, productId: 0xdf11 };
-export const isBootloader = (d: USBDevice): boolean => d.vendorId === 0x0483 && d.productId === 0xdf11;
+export const isBootloader = (d: USBDevice): boolean =>
+  d.vendorId === BOOTLOADER_FILTER.vendorId && d.productId === BOOTLOADER_FILTER.productId;
 
 /** One group of equal sectors of a DfuSe memory layout. */
 export interface Segment {
@@ -228,17 +229,11 @@ export async function flashImage(
     } catch {
       /* restarting */
     }
-  } catch (e) {
+  } finally {
     try {
       await device.close();
     } catch {
       /* already gone */
     }
-    throw e;
-  }
-  try {
-    await device.close();
-  } catch {
-    /* gone */
   }
 }

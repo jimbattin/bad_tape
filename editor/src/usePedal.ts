@@ -12,18 +12,22 @@ const SYNC_GAP_MS = 500;
 /** SAVE/CLEAR take one flash write: up to a few hundred ms. */
 const STORE_TIMEOUT_MS = 5000;
 
-interface SyncTimes {
-  identity: number;
-  dump: number;
-  saved: number;
-}
+type SyncKey = "identity" | "dump" | "saved";
+type SyncTimes = Record<SyncKey, number>;
+/** The sync requests, in send order: each goes out again every RETRY_MS while its answer is missing. */
+const SYNC: readonly { key: SyncKey; request: () => number[]; missing: (s: State) => boolean }[] = [
+  { key: "identity", request: identityRequest, missing: (s) => s.board === null },
+  { key: "dump", request: dump, missing: (s) => !s.dumped },
+  { key: "saved", request: savedQuery, missing: (s) => !s.savedDone },
+];
 
 /** Asks a (re)linked pedal for its board, its table, its saved values and its VALUE stream. */
 function requestSync(link: PedalLink, last: SyncTimes): void {
-  last.identity = last.dump = last.saved = Date.now();
-  link.send(identityRequest());
-  link.send(dump());
-  link.send(savedQuery());
+  const now = Date.now();
+  for (const r of SYNC) {
+    last[r.key] = now;
+    link.send(r.request());
+  }
   link.send(watch(true));
 }
 
@@ -58,17 +62,11 @@ export function usePedal(): Pedal {
       dispatch({ type: "tick", now });
       const cur = sRef.current;
       if (!cur.link.linked) return;
-      if (cur.board === null && now - lastSync.current.identity >= RETRY_MS) {
-        lastSync.current.identity = now;
-        link.send(identityRequest());
-      }
-      if (!cur.dumped && now - lastSync.current.dump >= RETRY_MS) {
-        lastSync.current.dump = now;
-        link.send(dump());
-      }
-      if (!cur.savedDone && now - lastSync.current.saved >= RETRY_MS) {
-        lastSync.current.saved = now;
-        link.send(savedQuery());
+      for (const r of SYNC) {
+        if (r.missing(cur) && now - lastSync.current[r.key] >= RETRY_MS) {
+          lastSync.current[r.key] = now;
+          link.send(r.request());
+        }
       }
     }, 250);
     return () => {

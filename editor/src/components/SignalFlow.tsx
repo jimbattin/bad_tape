@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
-import { pageLabel } from "../layout";
+import { SPACE } from "../knobs";
+import { ALGO_TABS, DELAY_TYPES, pageLabel } from "../layout";
 import { type Flow, type FlowNode, type Jump, jumpOf, readFlow } from "../signalFlow";
 import { type State, shownParam, shownValue } from "../state";
 import { formatCode } from "../values";
@@ -19,12 +20,9 @@ const VIEW_H = 300;
 const Y = 130;
 const NODE_H = 44;
 
-const TYPE_NAMES = ["BBD", "Tape", "Digital"] as const;
 const MODE_NAMES = ["rev", "off", "fwd"] as const;
 const SOS_NAMES = ["off", "301", "501", "overdub"] as const;
 const ROUTING_NAMES = ["wet", "mix", "dry"] as const;
-const ALGO_NAMES = ["Plate", "Hall", "Canyon"] as const;
-const ALGO_SPACE = ["plate_space", "hall_space", "canyon_space"] as const;
 const OUT_R_NAMES = ["left", "reverb wet", "delay wet", "dry"] as const;
 
 /** A box's title and detail lines, centred. */
@@ -98,7 +96,8 @@ export function SignalFlow({ s, now, onJump }: Props) {
   );
 
   const diagram = (f: Flow) => {
-    const typeName = TYPE_NAMES[f.delayType];
+    const typeName = DELAY_TYPES[f.delayType];
+    const algoLabel = pageLabel(ALGO_TABS[f.algo]);
     const eqNode = (x0: number, x1: number) =>
       node(
         "eq",
@@ -313,11 +312,11 @@ export function SignalFlow({ s, now, onJump }: Props) {
         {node(
           "reverb",
           f,
-          `${ALGO_NAMES[f.algo]} reverb`,
+          `${algoLabel} reverb`,
           {},
           <>
             {box(580, 680, 18, 62)}
-            <Label x={630} y={37} title={ALGO_NAMES[f.algo] ?? "—"} detail={`space ${readout(ALGO_SPACE[f.algo])}`} />
+            <Label x={630} y={37} title={algoLabel} detail={`space ${readout(SPACE[f.algo] ?? "hall_space")}`} />
           </>,
         )}
         <Tap x={700} y={40} />

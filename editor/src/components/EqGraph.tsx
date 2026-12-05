@@ -10,6 +10,7 @@ import {
   Q_MAX,
   Q_MIN,
 } from "../eqModel";
+import { clamp } from "../values";
 import { GroupBox } from "./GroupBox";
 
 interface Props {
@@ -59,10 +60,13 @@ const dbOf = (y: number) => DB_MAX - ((y - Y0) * 2 * DB_MAX) / (Y1 - Y0);
 
 const fmtHz = (f: number) => (f < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(f < 10000 ? 2 : 1)} kHz`);
 const fmtDb = (db: number) => `${db >= 0 ? "+" : "−"}${Math.abs(db).toFixed(1)} dB`;
-const clampDb = (db: number) => Math.max(-DB_CLAMP, Math.min(DB_CLAMP, db));
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const path = (dbs: number[]) =>
-  dbs.map((db, i) => `${i === 0 ? "M" : "L"}${xOf(FREQS[i]!).toFixed(1)},${yOf(clampDb(db)).toFixed(1)}`).join("");
+  dbs
+    .map((db, i) => {
+      const y = yOf(clamp(db, -DB_CLAMP, DB_CLAMP));
+      return `${i === 0 ? "M" : "L"}${xOf(FREQS[i]!).toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join("");
 
 interface Plot {
   total: string;
@@ -230,12 +234,13 @@ export function EqGraph({ settings, enabled, onSet }: Props) {
             // A shelf's handle sits at its half-gain frequency, at its plateau gain.
             const { gain, freq, q } = settings.bands[band.id];
             const x = xOf(freq);
-            const y = yOf(clampDb(gain));
+            const y = yOf(clamp(gain, -DB_CLAMP, DB_CLAMP));
             const valueText = `${fmtDb(gain)} at ${fmtHz(freq)}${band.q !== null ? `, Q ${q.toFixed(2)}` : ""}`;
             const interactive = enabled
               ? {
                   role: "slider" as const,
-                  tabindex: 0, // an SVG attribute is case-sensitive: preact would write "tabIndex", which focuses nothing
+                  // An SVG attribute is case-sensitive: preact would write "tabIndex", which focuses nothing.
+                  tabindex: 0,
                   "aria-label": band.label,
                   "aria-valuemin": -GAIN_MAX,
                   "aria-valuemax": GAIN_MAX,

@@ -26,7 +26,7 @@ export interface Flow {
 }
 
 /** The scope parameter of each delay type, in delay_type order. */
-export const SCOPE_OF_TYPE = ["delay_bbd_scope", "delay_tape_scope", "delay_crush_scope"] as const;
+const SCOPE_OF_TYPE = ["delay_bbd_scope", "delay_tape_scope", "delay_crush_scope"] as const;
 
 /** The flow from parameter values by name; null while any is unknown. */
 export function readFlow(get: (name: string) => number | undefined): Flow | null {

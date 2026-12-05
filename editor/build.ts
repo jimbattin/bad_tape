@@ -1,5 +1,3 @@
-export {};
-
 const result = await Bun.build({
   entrypoints: ["./src/editor.html"],
   compile: true,

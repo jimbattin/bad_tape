@@ -44,4 +44,4 @@ make -C editor test check     # bun test; tsc and Biome (lint, format, import or
 make -C editor fmt            # Biome's safe fixes and formatting
 ```
 
-`src/layout.test.ts` reads `docs/MIDI.md`: every parameter on no switch or footswitch must appear once in `src/layout.ts`, and the Space marks must be the Arbitration section's link pairs. `src/eqModel.test.ts` also reads it: the EQ bands' ranges must match the table. `src/signalFlow.test.ts` checks that every block's jump names a tab, sub-tab and section `src/layout.ts` has, and that the sub-tabs are in `reverb_algo` order.
+`src/layout.test.ts` reads `docs/MIDI.md` (parsed by `src/testing/midiDoc.ts`, a test-only module): every parameter on no switch or footswitch must appear once in `src/layout.ts`, and the Space marks must be the Arbitration section's link pairs. `src/eqModel.test.ts` also reads it: the EQ bands' ranges must match the table. `src/signalFlow.test.ts` checks that every block's jump names a tab, sub-tab and section `src/layout.ts` has, and that the sub-tabs are in `reverb_algo` order.

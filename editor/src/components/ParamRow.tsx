@@ -7,7 +7,7 @@ import { Lamp } from "./Lamp";
 import { Segmented } from "./Segmented";
 import { Slider } from "./Slider";
 
-interface Props {
+export interface ParamRowProps {
   info: ParamInfo;
   label: string;
   /** The Space macro that writes this parameter, if any. */
@@ -49,8 +49,16 @@ const PEDAL_TITLE =
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** One saveable parameter on one line: lamp, name, control, current, factory and saved values, memory buttons. */
-export function ParamRow(p: Props) {
+export function ParamRow(p: ParamRowProps) {
   const { info, code, saved, enabled, knob } = p;
+  const badge =
+    knob !== undefined
+      ? { text: `K${knob}`, title: knobTitle(knob) }
+      : p.pedal
+        ? { text: "Pedal", title: PEDAL_TITLE }
+        : p.link
+          ? { text: "Space", title: LINK_TITLE }
+          : null;
   const onKnob = knob !== undefined || p.pedal === true;
   const edited = code !== undefined && code !== p.powerUp;
   const text =
@@ -71,20 +79,10 @@ export function ParamRow(p: Props) {
       <Lamp color={onKnob ? null : edited ? "amber" : "green"} />
       <span class="row-label" title={info.name}>
         <span class="row-name">{p.label}</span>
-        {knob !== undefined ? (
-          <span class="badge" title={knobTitle(knob)}>
-            K{knob}
+        {badge && (
+          <span class="badge" title={badge.title}>
+            {badge.text}
           </span>
-        ) : p.pedal ? (
-          <span class="badge" title={PEDAL_TITLE}>
-            Pedal
-          </span>
-        ) : (
-          p.link && (
-            <span class="badge" title={LINK_TITLE}>
-              Space
-            </span>
-          )
         )}
       </span>
       <span class="row-control">

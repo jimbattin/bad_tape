@@ -54,13 +54,16 @@ const numbered = (prefix: string, label: string, n: number): RowDef[] =>
 const EQ_ON = { name: "eq_enable", value: 1 };
 
 /** reverb_gate_sync's options: 0 the ms hold, 1-32 sixteenths of the MIDI clock's beat. */
-export const GATE_SYNC_OPTIONS = [
+const GATE_SYNC_OPTIONS = [
   "Off (ms hold)",
   ...Array.from({ length: 32 }, (_, i) => `${i + 1}/16 (${(i + 1) / 4} beat${i + 1 === 4 ? "" : "s"})`),
 ];
 
 /** The algorithm sub-tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
 export const ALGO_TABS = ["plate", "hall", "canyon"] as const satisfies readonly AlgoId[];
+
+/** SW2's delay types in `delay_type` order (params.h: 0 bbd, 1 tape, 2 digital). */
+export const DELAY_TYPES = ["BBD", "Tape", "Digital"] as const;
 
 export const TABS: TabDef[] = [
   {

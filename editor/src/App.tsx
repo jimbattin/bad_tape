@@ -5,7 +5,7 @@ import { EqGraph } from "./components/EqGraph";
 import { FirmwareDialog } from "./components/FirmwareDialog";
 import { FrontPanel } from "./components/FrontPanel";
 import { LogView } from "./components/LogView";
-import { ParamRow, ParamRowsHead } from "./components/ParamRow";
+import { ParamRow, type ParamRowProps, ParamRowsHead } from "./components/ParamRow";
 import { ParamSection } from "./components/ParamSection";
 import { SignalFlow } from "./components/SignalFlow";
 import { errorText, NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
@@ -150,47 +150,58 @@ export function App() {
   );
   const layoutChanged = assignments.some((p) => shownCode(s, p.id, now) !== p.defCode);
   const onFactoryLayout = () => recallMany(assignments.map((p) => ({ id: p.id, code: p.defCode })));
+  /** A row's own control (a MIDI channel or knob-slot menu) and readout, else its knob, pedal and Space marks. */
+  const rowExtras = (
+    c: RowDef,
+    info: ParamInfo,
+    code: number | undefined,
+    label: string,
+  ): Pick<ParamRowProps, "widget" | "format" | "knob" | "pedal" | "link"> => {
+    const disabled = !ready || code === undefined;
+    if (c.channel) {
+      return {
+        widget: (
+          <ChannelSelect
+            label={label}
+            value={code === undefined ? 0 : enumIndex(info, code)}
+            disabled={disabled}
+            onSelect={(n) => onEdit(info.id, enumCode(info, n))}
+          />
+        ),
+        format: (v) => channelText(enumIndex(info, v)),
+      };
+    }
+    if (info.group === GROUP.knobs) {
+      return {
+        widget: (
+          <AssignSelect
+            label={label}
+            groups={groups}
+            value={code === undefined ? -1 : assignValue(s.params, info, code)}
+            disabled={disabled}
+            onSelect={(id) => onEdit(info.id, toCode(info, id))}
+          />
+        ),
+        format: (v) => assignLabel(s.params[assignValue(s.params, info, v)]?.name ?? ""),
+      };
+    }
+    return {
+      knob: primaryIn(slots, info.id),
+      pedal: onPedal(info.id),
+      link: slots.some((p) => p?.id === info.id) ? undefined : c.link,
+    };
+  };
   const renderRow = (c: RowDef, sectionTitle: string) => {
     const info = infoByName.get(c.name);
     if (!info) return null;
     const powerUp = effectiveSaved(s, info.id);
     const code = shownCode(s, info.id, now);
-    const slotProps = c.channel
-      ? {
-          widget: (
-            <ChannelSelect
-              label={`${sectionTitle} ${c.label}`}
-              value={code === undefined ? 0 : enumIndex(info, code)}
-              disabled={!ready || code === undefined}
-              onSelect={(n) => onEdit(info.id, enumCode(info, n))}
-            />
-          ),
-          format: (v: number) => channelText(enumIndex(info, v)),
-        }
-      : info.group === GROUP.knobs
-        ? {
-            widget: (
-              <AssignSelect
-                label={`${sectionTitle} ${c.label}`}
-                groups={groups}
-                value={code === undefined ? -1 : assignValue(s.params, info, code)}
-                disabled={!ready || code === undefined}
-                onSelect={(id) => onEdit(info.id, toCode(info, id))}
-              />
-            ),
-            format: (v: number) => assignLabel(s.params[assignValue(s.params, info, v)]?.name ?? ""),
-          }
-        : {
-            knob: primaryIn(slots, info.id),
-            pedal: onPedal(info.id),
-            link: slots.some((p) => p?.id === info.id) ? undefined : c.link,
-          };
     return (
       <ParamRow
         key={c.name}
         info={info}
         label={c.label}
-        {...slotProps}
+        {...rowExtras(c, info, code, `${sectionTitle} ${c.label}`)}
         mask={c.mask}
         menu={c.menu}
         options={c.options}

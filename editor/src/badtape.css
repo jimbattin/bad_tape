@@ -18,6 +18,7 @@
   --rh-dim: #9a9aa2;
   --rh-accent: #a3a3ff;
   --rh-accent-deep: #5b5bc8;
+  --rh-accent-fill: linear-gradient(180deg, var(--rh-accent), var(--rh-accent-deep));
   --rh-on: #6fd36a;
   --rh-amber: #f0b44a;
   --rh-red: #e5483c;
@@ -94,40 +95,93 @@ select,
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Window frames: the main window and the firmware dialog. */
+.window,
+.fw-dialog {
+  background: var(--rh-face);
+  border: 1px solid var(--rh-edge);
+  box-shadow:
+    inset 1px 1px 0 var(--rh-light),
+    0 0.375rem 1.5rem rgb(0 0 0 / 60%);
+}
+/* An etched rule along the top edge. */
+.subpanel,
+.fw-actions {
+  border-top: 1px solid var(--rh-edge);
+  box-shadow: inset 0 1px 0 var(--rh-light);
+}
+/* Control heights: full size, and small (row buttons, segmented choices). */
+.btn,
+select {
+  height: 1.25rem;
+  border-radius: 0.25rem;
+}
+.btn.small,
+.segmented > button {
+  height: 1.125rem;
+  font-size: 0.625rem;
+}
+/* Accent fill: badges and the chosen segment. */
+.badge,
+.segmented > button[data-on="true"] {
+  background: var(--rh-accent-deep);
+  color: #fff;
+}
+/* Monospaced readouts: values, then the dim small ones (ids, factory and saved values, CPU figures). */
+.link-status,
+.pedal-knob-head output,
+.row > .row-value {
+  font: 0.6875rem var(--rh-mono);
+}
+.pedal-id,
+.cpu-readout,
+.row > :is(.row-factory, .row-saved) {
+  font: 0.625rem var(--rh-mono);
+  color: var(--rh-dim);
+}
+/* Small dim notes. */
+.not-selected,
+.subpanel-note,
+.pedal-knob-fs2 {
+  font-size: 0.625rem;
+  color: var(--rh-dim);
+}
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.3125rem;
-  height: 1.25rem;
   padding: 0 0.5rem;
-  border-radius: 0.25rem;
   white-space: nowrap;
 }
 .btn.small {
-  height: 1.125rem;
   padding: 0 0.3125rem;
-  font-size: 0.625rem;
 }
-.btn:hover:not(:disabled) {
+/* Specificity never falls further down the file (Biome noDescendingSpecificity): :where adds none, so these weigh
+   no more than the .btn rules after them (.pedal-row > .btn). */
+.btn:hover:where(:enabled) {
   background: var(--rh-face-hi);
 }
-.btn:active:not(:disabled) {
+.btn:active:where(:enabled) {
   background: var(--rh-well);
   box-shadow: var(--rh-sunken);
 }
 .btn:disabled {
   color: var(--rh-dim);
+}
+/* Disabled controls; :where keeps a segment's at the weight of the .segmented > button rules after it. */
+.btn:disabled,
+.segmented > button:where(:disabled),
+.slider[aria-disabled="true"],
+.eq-handle[data-enabled="false"] {
   opacity: 0.5;
 }
 
 select {
   appearance: none;
-  height: 1.25rem;
   max-width: 12rem;
   padding: 0 1.125rem 0 0.375rem;
-  border-radius: 0.25rem;
   font-size: 0.6875rem;
   background-image:
     linear-gradient(45deg, transparent 50%, var(--rh-text) 50%),
@@ -168,8 +222,6 @@ select {
   font-size: 0.5625rem;
   font-weight: bold;
   line-height: 0.8125rem;
-  background: var(--rh-accent-deep);
-  color: #fff;
 }
 .badge[title] {
   cursor: help;
@@ -190,9 +242,6 @@ select {
 .slider.has-ticks {
   height: 1.3125rem;
 }
-.slider[aria-disabled="true"] {
-  opacity: 0.5;
-}
 .slider-track {
   position: absolute;
   left: 0;
@@ -204,7 +253,7 @@ select {
 .slider-fill {
   height: 100%;
   border-radius: 0.1875rem 0 0 0.1875rem;
-  background: linear-gradient(180deg, var(--rh-accent), var(--rh-accent-deep));
+  background: var(--rh-accent-fill);
 }
 .slider-thumb {
   position: absolute;
@@ -249,10 +298,8 @@ select {
 .segmented > button {
   flex: 1 1 0;
   min-width: 0;
-  height: 1.125rem;
   padding: 0 0.1875rem;
   border-radius: 0;
-  font-size: 0.625rem;
 }
 .segmented > button + button {
   margin-left: -1px;
@@ -264,12 +311,7 @@ select {
   border-radius: 0 0.25rem 0.25rem 0;
 }
 .segmented > button[data-on="true"] {
-  background: var(--rh-accent-deep);
-  color: #fff;
   box-shadow: var(--rh-sunken);
-}
-.segmented > button:disabled {
-  opacity: 0.5;
 }
 
 /* ---- Window: title bar, toolbar, body, status bar ---- */
@@ -279,11 +321,6 @@ select {
   /* 75rem keeps the factory and saved columns: they need about 74rem of window (sidebar, gaps, 52.5rem workspace). */
   max-width: 75rem;
   margin: 0.75rem auto;
-  background: var(--rh-face);
-  border: 1px solid var(--rh-edge);
-  box-shadow:
-    inset 1px 1px 0 var(--rh-light),
-    0 0.375rem 1.5rem rgb(0 0 0 / 60%);
 }
 .titlebar {
   position: relative;
@@ -321,9 +358,6 @@ select {
   border-bottom: 1px solid var(--rh-edge);
   box-shadow: inset 0 -1px 0 var(--rh-light);
 }
-.link-status {
-  font: 0.6875rem var(--rh-mono);
-}
 .port {
   display: flex;
   gap: 0.25rem;
@@ -347,9 +381,6 @@ select {
 @container app (max-width: 56.25rem) {
   .window-body {
     grid-template-columns: 1fr;
-  }
-  .pedal {
-    position: static;
   }
 }
 
@@ -403,9 +434,7 @@ select {
   font-weight: bold;
 }
 .not-selected {
-  font-size: 0.625rem;
   font-weight: normal;
-  color: var(--rh-dim);
 }
 .group-body {
   display: flex;
@@ -422,6 +451,12 @@ select {
   flex-direction: column;
   gap: 0.25rem;
 }
+/* One column: the sidebar scrolls away above the workspace. */
+@container app (max-width: 56.25rem) {
+  .pedal {
+    position: static;
+  }
+}
 .pedal-row {
   display: grid;
   grid-template-columns: 5rem minmax(0, 1fr) 2.6rem;
@@ -432,10 +467,6 @@ select {
 .pedal-row > .btn {
   justify-self: start;
 }
-.pedal-id {
-  font: 0.625rem var(--rh-mono);
-  color: var(--rh-dim);
-}
 .pedal-knob-head {
   display: flex;
   gap: 0.3125rem;
@@ -445,13 +476,6 @@ select {
 .pedal-knob-name {
   flex: 1;
   min-width: 0;
-}
-.pedal-knob-head output {
-  font: 0.6875rem var(--rh-mono);
-}
-.pedal-knob-fs2 {
-  font-size: 0.625rem;
-  color: var(--rh-dim);
 }
 
 .cpu {
@@ -489,8 +513,6 @@ select {
 }
 .cpu-readout {
   margin-left: auto;
-  font: 0.625rem var(--rh-mono);
-  color: var(--rh-dim);
   white-space: pre;
 }
 
@@ -565,13 +587,9 @@ select {
   flex-direction: column;
   gap: 0.25rem;
   padding-top: 0.25rem;
-  border-top: 1px solid var(--rh-edge);
-  box-shadow: inset 0 1px 0 var(--rh-light);
 }
 .subpanel-note {
   padding: 0.25rem 0.5rem 0;
-  font-size: 0.625rem;
-  color: var(--rh-dim);
 }
 
 /* ---- Parameter rows ---- */
@@ -617,17 +635,8 @@ select {
   width: 100%;
   max-width: none;
 }
-.row-value,
-.row-factory,
-.row-saved {
+:is(.row, .rows-head) > :is(.row-value, .row-factory, .row-saved) {
   text-align: right;
-}
-.row > .row-value {
-  font: 0.6875rem var(--rh-mono);
-}
-.row > :is(.row-factory, .row-saved) {
-  font: 0.625rem var(--rh-mono);
-  color: var(--rh-dim);
 }
 .row-buttons {
   display: flex;
@@ -657,15 +666,31 @@ select {
   overflow-wrap: anywhere;
 }
 
-/* ---- EQ tab: the response graph (EqGraph) ---- */
+/* ---- SVG figures (EqGraph, SignalFlow) ---- */
 
-.eq-graph svg {
+.eq-graph svg,
+.signal-flow svg {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 2px;
-  touch-action: none;
+  border-radius: 0.125rem;
   user-select: none;
+}
+.eq-handle:focus,
+.flow-node:focus {
+  outline: none;
+}
+.eq-grid-label,
+.flow-detail {
+  font-family: var(--rh-mono);
+  font-size: 11px;
+  fill: var(--rh-dim);
+}
+
+/* ---- EQ tab: the response graph (EqGraph) ---- */
+
+.eq-graph svg {
+  touch-action: none;
 }
 .eq-grid {
   stroke: color-mix(in srgb, var(--rh-dim) 25%, transparent);
@@ -674,11 +699,6 @@ select {
 .eq-zero {
   stroke: color-mix(in srgb, var(--rh-dim) 60%, transparent);
   stroke-width: 1.2;
-}
-.eq-grid-label {
-  font-family: var(--rh-mono);
-  font-size: 11px;
-  fill: var(--rh-dim);
 }
 .eq-curve-total {
   fill: none;
@@ -724,7 +744,7 @@ select {
 .eq-handle text {
   font-family: var(--rh-ui);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: bold;
   fill: var(--rh-text);
   pointer-events: none;
 }
@@ -733,12 +753,6 @@ select {
 }
 .eq-handle[data-enabled="true"]:active {
   cursor: grabbing;
-}
-.eq-handle[data-enabled="false"] {
-  opacity: 0.5;
-}
-.eq-handle:focus {
-  outline: none;
 }
 .eq-handle:focus-visible circle {
   stroke: var(--rh-accent);
@@ -758,20 +772,13 @@ select {
   pointer-events: none;
 }
 .eq-off-label {
-  font-weight: 700;
+  font-weight: bold;
   letter-spacing: 0.12em;
   fill: var(--rh-dim);
 }
 
 /* ---- Signal tab: the signal flow (SignalFlow) ---- */
 
-.signal-flow svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 2px;
-  user-select: none;
-}
 .flow-wire {
   fill: none;
   stroke: var(--rh-text);
@@ -812,9 +819,6 @@ select {
   stroke: var(--rh-accent);
   stroke-width: 2;
 }
-.flow-node:focus {
-  outline: none;
-}
 .flow-title {
   font-family: var(--rh-ui);
   font-size: 12px;
@@ -823,9 +827,6 @@ select {
   pointer-events: none;
 }
 .flow-detail {
-  font-family: var(--rh-mono);
-  font-size: 11px;
-  fill: var(--rh-dim);
   pointer-events: none;
 }
 .flow-node[data-bypass="true"] .flow-detail {
@@ -833,16 +834,11 @@ select {
 }
 
 /* ---- Firmware dialog (FirmwareDialog) ---- */
+
 .fw-dialog {
   width: min(32rem, calc(100vw - 2rem));
   padding: 0;
   color: var(--rh-text);
-  background: var(--rh-face);
-  border: 1px solid var(--rh-edge);
-  box-shadow:
-    inset 1px 1px 0 var(--rh-light),
-    0 0.375rem 1.5rem rgb(0 0 0 / 60%);
-  font: inherit;
 }
 .fw-dialog::backdrop {
   background: rgb(0 0 0 / 50%);
@@ -857,8 +853,6 @@ select {
   justify-content: flex-end;
   gap: 0.375rem;
   padding: 0.5rem 0.75rem;
-  border-top: 1px solid var(--rh-edge);
-  box-shadow: inset 0 1px 0 var(--rh-light);
 }
 .fw-error {
   color: var(--rh-error);
@@ -882,5 +876,5 @@ select {
   box-shadow: var(--rh-sunken);
 }
 .fw-dialog progress::-webkit-progress-value {
-  background: linear-gradient(180deg, var(--rh-accent), var(--rh-accent-deep));
+  background: var(--rh-accent-fill);
 }

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import {
   BANDS,
   bandDb,
@@ -12,19 +11,7 @@ import {
   readEqSettings,
   SHELF_Q,
 } from "./eqModel";
-
-const doc = readFileSync(new URL("../../docs/MIDI.md", import.meta.url), "utf8");
-
-/** The parameter table of docs/MIDI.md: name → [min, max]. */
-function ranges(): Map<string, [number, number]> {
-  const rows = new Map<string, [number, number]>();
-  for (const line of doc.split("\n")) {
-    const c = line.split("|");
-    // |Id|`name`|Unit|Min|Max|Default|Taper|Control|CC|Smoothing ms|Group|
-    if (c.length === 13 && /^\d+$/.test(c[1]!)) rows.set(c[2]!.replaceAll("`", ""), [Number(c[4]), Number(c[5])]);
-  }
-  return rows;
-}
+import { docParams } from "./testing/midiDoc";
 
 // Setting A (docs/EQ.md section 3).
 const SETTING_A: EqSettings = {
@@ -40,11 +27,11 @@ const SETTING_A: EqSettings = {
 };
 
 test("BANDS match docs/MIDI.md", () => {
-  const r = ranges();
+  const r = docParams();
   for (const b of BANDS) {
-    expect(r.get(b.gain)).toEqual([-GAIN_MAX, GAIN_MAX]);
-    expect(r.get(b.freq)).toEqual([b.minHz, b.maxHz]);
-    if (b.q !== null) expect(r.get(b.q)).toEqual([Q_MIN, Q_MAX]);
+    expect([r.get(b.gain)?.min, r.get(b.gain)?.max]).toEqual([-GAIN_MAX, GAIN_MAX]);
+    expect([r.get(b.freq)?.min, r.get(b.freq)?.max]).toEqual([b.minHz, b.maxHz]);
+    if (b.q !== null) expect([r.get(b.q)?.min, r.get(b.q)?.max]).toEqual([Q_MIN, Q_MAX]);
     expect(b.q === null).toBe(b.kind !== "bell");
   }
 });

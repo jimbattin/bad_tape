@@ -9,7 +9,10 @@ export const NO_PARAM = 255;
 export const KNOBS = 6;
 /** The expression pedal's slot (params.h kPedalSlot). */
 export const PEDAL_SLOT = 2 * KNOBS;
-/** Slot s: 0..KNOBS-1 the primary of knob s+1, KNOBS..2*KNOBS-1 the FS2 parameter of knob s-KNOBS+1, PEDAL_SLOT the pedal. */
+/**
+ * Slot s: 0..KNOBS-1 the primary of knob s+1, KNOBS..2*KNOBS-1 the FS2 parameter of knob s-KNOBS+1, PEDAL_SLOT the
+ * pedal.
+ */
 export const SLOTS = 2 * KNOBS + 1;
 export const slotName = (s: number): string =>
   s === PEDAL_SLOT ? "pedal_assign" : s < KNOBS ? `knob_${s + 1}_primary` : `knob_${s - KNOBS + 1}_secondary`;
@@ -21,7 +24,10 @@ const isAssignable = (p: ParamInfo): boolean => p.control === 0 && p.group !== G
 /** One of the three `*_space` macros: on a slot it means the active algorithm's Space. */
 export const isSpace = (name: string): boolean => SPACE.includes(name);
 
-/** The assignment's parameter id (a select value): NO_PARAM for none or anything not assignable; any *_space id → hall_space's id. */
+/**
+ * The assignment's parameter id (a select value): NO_PARAM for none or anything not assignable; any *_space id →
+ * hall_space's id.
+ */
 export function assignValue(params: ParamTable, info: ParamInfo, code: number): number {
   const v = Math.round(fromCode(info, code));
   const p = params[v];
@@ -70,7 +76,10 @@ const PLACE = new Map(
   ),
 );
 
-/** "None", "Space (active reverb)", else the row's place (layout.ts PAGES): "<section> · <row>" or "<page> <section> · <row>". */
+/**
+ * "None", "Space (active reverb)", else the row's place (layout.ts PAGES): "<section> · <row>" or
+ * "<page> <section> · <row>".
+ */
 export function assignLabel(name: string): string {
   if (name === "") return "None";
   if (isSpace(name)) return "Space (active reverb)";
@@ -82,7 +91,10 @@ export interface AssignGroup {
   options: { id: number; label: string }[];
 }
 
-/** First group "" = [None, Space (active reverb)]; then one group per layout page with assignable rows, in layout order, of those rows except *_space, labelled by assignLabel. */
+/**
+ * First group "" = [None, Space (active reverb)]; then one group per layout page with assignable rows, in layout
+ * order, of those rows except *_space, labelled by assignLabel.
+ */
 export function assignGroups(params: ParamTable): AssignGroup[] {
   const hallSpace = paramNamed(params, "hall_space");
   const first: AssignGroup = {
