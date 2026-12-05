@@ -194,32 +194,32 @@ The stages:
 - `engine fwd|off|rev plate|hall|canyon`: `btdsp::Engine` (the whole chain) at `kWorst` for each SW1 × SW3 position.
 - Control paths, all at `kWorst`: `engine sw3 switch` (reverse, Hall → Plate at measured block 0: the fade-out, the ~15 ms pool clear and the fade-in all inside the run); `engine time sweep bbd|tape|digital` (forward, Hall, `delay_time` 10 ↔ 2000 ms every 20 ms, each type at full color: BBD and tape glide the head, digital crossfades two heads); `engine eq sweep rev plate` (reverse, Plate: the pedal's worst row, the EQ's five gains flipped between ±12 dB every 20 ms); `engine eq sweep rev plate launch` (the same after an untimed 3 s pre-roll from the flip, so the run holds the 20 ms where the main head's and the SOS head's grains launch together at 4 s, two grains of each crossfading: the pedal's worst moment). Maximum feedback (110 %) is in every engine stage.
 
-Measured 2026-11-15 (the tree committed as 0b588b9: the bit tests, the delay line's own SDRAM bank and the SOS reverse grains wobbling again) at 96 kHz, 32-sample blocks, with every color's scope all (then the default; `kWorst` now sets `delay_bbd_scope` 1 for the same load) and sound on sound on as in `kWorst` (2 passes; avg the median pass, max the highest), ‰ of the 160 000-cycle block:
+Measured 2026-12-04 (build 0d91ec2, the BurningBungalow) at 96 kHz, 32-sample blocks, at `kWorst` (the BBD's scope all, its ducker on, every gate on; sound on sound on as in `kWorst`), 3 passes after a warm-up (avg the median pass, max the highest), ‰ of the 160 000-cycle block:
 
 |Stage|avg ‰|max ‰|
 |---|---|---|
-|`controls`|4.4|8.2|
-|`delay fwd bbd`|196.8|200.5|
-|`delay rev bbd`|275.8|304.8|
-|`delay fwd bbd all`|225.6|228.8|
-|`plate worst`|211.8|222.1|
-|`hall worst`|185.1|213.3|
-|`canyon worst`|81.9|87.0|
-|`resample`|22.5|22.7|
+|`controls`|4.8|8.3|
+|`delay fwd bbd`|196.5|200.2|
+|`delay rev bbd`|289.9|321.3|
+|`delay fwd bbd all`|245.4|250.2|
+|`plate worst`|208.3|218.3|
+|`hall worst`|188.0|215.8|
+|`canyon worst`|81.8|89.0|
+|`resample`|22.3|22.4|
 |`eq worst`|47.7|47.9|
-|`eq sweep`|97.9|107.6|
-|`engine fwd plate`|578.5|590.6|
-|`engine fwd hall`|548.6|575.5|
-|`engine fwd canyon`|444.3|449.9|
-|`engine rev plate`|645.2|673.9|
-|`engine rev hall`|615.2|657.7|
-|`engine rev canyon`|510.2|541.4|
-|`engine sw3 switch`|644.4|674.4|
-|`engine time sweep bbd`|569.7|596.1|
-|`engine eq sweep rev plate`|696.2|731.9|
-|`engine eq sweep rev plate launch`|688.5|747.9|
+|`eq sweep`|97.5|105.9|
+|`engine fwd plate`|606.8|618.1|
+|`engine fwd hall`|583.4|610.6|
+|`engine fwd canyon`|475.6|482.6|
+|`engine rev plate`|674.8|708.1|
+|`engine rev hall`|651.3|691.0|
+|`engine rev canyon`|543.1|572.5|
+|`engine sw3 switch`|674.0|702.7|
+|`engine time sweep bbd`|606.4|633.2|
+|`engine eq sweep rev plate`|725.1|758.3|
+|`engine eq sweep rev plate launch`|717.3|781.1|
 
-At 96 kHz the delay, the input colors, the EQ and the mixing cost twice their 48 kHz share; the reverbs run at 48 kHz (`HalfRateReverb`), so their rows are unchanged, and the resampler adds 22.5 ‰. A color stage that is off (the loop's and the input's crush and tape with the BBD selected) runs no filters and starts them warm (`delay fwd bbd all` 321.6 → 215.3, the `engine` rows −110 ‰). Another, output-identical, cut the Plate: its tank and tap reads are range-proved at compile time (`PlateReadsInRange`) and read unclamped, its 30 output taps are unrolled with constant lines and delays, and its input diffusers read at their integer lengths without interpolation (`plate worst` 327.7 → 245.2, the `engine * plate` rows −83 ‰; the bench image calls `Line::Read` out of line from `Plate::Process`, the pedal image inlines it). Then the Hall, bit-identical: its tank and output-tap reads are range-proved (`HallReadsInRange`, with the SIZE glide held to the table range) and read unclamped, its two tank halves are unrolled with constant lengths, its input diffusers read at their integer lengths, and a control tick whose inputs (the smoothed values, SIZE, SPREAD, the echo targets) are unchanged skips the coefficient recomputation (about 20 `expf` and 2 `powf`); and, by rounding only, its SPREAD step multiplies by 1/3 and its SPREAD weights age by one `expf` and a running product (`hall worst` 257.7 → 211.7, `engine fwd hall` 668.0 → 622.2, `engine rev hall` 719.6 → 671.8). A reciprocal in `Crossfade` (shared by the Hall, the Canyon, the digital heads and the crush mask) was measured and not kept: −8 ‰ on `engine fwd hall` but +6 to +12 ‰ on the standalone delay stages and +2 to +4 ‰ on `engine rev canyon` and `engine eq sweep rev plate`, a code-layout effect. The blocks run from ITCM, and the bench runs the pedal's MPU setup.
+At 96 kHz the delay, the input colors, the EQ and the mixing cost twice their 48 kHz share; the reverbs run at 48 kHz (`HalfRateReverb`), so their rows are unchanged, and the resampler adds 22.3 ‰. A color stage that is off (the loop's and the input's crush and tape with the BBD selected) runs no filters and starts them warm (`delay fwd bbd all` 321.6 → 215.3, the `engine` rows −110 ‰). Another, output-identical, cut the Plate: its tank and tap reads are range-proved at compile time (`PlateReadsInRange`) and read unclamped, its 30 output taps are unrolled with constant lines and delays, and its input diffusers read at their integer lengths without interpolation (`plate worst` 327.7 → 245.2, the `engine * plate` rows −83 ‰; the bench image calls `Line::Read` out of line from `Plate::Process`, the pedal image inlines it). Then the Hall, bit-identical: its tank and output-tap reads are range-proved (`HallReadsInRange`, with the SIZE glide held to the table range) and read unclamped, its two tank halves are unrolled with constant lengths, its input diffusers read at their integer lengths, and a control tick whose inputs (the smoothed values, SIZE, SPREAD, the echo targets) are unchanged skips the coefficient recomputation (about 20 `expf` and 2 `powf`); and, by rounding only, its SPREAD step multiplies by 1/3 and its SPREAD weights age by one `expf` and a running product (`hall worst` 257.7 → 211.7, `engine fwd hall` 668.0 → 622.2, `engine rev hall` 719.6 → 671.8). A reciprocal in `Crossfade` (shared by the Hall, the Canyon, the digital heads and the crush mask) was measured and not kept: −8 ‰ on `engine fwd hall` but +6 to +12 ‰ on the standalone delay stages and +2 to +4 ‰ on `engine rev canyon` and `engine eq sweep rev plate`, a code-layout effect. The blocks run from ITCM, and the bench runs the pedal's MPU setup.
 
 Sound on sound (2026-11-14, against the same bench before it: `delay fwd bbd` 184.6, `engine fwd plate` 629.1, `engine eq sweep rev plate` 724.2/756.4). Off (`delay_sos` 0), `Delay::Process` is the delay's own loop plus one store to the SOS line: `delay fwd bbd` 194.9, `delay fwd bbd all` 251.9, `engine fwd plate` 658.3, `engine eq sweep rev plate` 741.8/775.6; removing the store moved these within ±10 ‰ either way, so the rest is code layout (GCC's inlining across the translation unit moves with any added code: the reverbs' `Process` changed size with no change of their own). On, in 501 at ratio 4, it adds 68 ‰ to `delay fwd bbd` and 40 ‰ to the engine rows. A first version with the head inlined into `Delay::Process` cost 30 ‰ idle (its registers) and 97 ‰ on (its five ramps and smoothers 27, the line read 34, the glide and crossfade bookkeeping 22: serial float compares and `vmrs` every sample), with the worst row at 847.3 ‰; `ProcessSos` now runs out of line and `SosTick` moves the ramps, the smoothers and the 501 glide to the control tick, leaving three linear gain steps and the read per sample. A prefetch 16 samples ahead of the head, and moving the SOS line 2 KB against the delay line's D-cache sets, changed nothing (±0.1 ‰). In reverse (2026-11-15, against the 2026-11-14 tables) the SOS head's grains add a second SOS read per sample, the 501 grains wobbling like the head (Hermite reads): `delay rev bbd` 286.8/328.1 → 333.3/366.6, `engine rev plate` 731.5/764.2 → 774.1/810.2, `engine eq sweep rev plate` 781.6/818.7 → 822.4/861.5, and 889–890 ‰ max on the pedal's rev Plate and Hall rows (805 ‰ before). The peak is the 20 ms in which the SOS head's grains launch in step with the main head's (every 8 s at `kWorst`): a per-block trace showed 60 blocks at +40 to +90 ‰ while two grains of each crossfade, not one slow block, and `engine eq sweep rev plate launch` (added for it) read 810.8/908.1. Commit 685880c shipped the SOS grains without the wobble (whole-sample reads; the pedal's rev rows 801/788/657 max); the bit tests and the bank placement below bring the wobbling grains under that.
 
@@ -250,21 +250,21 @@ D2 wins for all three (SDRAM costs 21–33 % more), so the fast region stays in 
 
 ### Pedal (SW1 × SW3)
 
-`kWorst` (the EQ on, post, all five sections live; sound on sound on in 501 at ratio 4), `delay_mode` and `reverb_algo` set over SysEx, 12 s of log per row (`usb_log.py`), the first two status lines of each row dropped; measured 2026-11-15 (the tree committed as 0b588b9) at 96 kHz with the input reading −16 to −23 dBFS (the cost does not depend on the signal) and every color's scope at its default, all (the BBD on the input). avg is the range of the remaining lines, max the highest. `underruns 0` on every row. The rev rows start at the flip, so they hold the SOS head's 4 s turnaround grain (8 s back) and the launches that follow it, with the main head's, at 4 s and 12 s (the rows' maxima: 700/701 ‰ Plate, 704 ‰ Hall, 592/594 ‰ Canyon; the main head's launches alone, every 2 s, 668–671/657–675/559–563 ‰); the off rows follow the fwd rows (SW1 off keeps the last direction: after rev the Plate costs as rev, 636–639 ‰ avg, 704 ‰ max).
+`kWorst` (the EQ on, post, all five sections live; the BBD's scope all and its ducker on, every gate on; sound on sound on in 501 at ratio 4), `delay_mode` and `reverb_algo` set over SysEx, 12 s of log per row (`usb_log.py`), the first two status lines of each row dropped; measured 2026-12-04 (build 0d91ec2, the BurningBungalow) at 96 kHz with the input reading −70 to −74 dBFS (the cost does not depend on the signal: the ducker and the gates run every sample). avg is the range of the remaining lines, max the highest. `underruns 0` on every row. The rev rows start at the flip, so they hold the SOS head's 4 s turnaround grain (8 s back) and the launches that follow it, with the main head's (the rows' maxima: 741/738 ‰ Plate, 742 ‰ Hall, 618/621 ‰ Canyon; the other lines 684–710/691–717/562–588 ‰); the off rows follow the fwd rows (SW1 off keeps the last direction: after rev the Plate costs as rev).
 
 |SW1|SW3|avg ‰|max ‰|
 |---|---|---|---|
-|fwd|plate|563-573|587|
-|fwd|hall|554-559|596|
-|fwd|canyon|462-463|473|
-|off|plate|568-571|590|
-|off|hall|561-563|595|
-|off|canyon|462-463|473|
-|rev|plate|634-638|701|
-|rev|hall|627-630|704|
-|rev|canyon|526-530|594|
+|fwd|plate|582-595|611|
+|fwd|hall|578-580|617|
+|fwd|canyon|467-468|478|
+|off|plate|586-587|601|
+|off|hall|578-581|620|
+|off|canyon|467-469|484|
+|rev|plate|667-673|741|
+|rev|hall|662-665|742|
+|rev|canyon|550-553|621|
 
-EQ gains moving on the reverse, Plate row: the five gains flipped together between −12 and +12 dB by SysEx 12 times, each followed by 2 s of log: highest `max` 719 ‰ (650–719 ‰ on every line), `load avg` up to 668 ‰, no underrun. On the pedal the callback costs more than the bench's `engine` stage: the controls, the LEDs' `log10f`/`cbrtf`, the load meter and interrupt entry run once per block. Hot code in ITCM saves 1–3 ‰ of average and no maximum: the load is the data side, the reverb lines and the delay line read through the D-cache from D2 and SDRAM.
+EQ gains moving on the reverse, Plate row: the five gains flipped together between −12 and +12 dB by SysEx 12 times, each followed by 2 s of log: highest `max` 759 ‰ (684–759 ‰ on every line), `load avg` up to 704 ‰, no underrun. On the pedal the callback costs more than the bench's `engine` stage: the controls, the LEDs' `log10f`/`cbrtf`, the load meter and interrupt entry run once per block. Hot code in ITCM saves 1–3 ‰ of average and no maximum: the load is the data side, the reverb lines and the delay line read through the D-cache from D2 and SDRAM.
 
 OUT R (`out_r`, build 18ff6d5+dirty on the BurningBungalow): the right output's four source ramps and its sum per sample raised the idle pedal's `load avg` from 431–432 ‰ (the build before, 80d6806) to 453–455 ‰ (max 475–483 ‰), the same at `out_r` 0 (left) and 1 (reverb wet). `kWorst` with SW1 rev and SW3 plate set over SysEx, `out_r` 1: avg 627–634 ‰, max 666 ‰ over 12 s, no underrun (not the flip-timed rows above).
 
@@ -296,13 +296,13 @@ The round trip is exactly two blocks plus a fixed ~35 samples (34.72 at 48 kHz, 
 
 ## Memory map
 
-The pedal image (2026-12-02, with the symmetric tape saturation; 96 kHz, 32-sample blocks; `make -C daisy -j` `--print-memory-usage`, `arm-none-eabi-size -A` and `arm-none-eabi-nm -C -S --size-sort daisy/build/hothouse/bad_tape.elf`):
+The pedal image (2026-12-04, build 0d91ec2, with the ducker, the reverb gate and the MIDI clock; 96 kHz, 32-sample blocks; `make -C daisy -j` `--print-memory-usage`, `arm-none-eabi-size -A` and `arm-none-eabi-nm -C -S --size-sort daisy/build/hothouse/bad_tape.elf`):
 
 |Region|Used|Contents|
 |---|---|---|
-|SRAM (AXI)|263 348 B of 480 KB|`.text` 164 736 B: libDaisy, the main loop and the host session, the cold DSP code (`Init`, `Reset`, `Snap`, `SetParam`, `Engine::Activate`, `Eq::Start`), `libm`/`libc` (with the double-precision functions the EQ's coefficient designs call); `.data` 1 588 B; `.bss` 35 516 B (including the saved values and their slot buffer, 1 772 B, and the WATCH and SAVED reply state); the ITCM and DTCM load images|
-|DTCM|15 600 B + the 16 KB stack reserve of 128 KB|`.dtcm_data`: the engine (`gEngine`, 15 432 B: its parameter snapshot, the delay's state with the reverse grains, the tape and BBD stages and their input copies (the input tape's 2 048-float wow line), the BBD clock LFO and the two crushes (loop and input), the SOS head's state with its reverse grains, the three reverbs' state and the half-rate resampler (`HalfRateReverb`, 270 floats of history and FIFO), the EQ's state and coefficients (five float sections with their coefficient ramps, double glides), the mix and routing gain smoothers, OUT R's source ramps and the SW3 switch), the callback's LEDs (88 B) and load meter (28 B), the toggle filters (24 B), the LED2 envelope and SOS blink counter, the peak accumulator, `gBlockTicks` and `gParamSeen`; `.reserved_for_stack` (16 384 B): the stack grows down from 0x20020000, and the placed state plus the reserve over 128 KB is a link error|
-|ITCM|45 152 B of 64 KB|`.itcm_text`, after the 256-byte guard at 0x0: `btdsp::Engine::Process` 7 688 B (the input colors, `Delay::ColorInput`, `HalfRateReverb::Process`, the EQ's per-sample sections and OUT R's source mix inlined), `btdsp::Delay::Process` 4 874 B (the BBD clock LFO, the reverse grains, the loop's BBD chip and the loop crush with its bit inversion inlined; the input's chip is inlined into `Engine::Process`), `btdsp::Delay::ProcessSos` 3 206 B (with the SOS reverse grains inlined), `btdsp::Delay::ReadSos` 186 B and `btdsp::Delay::SosTick` 812 B (sound on sound while it is on, out of line: the idle path keeps `Process`'s registers), `btdsp::Tape::Tick` 712 B (wow, flutter and dropouts, once per control tick), `btdsp::Crush::Set` 1 072 B, `btdsp::Tape::Set` 788 B, `btdsp::Bbd::Set` 600 B, `btdsp::Glide::Process` 208 B and `btdsp::Ramp::Process` 86 B (out of line), `btdsp::Hall::Process` 4 540 B, `btdsp::Hall::Update` 2 212 B, `btdsp::Plate::Process` 6 654 B (the 30 output taps unrolled), `btdsp::Canyon::Process` 3 284 B, the EQ's control tick (`btdsp::Eq::Control` 1 086 B, `noinline` with its coefficient designs so `Engine::Process` does not save d8-d14 per sample), `AudioCallback` 2 784 B, and 27 veneers (8 B each) to `libm`/`libc`, libDaisy and the cold code in SRAM. Every other `BT_ITCM` function (`src/dsp/*.h`: the blocks, the crush's per-sample stages, the tape stage, the BBD clock LFO, the reverse grains, each reverb's `Tick`/`Update`/`Read`/`TapRead` helpers, the pool clear, the EQ's smoothers, sections and designs) is inlined into these or called from them.|
+|SRAM (AXI)|267 524 B of 480 KB|`.text` 165 656 B: libDaisy, the main loop and the host session, the cold DSP code (`Init`, `Reset`, `Snap`, `SetParam`, `Engine::Activate`, `Eq::Start`), `libm`/`libc` (with the double-precision functions the EQ's coefficient designs call); `.data` 1 712 B (including the MIDI clock tracker, 120 B); `.bss` 35 860 B (including the saved values and their slot buffer, 1 772 B, and the WATCH and SAVED reply state); the ITCM and DTCM load images|
+|DTCM|15 784 B + the 16 KB stack reserve of 128 KB|`.dtcm_data`: the engine (`gEngine`, 15 616 B: its parameter snapshot, the delay's state with the reverse grains, the tape and BBD stages and their input copies (the input tape's 2 048-float wow line), the BBD clock LFO and the two crushes (loop and input), the SOS head's state with its reverse grains, the three reverbs' state and the half-rate resampler (`HalfRateReverb`, 270 floats of history and FIFO), the EQ's state and coefficients (five float sections with their coefficient ramps, double glides), the mix and routing gain smoothers, the ducker and the reverb gate, OUT R's source ramps and the SW3 switch), the callback's LEDs (88 B) and load meter (28 B), the toggle filters (24 B), the LED2 envelope and SOS blink counter, the peak accumulator, `gBlockTicks` and `gParamSeen`; `.reserved_for_stack` (16 384 B): the stack grows down from 0x20020000, and the placed state plus the reserve over 128 KB is a link error|
+|ITCM|47 760 B of 64 KB|`.itcm_text`, after the 256-byte guard at 0x0: `btdsp::Engine::Process` 8 340 B (the input colors, `Delay::ColorInput`, `HalfRateReverb::Process`, the reverb gate, the EQ's per-sample sections and OUT R's source mix inlined), `btdsp::Engine::UpdateTargets` 2 312 B (the control tick's targets from the parameters), `btdsp::Delay::Process` 5 430 B (the BBD clock LFO, the reverse grains, the loop's BBD chip and the ducker inlined; the input's chip is inlined into `Engine::Process`), `btdsp::Crush::Process` 592 B and `btdsp::Crush::InvertBits` 384 B (the loop crush and its bit inversion, out of line, called from `Delay::Process` and `ProcessSos`), `btdsp::Delay::ProcessSos` 3 768 B (with the SOS reverse grains inlined), `btdsp::Delay::ReadSos` 186 B and `btdsp::Delay::SosTick` 808 B (sound on sound while it is on, out of line: the idle path keeps `Process`'s registers), `btdsp::Tape::Tick` 760 B (wow, flutter and dropouts, once per control tick), `btdsp::Crush::Set` 1 072 B, `btdsp::Tape::Set` 788 B, `btdsp::Bbd::Set` 600 B, `btdsp::Glide::Process` 208 B and `btdsp::Ramp::Process` 86 B (out of line), `btdsp::Hall::Process` 5 444 B, `btdsp::Hall::TapRead` 452 B (out of line), `btdsp::Hall::Update` 2 212 B, `btdsp::Plate::Process` 6 654 B (the 30 output taps unrolled), `btdsp::Canyon::Process` 3 284 B, the EQ's control tick (`btdsp::Eq::Control` 1 086 B, `noinline` with its coefficient designs so `Engine::Process` does not save d8-d14 per sample), `AudioCallback` 2 824 B, and 25 veneers (8 B each) to `libm`/`libc`, libDaisy and the cold code in SRAM. Every other `BT_ITCM` function (`src/dsp/*.h`: the blocks, the crush's per-sample stages, the tape stage, the BBD clock LFO, the reverse grains, the ducker's and the gate's `Set`/`Follow`/`Step`/`Tick`/`Process`, each reverb's `Tick`/`Update`/`Read` helpers, the pool clear, the EQ's smoothers, sections and designs) is inlined into these or called from them.|
 |RAM_D2|232 304 B of 256 KB|`.d2_bss`: the reverb pool's fast region (`gReverbFast`, 58 076 floats: the largest algorithm's, the Canyon's; the Hall uses 32 248, the Plate 35 218), cleared by `btdsp::Engine::Init` and in slices on every SW3 switch. The kept placement: Performance, "Reverb pool placement".|
 |RAM_D2_DMA|17 692 B of 32 KB|`.sram1_bss`: libDaisy's audio and ADC DMA buffers|
 |SDRAM|52 428 800 B of 64 MB|`.sdram_bss`: the reverb pool's slow region (`gReverbSlow` at 0xC0000000, 33 604 floats: the Hall's 700 ms input line, the largest; the Plate's predelay line uses 9 604, the Canyon's sixth line 11 524), the sound-on-sound line (`gSosMem` at 0xC0020D10, 11 × 2^20 floats = 44 MiB, 120.15 s at 96 kHz, in banks 0-2) and, alone in the last 16 MB bank (`BT_SDRAM_BANK`, after 4 059 888 B of alignment padding), the delay line (`gDelayMem` at 0xC3000000, 2^19 floats = 2 MiB, 5.46 s at 96 kHz); both lines are cleared by `btdsp::Delay::Init` before the audio starts. The placement follows the link order: `arm-none-eabi-nm` shows it|
