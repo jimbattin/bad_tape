@@ -28,6 +28,9 @@ export interface RowDef {
   menu?: boolean;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
+  /** Shown only on a pedal whose Identity board byte is one of these (protocol.ts BOARD); hidden while the board is
+   * unknown. */
+  boards?: readonly number[];
 }
 
 export interface SectionDef {
@@ -35,8 +38,9 @@ export interface SectionDef {
   rows: RowDef[];
   /** The section is in use while this enum parameter has this value; otherwise it is dimmed. */
   activeWhen?: { name: string; value: number };
-  /** Shown only on a pedal whose Identity board byte is this (protocol.ts BOARD). */
-  board?: number;
+  /** Shown only on a pedal whose Identity board byte is one of these (protocol.ts BOARD); hidden while the board is
+   * unknown. */
+  boards?: readonly number[];
 }
 
 export interface PageDef<T extends PageId = PageId> {
@@ -333,12 +337,21 @@ export const TABS: TabDef[] = [
         title: `Knob ${k}`,
         rows: [row(`knob_${k}_primary`, "Primary"), row(`knob_${k}_secondary`, "FS2")],
       })),
-      { title: "Switches", rows: [1, 2, 3].map((t) => row(`sw${t}_assign`, `SW${t}`)) },
+      {
+        title: "Switches",
+        rows: [
+          row("sw1_assign", "SW1"),
+          row("sw2_assign", "SW2"),
+          row("sw3_assign", "SW3"),
+          { ...row("sw4_assign", "SW4"), boards: [BOARD.terrarium] },
+          ...[1, 2, 3, 4].map((t) => ({ ...row(`sw${t}_positions`, `SW${t} down/up`), boards: [BOARD.terrarium] })),
+        ],
+      },
       { title: "Footswitch", rows: [row("fs2_assign", "FS2 tap")] },
-      { title: "Expression pedal", board: BOARD.burningBungalow, rows: [row("pedal_assign", "Parameter")] },
+      { title: "Expression pedal", boards: [BOARD.burningBungalow], rows: [row("pedal_assign", "Parameter")] },
       {
         title: "MIDI IN",
-        board: BOARD.burningBungalow,
+        boards: [BOARD.burningBungalow],
         rows: [{ name: "midi_in_channel", label: "Channel", channel: true }],
       },
     ],
@@ -346,7 +359,13 @@ export const TABS: TabDef[] = [
   {
     id: "signal",
     label: "Signal",
-    sections: [{ title: "Outputs", rows: [{ name: "out_r", label: "Out R", menu: true }] }],
+    sections: [
+      {
+        title: "Outputs",
+        boards: [BOARD.hothouse, BOARD.burningBungalow],
+        rows: [{ name: "out_r", label: "Out R", menu: true }],
+      },
+    ],
   },
   { id: "log", label: "Log", sections: [] },
 ];

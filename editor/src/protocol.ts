@@ -33,12 +33,20 @@ export const GROUP = { global: 0, delay: 1, hall: 2, plate: 3, canyon: 4, eq: 5,
 /** PARAM's control byte: the factory control. */
 export const CONTROL = { none: 0, sw1: 1, sw2: 2, sw3: 3, fs1: 4, fs2: 5 } as const;
 /** The Identity Reply's board byte (daisy/src/board.h kBoardId). */
-export const BOARD = { hothouse: 1, burningBungalow: 2 } as const;
+export const BOARD = { hothouse: 1, burningBungalow: 2, terrarium: 3 } as const;
 /** The pedal has an expression pedal jack and a MIDI IN; false while its board is unknown. */
 export const isBurningBungalow = (board: number | null): boolean => board === BOARD.burningBungalow;
+/** The pedal has four on/on switches and one output jack (no OUT R); false while its board is unknown. */
+export const isTerrarium = (board: number | null): boolean => board === BOARD.terrarium;
 /** The board byte as a name. */
 export const boardName = (b: number): string =>
-  b === BOARD.hothouse ? "HotHouse" : b === BOARD.burningBungalow ? "BurningBungalow" : `board ${b}`;
+  b === BOARD.hothouse
+    ? "HotHouse"
+    : b === BOARD.burningBungalow
+      ? "BurningBungalow"
+      : b === BOARD.terrarium
+        ? "Terrarium"
+        : `board ${b}`;
 
 /** 0 linear, 1 log, 2 enum, 3 audio. */
 export type Taper = 0 | 1 | 2 | 3;

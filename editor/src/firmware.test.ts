@@ -22,6 +22,7 @@ test("a pedal image names its kind and board", () => {
     kind: "pedal",
     board: BOARD.hothouse,
   });
+  expect(inspectFirmware(image(["bad_tape %s sysclk", "terrarium"])).board).toBe(BOARD.terrarium);
   expect(inspectFirmware(image(["bad_tape_bench %s"])).kind).toBe("bench");
 });
 

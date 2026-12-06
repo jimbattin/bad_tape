@@ -14,10 +14,14 @@
 // - A parameter on more than one slot follows the knob that moved last: a slot writing it holds the others.
 // - A newly assigned parameter keeps its value until its knob moves more than kPickup. At the first Update the
 //   primaries take their knobs' positions (a saved value of a parameter on a primary is replaced).
-// - Switches: SW1-SW3 set the parameter their sw1_assign-sw3_assign names (an enum with 2 or 3 values, SwitchValue)
-//   when they change position; an unchanged switch leaves a MIDI value alone. A newly assigned switch or FS2
-//   parameter keeps its value until the switch moves or FS2 taps. At the first Update every switch sets its
-//   parameter. A switch or FS2 write holds the knob slots on the same parameter, like a MIDI write.
+// - Switches (Init(layout)): SW1-SW3 (three-way, HotHouse/BurningBungalow) or SW1-SW4 (two-way, Terrarium) set the
+//   parameter their sw1_assign-sw4_assign names (an enum with 2 or 3 values) when they change position; an unchanged
+//   switch leaves a MIDI value alone. A three-way switch gives SwitchValue; a two-way switch TwoWayValue, a 3-value
+//   enum taking the down/up pair its swN_positions names. Two-way switches on the same parameter combine: the
+//   highest-numbered one that is up gives its up value; with all of them down, the lowest gives its down value. A
+//   newly assigned switch or FS2 parameter, and a new positions value, keeps its value until the switch moves or
+//   FS2 taps. At the first Update every switch sets its parameter. A switch or FS2 write holds the knob slots on the
+//   same parameter, like a MIDI write.
 // - The expression pedal (slot kPedalSlot, pedal_assign; a BurningBungalow only, Init(hasPedal)) is a primary knob
 //   read from controls[kPedalControl]: what you see is what you get, held by a MIDI write until it moves more than
 //   kPickup, takes its parameter at the first Update, drives with or without FS2, and never cancels the FS2 tap.
@@ -42,8 +46,11 @@ class Store {
 public:
     // Values = defaults, nothing held, switches and slots not yet seen (the first Update sets every switch's and
     // primary's parameter). hasPedal: an expression pedal jack (board.h kHasPedal); without one the pedal slot is none.
-    void Init(bool hasPedal) {
+    // layout: the host's switches (board.h kSwitchLayout).
+    void Init(bool hasPedal, btctl::SwitchLayout layout) {
         hasPedal_ = hasPedal;
+        switches_ = btctl::SwitchCount(layout);
+        twoWay_ = layout == btctl::SwitchLayout::kTwoWay;
         for (const ParamDef& d : kParams) {
             value_[d.id] = d.def;
             linkHeld_[d.id] = false;
@@ -74,7 +81,7 @@ public:
     // The parameter slot s drives as of the last Update, or kNoParam.
     uint8_t SlotParam(int s) const { return s >= 0 && s < kSlots ? slot_[s] : kNoParam; }
     // The parameter switch t drives as of the last Update, or kNoParam.
-    uint8_t SwitchParam(int t) const { return t >= 0 && t < kSwitches ? switchParam_[t] : kNoParam; }
+    uint8_t SwitchParam(int t) const { return t >= 0 && t < switches_ ? switchParam_[t] : kNoParam; }
     // The parameter the FS2 tap in the last Update stepped, or kNoParam.
     uint8_t Tapped() const { return tapped_; }
 
@@ -107,18 +114,24 @@ public:
     }
 
     // Every main-loop pass once the controls have settled; controls: knobs 1-6 and the pedal's travel (kControls);
-    // shift = FS2 held (debounced). Returns a bitmask: bit s set = slot s took its parameter back from a hold.
+    // toggles: SW1-SW4 (0 down, 1 middle, 2 up; past the host's switch count never read); shift = FS2 held
+    // (debounced). Returns a bitmask: bit s set = slot s took its parameter back from a hold.
     uint16_t Update(const float controls[kControls], const uint8_t toggles[kSwitches], bool shift) {
         tapped_ = kNoParam;
-        for (int t = 0; t < kSwitches; ++t) {
+        bool changed[kSwitches] = {};
+        for (int t = 0; t < switches_; ++t) {
             const uint8_t id = ResolveEnum(value_[SwitchAssignId(t)], kSwitchMaxValues);
             if (started_ && id != switchParam_[t]) lastToggle_[t] = toggles[t];  // a new assignment keeps its value
             switchParam_[t] = id;
             if (lastToggle_[t] == toggles[t]) continue;
             lastToggle_[t] = toggles[t];
             if (started_ && (shift || shift_)) shiftToggled_ = true;
-            if (id == kNoParam) continue;
-            value_[id] = SwitchValue(kParams[id], toggles[t]);
+            changed[t] = id != kNoParam;
+        }
+        for (int t = 0; t < switches_; ++t) {
+            if (!changed[t]) continue;
+            const uint8_t id = switchParam_[t];
+            value_[id] = twoWay_ ? TwoWaySwitchValue(id, toggles) : SwitchValue(kParams[id], toggles[t]);
             HoldSlots(id, controls);  // a knob on the same parameter waits until it moves more than kPickup
         }
         active_ = btctl::ToAlgo(uint8_t(value_[kReverbAlgo]));
@@ -184,6 +197,18 @@ public:
     void ToggleBypass() { value_[kBypass] = value_[kBypass] > 0.5f ? 0.0f : 1.0f; }
 
 private:
+    // The value the two-way switches on id give it: the highest-numbered one that is up gives its up value; with all
+    // of them down, the lowest gives its down value.
+    float TwoWaySwitchValue(uint8_t id, const uint8_t toggles[kSwitches]) const {
+        int lowest = -1;
+        for (int t = switches_ - 1; t >= 0; --t) {
+            if (switchParam_[t] != id) continue;
+            if (toggles[t] == 2) return TwoWayValue(kParams[id], uint8_t(value_[SwitchPositionsId(t)]), true);
+            lowest = t;
+        }
+        return TwoWayValue(kParams[id], uint8_t(value_[SwitchPositionsId(lowest)]), false);
+    }
+
     // Slot s (control c) writes its parameter from the control unless held; a write holds every other slot on the
     // same parameter that is not held already (re-anchoring a held one would let the writing control's jitter keep it
     // held).
@@ -277,6 +302,8 @@ private:
     bool shiftToggled_;         // a switch changed position while FS2 was held
     bool started_;
     bool hasPedal_;
+    int switches_;  // the host's switch count (btctl::SwitchCount)
+    bool twoWay_;   // two-way switches (Terrarium): TwoWaySwitchValue
     uint8_t lastToggle_[kSwitches];
     uint8_t switchParam_[kSwitches];  // each switch's resolved parameter as of the last Update (kNoParam = none)
     uint8_t tapped_;                  // the parameter the last Update's FS2 tap stepped, or kNoParam

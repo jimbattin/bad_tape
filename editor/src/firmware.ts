@@ -61,9 +61,11 @@ export function inspectFirmware(b: Uint8Array): FirmwareFile {
         : "other";
   const board = hasAscii(b, "burningbungalow")
     ? BOARD.burningBungalow
-    : hasAscii(b, "hothouse")
-      ? BOARD.hothouse
-      : null;
+    : hasAscii(b, "terrarium")
+      ? BOARD.terrarium
+      : hasAscii(b, "hothouse")
+        ? BOARD.hothouse
+        : null;
   return { size: n, kind, board };
 }
 

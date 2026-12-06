@@ -25,6 +25,13 @@ enum class OutR : uint8_t { kLeft = 0, kReverbWet = 1, kDelayWet = 2, kDry = 3 }
 enum class SosMode : uint8_t { kOff = 0, k301 = 1, k501 = 2, kOverdub = 3 };
 // reverb_algo (factory SW3): Down Plate, Middle Hall, Up Canyon.
 enum class Algo : uint8_t { kPlate = 0, kHall = 1, kCanyon = 2 };
+// The pedal host's switches (board.h kSwitchLayout): three on/off/on toggles SW1-SW3 (HotHouse, BurningBungalow) or
+// four on/on switches SW1-SW4 (Terrarium; a switch reads 2 up or 0 down, never 1).
+enum class SwitchLayout : uint8_t { kThreeWay = 0, kTwoWay = 1 };
+constexpr int SwitchCount(SwitchLayout l) { return l == SwitchLayout::kTwoWay ? 4 : 3; }
+// swN_positions (Terrarium): the two values (down/up) a two-way switch gives a 3-value enum.
+enum class SwitchPositions : uint8_t { kFirstLast = 0, kMiddleLast = 1, kFirstMiddle = 2 };
+inline SwitchPositions ToSwitchPositions(uint8_t v) { return v <= 2 ? SwitchPositions(v) : SwitchPositions::kFirstLast; }
 
 // A parameter value as the enum; an out-of-range value (never stored: the store Clamp()s) maps to the default.
 inline DelayMode ToDelayMode(uint8_t v) { return v <= 2 ? DelayMode(v) : DelayMode::kOff; }

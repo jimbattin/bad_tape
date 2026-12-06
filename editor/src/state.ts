@@ -1,15 +1,7 @@
 // The editor's view of the pedal: what its messages and the user's edits leave behind (App's reducer).
 import { type Controls, controlMark, controlsOf } from "./controls";
 import { type LinkSnapshot, NO_LINK } from "./link";
-import {
-  type DeviceMessage,
-  droppedSince,
-  GROUP,
-  isBurningBungalow,
-  type ParamInfo,
-  type PedalLoad,
-  parseLoad,
-} from "./protocol";
+import { type DeviceMessage, droppedSince, GROUP, type ParamInfo, type PedalLoad, parseLoad } from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 const LOG_LINES = 1000;
@@ -98,8 +90,7 @@ function released(s: State, id: number, code: number, now: number): ReadonlyMap<
 }
 
 /** What the controls drive in s at now (shownCode). */
-const controlsAt = (s: State, now: number): Controls =>
-  controlsOf(s.params, (id) => shownCode(s, id, now), isBurningBungalow(s.board));
+const controlsAt = (s: State, now: number): Controls => controlsOf(s.params, (id) => shownCode(s, id, now), s.board);
 
 /** overrides limited to the parameters a control (knob primary, pedal, switch) owns in c. */
 function owned(c: Controls, overrides: ReadonlyMap<number, number>): Map<number, number> {

@@ -10,6 +10,8 @@ interface Props {
   /** The editor's state: the pedal's values and the local edits, as shown. */
   s: State;
   now: number;
+  /** One output jack (a Terrarium): no OUT R, the output labelled OUT. */
+  mono: boolean;
   /** A block was clicked: open where it is edited. */
   onJump: (j: Jump) => void;
 }
@@ -52,8 +54,8 @@ function Wire({ pts, active = true, kind }: { pts: [number, number][]; active?: 
 const Tap = ({ x, y }: { x: number; y: number }) => <circle class="flow-tap" cx={x} cy={y} r={3} />;
 
 /** The pedal's signal flow as configured now (EQ placement, input color, delay, SOS, routing, reverb, bypass and OUT
- * R's source); a block opens the tab section that edits it. */
-export function SignalFlow({ s, now, onJump }: Props) {
+ * R's source, none on a mono-output pedal); a block opens the tab section that edits it. */
+export function SignalFlow({ s, now, mono, onJump }: Props) {
   const flow = readFlow((n) => shownValue(s, n, now));
   const readout = (name: string): string => {
     const p = shownParam(s, name, now);
@@ -221,13 +223,13 @@ export function SignalFlow({ s, now, onJump }: Props) {
             ]}
           />
         )}
-        <Wire kind="out-r" pts={[outRFrom, [outRFrom[0], 270], [970, 270]]} />
+        {!mono && <Wire kind="out-r" pts={[outRFrom, [outRFrom[0], 270], [970, 270]]} />}
 
         <Tap x={30} y={Y} />
         <text class="flow-title" x={30} y={Y - 12} text-anchor="middle">
           IN
         </text>
-        {(f.bypass || f.outR === 3) && <Tap x={44} y={Y} />}
+        {(f.bypass || (!mono && f.outR === 3)) && <Tap x={44} y={Y} />}
         {!f.eq.post && eqNode(60, 130)}
         {f.colorAll &&
           node(
@@ -343,24 +345,25 @@ export function SignalFlow({ s, now, onJump }: Props) {
         <Tap x={940} y={Y} />
         <Tap x={970} y={Y} />
         <text class="flow-title" x={970} y={Y - 12} text-anchor="middle">
-          OUT L
+          {mono ? "OUT" : "OUT L"}
         </text>
-        {node(
-          "outR",
-          f,
-          "OUT R",
-          {},
-          <>
-            <rect class="flow-hit" x={924} y={244} width={74} height={52} rx={3} />
-            <Tap x={970} y={270} />
-            <text class="flow-title" x={970} y={258} text-anchor="middle">
-              OUT R
-            </text>
-            <text class="flow-detail" x={996} y={290} text-anchor="end">
-              {OUT_R_NAMES[f.outR]}
-            </text>
-          </>,
-        )}
+        {!mono &&
+          node(
+            "outR",
+            f,
+            "OUT R",
+            {},
+            <>
+              <rect class="flow-hit" x={924} y={244} width={74} height={52} rx={3} />
+              <Tap x={970} y={270} />
+              <text class="flow-title" x={970} y={258} text-anchor="middle">
+                OUT R
+              </text>
+              <text class="flow-detail" x={996} y={290} text-anchor="end">
+                {OUT_R_NAMES[f.outR]}
+              </text>
+            </>,
+          )}
       </>
     );
   };
@@ -384,6 +387,12 @@ export function SignalFlow({ s, now, onJump }: Props) {
           </text>
         )}
       </svg>
+      {mono && (
+        <p class="tab-note">
+          Terrarium: mono in, mono out. Its one output jack carries the chain; there is no OUT R, so the pedal ignores
+          out_r.
+        </p>
+      )}
     </GroupBox>
   );
 }

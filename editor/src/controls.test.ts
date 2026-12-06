@@ -117,8 +117,26 @@ test("switchParams resolves assignments, drops misfits and falls back to the fac
     const p = table[id];
     return p && toCode(p, assigned[p.name] ?? 0);
   };
-  const sw = switchParams(table, codeOf);
+  const sw = switchParams(table, codeOf, 3);
   expect(sw[0]).toBeUndefined();
   expect(sw[1]?.name).toBe("eq_enable");
   expect(sw[2]?.name).toBe("reverb_algo"); // no sw3_assign (older firmware): the factory SW3 parameter
+});
+
+test("a Terrarium's SW4 resolves sw4_assign, never a positions parameter, and has no factory fallback", () => {
+  const table: ParamInfo[] = [
+    ...small,
+    enumOf(7, "reverb_algo", GROUP.global, 3, 2),
+    enumOf(8, switchName(3), GROUP.knobs, 0, 255),
+    enumOf(9, "sw1_positions", GROUP.knobs, 0, 2),
+  ];
+  const codes =
+    (sw4: number) =>
+    (id: number): number | undefined => {
+      const p = table[id];
+      return p && toCode(p, p.name === switchName(3) ? sw4 : 0);
+    };
+  expect(switchParams(table, codes(7), 4)[3]?.name).toBe("reverb_algo");
+  expect(switchParams(table, codes(9), 4)[3]).toBeUndefined(); // a 3-value enum, but a switch setting
+  expect(switchParams(small, codes(7), 4)[3]).toBeUndefined(); // no sw4_assign: no factory SW4 to fall back to
 });

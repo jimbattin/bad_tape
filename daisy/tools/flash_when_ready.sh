@@ -8,7 +8,7 @@
 # Close any other program holding the pedal's MIDI port first. By hand (e.g.
 # the Seed runs other firmware): hold BOOT, tap RESET, release BOOT.
 #
-# Usage: [BOARD=burningbungalow] [BT_USB_PORT=BUS-PORT] daisy/tools/flash_when_ready.sh [FILE.bin]
+# Usage: [BOARD=burningbungalow|terrarium] [BT_USB_PORT=BUS-PORT] daisy/tools/flash_when_ready.sh [FILE.bin]
 #   FILE.bin defaults to the board's build daisy/build/${BOARD:-hothouse}/bad_tape.bin
 #   (BOARD=hothouse by default; the bench: daisy/build/hothouse-bench/bad_tape_bench.bin),
 #   resolved relative to this script (so it works from any working directory).

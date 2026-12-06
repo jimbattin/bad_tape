@@ -22,7 +22,9 @@ import {
   controlMark,
   controlsOf,
   FS2_ASSIGN,
+  isAssignment,
   placeLabel,
+  positionsName,
   SLOTS,
   SWITCHES,
   slotName,
@@ -41,7 +43,7 @@ import {
   type TabId,
   unplacedRows,
 } from "./layout";
-import { clear, GROUP, isBurningBungalow, type ParamInfo, save, set } from "./protocol";
+import { clear, isTerrarium, type ParamInfo, save, set } from "./protocol";
 import type { Jump } from "./signalFlow";
 import { effectiveSaved, isEdited, shownCode, shownValue } from "./state";
 import { usePedal } from "./usePedal";
@@ -99,8 +101,7 @@ export function App() {
     () => s.params.filter((p): p is ParamInfo => p !== undefined && isSaveable(p, hasSwitchAssign)),
     [s.params, hasSwitchAssign],
   );
-  const bungalow = isBurningBungalow(s.board);
-  const controls = controlsOf(s.params, (id) => shownCode(s, id, now), bungalow);
+  const controls = controlsOf(s.params, (id) => shownCode(s, id, now), s.board);
   const groups = useMemo(
     (): Record<AssignKind, AssignGroup[]> => ({
       knob: assignGroups(s.params, "knob"),
@@ -180,6 +181,7 @@ export function App() {
   const assignments = [
     ...Array.from({ length: SLOTS }, (_, i) => slotName(i)),
     ...Array.from({ length: SWITCHES }, (_, t) => switchName(t)),
+    ...Array.from({ length: SWITCHES }, (_, t) => positionsName(t)),
     FS2_ASSIGN,
   ]
     .map((n) => infoByName.get(n))
@@ -207,7 +209,7 @@ export function App() {
         format: (v) => channelText(enumIndex(info, v)),
       };
     }
-    if (info.group === GROUP.knobs) {
+    if (isAssignment(info)) {
       return {
         widget: (
           <AssignSelect
@@ -226,9 +228,12 @@ export function App() {
       link: controls.slots.some((p) => p?.id === info.id) ? undefined : c.link,
     };
   };
+  /** The row or section is shown on this pedal (layout.ts boards). */
+  const onBoard = (boards: readonly number[] | undefined): boolean =>
+    boards === undefined || (s.board !== null && boards.includes(s.board));
   const renderRow = (c: RowDef, sectionTitle: string) => {
     const info = infoByName.get(c.name);
-    if (!info) return null;
+    if (!info || !onBoard(c.boards)) return null;
     const powerUp = effectiveSaved(s, info.id);
     const code = shownCode(s, info.id, now);
     return (
@@ -252,9 +257,11 @@ export function App() {
       />
     );
   };
+  /** The section has a row on this pedal (none: e.g. the switch assignments on older firmware, OUT R on a Terrarium). */
+  const sectionShown = (sec: SectionDef): boolean =>
+    onBoard(sec.boards) && sec.rows.some((r) => infoByName.has(r.name) && onBoard(r.boards));
   const renderSection = (sec: SectionDef, page: PageId) => {
-    if (sec.board !== undefined && sec.board !== s.board) return null;
-    if (!sec.rows.some((r) => infoByName.has(r.name))) return null; // e.g. the switch assignments on older firmware
+    if (!sectionShown(sec)) return null;
     const w = sec.activeWhen;
     const active = w ? shownValue(s, w.name, now) === w.value : undefined;
     return (
@@ -287,7 +294,7 @@ export function App() {
   const current = TABS.find((t) => t.id === tab);
   const subs = current?.subs;
   const running = subs && runningSub(subs);
-  const onSwitch = subs ? controls.switches.findIndex((p) => p?.name === subs.param) : -1;
+  const onSwitches = controls.switches.flatMap((p, t) => (p?.name === subs?.param ? [`SW${t + 1}`] : []));
   const sub = subs && (subs.pages.find((p) => p.id === subPick[tab]) ?? running);
   const subTabs: NavTab<SubId>[] = (subs?.pages ?? []).map((p) => ({
     id: p.id,
@@ -326,15 +333,13 @@ export function App() {
             ) : (
               <>
                 {tab === "eq" && <EqGraph settings={eqSettings} enabled={ready} onSet={onEqSet} />}
-                {tab === "signal" && <SignalFlow s={s} now={now} onJump={goTo} />}
+                {tab === "signal" && <SignalFlow s={s} now={now} mono={isTerrarium(s.board)} onJump={goTo} />}
                 {tab === "controls" && (
-                  <ControlsNote
-                    bungalow={bungalow}
-                    canReset={ready && layoutChanged}
-                    onFactoryLayout={onFactoryLayout}
-                  />
+                  <ControlsNote board={s.board} canReset={ready && layoutChanged} onFactoryLayout={onFactoryLayout} />
                 )}
-                <ParamRowsHead />
+                {(subs || (current && (others.has(current.id) || current.sections.some(sectionShown)))) && (
+                  <ParamRowsHead />
+                )}
                 {current && renderPage(current)}
                 {subs && sub && (
                   <div class="subtabs" id="subtabs">
@@ -348,8 +353,8 @@ export function App() {
                     <div class="subpanel" role="tabpanel" id="subtabpanel" aria-labelledby={`subtab-${sub.id}`}>
                       {s.dumped && running && sub.id !== running.id && (
                         <p class="subpanel-note">
-                          Not selected on pedal ({onSwitch >= 0 ? `SW${onSwitch + 1}` : subs.param}: {running.label}) ·
-                          still editable
+                          Not selected on pedal ({onSwitches.length > 0 ? onSwitches.join("+") : subs.param}:{" "}
+                          {running.label}) · still editable
                         </p>
                       )}
                       {renderPage(sub)}

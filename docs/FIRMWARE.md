@@ -15,8 +15,9 @@ Each [release](https://github.com/jimbattin/bad_tape/releases) has one firmware 
 |---|---|---|
 |Cleveland Music Co. HotHouse|`bad_tape_hothouse.bin`|board 1|
 |BurningBungalow (expression pedal jack, MIDI IN)|`bad_tape_burningbungalow.bin`|board 2|
+|PedalPCB Terrarium (four on/on switches, one output)|`bad_tape_terrarium.bin`|board 3|
 
-The editor names the pedal's board when it is linked, and warns when a file is for the other one.
+The editor names the pedal's board when it is linked, and warns when a file is for another one.
 
 ## With the editor
 
@@ -29,7 +30,7 @@ The editor names the pedal's board when it is linked, and warns when a file is f
 
    <img src="firmware-file.png" width="640" alt="The dialog with a BurningBungalow firmware file chosen for a BurningBungalow">
 
-   A file for the other board, a benchmark or latency test image, or something that is not Bad Tape firmware gets a warning, and **Upload** stays disabled until you tick **Upload anyway**. Files that are not Daisy firmware at all are refused.
+   A file for another board, a benchmark or latency test image, or something that is not Bad Tape firmware gets a warning, and **Upload** stays disabled until you tick **Upload anyway**. Files that are not Daisy firmware at all are refused.
 
    <img src="firmware-mismatch.png" width="640" alt="The board-mismatch warning: a HotHouse file for a BurningBungalow">
 
@@ -68,9 +69,9 @@ Bad Tape runs from the Seed's RAM and is loaded by the **Daisy bootloader**, whi
    3. Choose **Bootloader version v6.4** (DFU USB Port: Built-in, Timeout: 2000ms) and click **Flash**. In Chrome's list, choose **DFU in FS Mode**.
    4. The Seed restarts into the Daisy bootloader and waits, its LED pulsing: go on to step 3.
 2. **Start the Daisy bootloader.** Tap **RESET**, then press **BOOT** (alone) while the LED pulses. The LED blinks quickly and the bootloader keeps waiting for a firmware.
-3. **Flash Bad Tape.** In the **File Upload** tab, choose `bad_tape_hothouse.bin` or `bad_tape_burningbungalow.bin` and click **Flash**. In Chrome's list, choose **Daisy Bootloader**.
+3. **Flash Bad Tape.** In the **File Upload** tab, choose `bad_tape_hothouse.bin`, `bad_tape_burningbungalow.bin` or `bad_tape_terrarium.bin` and click **Flash**. In Chrome's list, choose **Daisy Bootloader**.
 4. The Seed restarts into Bad Tape. From now on you can update it from the editor.
 
 ## From a source checkout
 
-`daisy/tools/flash_when_ready.sh [FILE.bin]` (needs `dfu-util` and `uv`) restarts a running pedal into its bootloader over USB MIDI, then flashes the file with `dfu-util -a 0 -s 0x90040000:leave`. Without a file it flashes the build of `BOARD` (`hothouse` by default, or `burningbungalow`); with more than one Seed attached, `BT_USB_PORT=<bus-port>` picks the pedal. See [`daisy/README.md`](../daisy/README.md).
+`daisy/tools/flash_when_ready.sh [FILE.bin]` (needs `dfu-util` and `uv`) restarts a running pedal into its bootloader over USB MIDI, then flashes the file with `dfu-util -a 0 -s 0x90040000:leave`. Without a file it flashes the build of `BOARD` (`hothouse` by default, `burningbungalow` or `terrarium`); with more than one Seed attached, `BT_USB_PORT=<bus-port>` picks the pedal. See [`daisy/README.md`](../daisy/README.md).

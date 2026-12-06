@@ -1,4 +1,4 @@
-import { assignLabel, type Controls, enumValues, isSpace, KNOBS, SWITCHES } from "../controls";
+import { assignLabel, type Controls, enumValues, isSpace, KNOBS } from "../controls";
 import { ALGO_TABS, DELAY_TABS, pageLabel } from "../layout";
 import type { ParamInfo } from "../protocol";
 import { isOverridden, type State, shownAlgo, shownCode, shownParam, shownValue } from "../state";
@@ -43,9 +43,10 @@ function EditorBadge({ title }: { title: string }) {
 }
 
 /**
- * The pedal's own controls (what you see is what you get): the three switches with what they set, FS1 and FS2 with
- * what it taps, the six knobs with the parameters their slots drive (primary, and FS2 below), the CPU load. Editing
- * one is a MIDI write: the pedal holds it until the knob moves more than 3 % or the switch changes position.
+ * The pedal's own controls (what you see is what you get): the switches with what they set (switches on one
+ * parameter share a row), FS1 and FS2 with what it taps, the six knobs with the parameters their slots drive (primary,
+ * and FS2 below), the CPU load. Editing one is a MIDI write: the pedal holds it until the knob moves more than 3 % or
+ * the switch changes position.
  */
 export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
   const { slots, switches, fs2 } = controls;
@@ -58,9 +59,8 @@ export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
         ? (COLOR[delayType] ?? "Tape age")
         : assignLabel(p.name);
 
-  const switchRow = (t: number) => {
-    const p = switches[t];
-    const sw = `SW${t + 1}`;
+  /** A switch row: sw names the switches (joined with "+" when several share p). */
+  const switchRow = (p: ParamInfo | undefined, sw: string) => {
     if (!p) {
       return (
         <div class="pedal-row" key={sw}>
@@ -88,6 +88,12 @@ export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
       </div>
     );
   };
+  /** One row per parameter at its lowest switch, its switches' ids joined with "+"; a switch on none has its own. */
+  const switchRows = switches.flatMap((p, t) => {
+    if (!p) return [switchRow(undefined, `SW${t + 1}`)];
+    if (switches.findIndex((q) => q?.id === p.id) < t) return [];
+    return [switchRow(p, switches.flatMap((q, u) => (q?.id === p.id ? [`SW${u + 1}`] : [])).join("+"))];
+  });
 
   /** FS2's row when it taps something other than delay_sos: a button stepping it to its next value. */
   const fs2Row = (p: ParamInfo | undefined) => {
@@ -155,7 +161,7 @@ export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
     <aside class="pedal" aria-label="Pedal controls">
       <GroupBox title="Switches and footswitches">
         <div class="group-body">
-          {Array.from({ length: SWITCHES }, (_, t) => switchRow(t))}
+          {switchRows}
           <div class="pedal-row">
             <span>
               <span class="pedal-id">FS1</span> Effect

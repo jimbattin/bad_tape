@@ -1,6 +1,6 @@
 # Bad Tape
 
-A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electro-smith.com/products/daisy-seed) in a [Cleveland Music Co. HotHouse](https://github.com/clevelandmusicco/HothouseExamples) enclosure, or a BurningBungalow (a HotHouse with an expression pedal jack and MIDI IN).
+A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electro-smith.com/products/daisy-seed) in a [Cleveland Music Co. HotHouse](https://github.com/clevelandmusicco/HothouseExamples) enclosure, a BurningBungalow (a HotHouse with an expression pedal jack and MIDI IN), or a PedalPCB Terrarium (four on/on switches, mono in and out).
 
 ![pedal image](docs/pedal.jpeg)
 
@@ -10,7 +10,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
 - **EQ**, a five-band parametric (±12 dB, 40 Hz–16 kHz), before the delay or after the reverb; off by default.
-- **Two outputs**: OUT L carries the pedal; OUT R copies it, or carries only the reverb, only the delay or the dry input, for wet/dry rigs.
+- **Two outputs**: OUT L carries the pedal; OUT R copies it, or carries only the reverb, only the delay or the dry input, for wet/dry rigs. A Terrarium has one output jack: mono in, mono out.
 - **USB MIDI** (CC, NRPN, SysEx) for every parameter, a browser editor, saved power-up values, and firmware updates with no button presses. A BurningBungalow adds an expression pedal and MIDI IN.
 
 ## Controls
@@ -29,6 +29,15 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 |SW1: delay direction|Forward|Off: no new input, repeats ring out|Reverse: every repeat plays backwards, and sound on sound too|
 |SW2: delay type|Digital: clean, knob 6 adds bitcrush|Tape: wow, flutter, saturation; knob 6 ages the tape|BBD: dark, clocked repeats; knob 6 degrades the samples|
 |SW3: reverb|Canyon: deep, modulated|Hall: large, smooth|Plate: bright, dense|
+
+A Terrarium's four switches are up or down, with no middle:
+
+|Switch|Up|Down|
+|---|---|---|
+|SW1: delay direction|Forward|Reverse|
+|SW2: delay type|Digital|Tape|
+|SW3: reverb|Canyon|Plate|
+|SW4: reverb|Hall|SW3 chooses|
 
 ### Footswitches and LEDs
 
@@ -57,7 +66,7 @@ A release of FS2 after turning a knob or flipping a switch is not a tap. If you 
 
 ## Firmware
 
-Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_tape_hothouse.bin` for a HotHouse or `bad_tape_burningbungalow.bin` for a BurningBungalow, and that release's `editor.html`.
+Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_tape_hothouse.bin` for a HotHouse, `bad_tape_burningbungalow.bin` for a BurningBungalow or `bad_tape_terrarium.bin` for a Terrarium, and that release's `editor.html`.
 
 - **Pedal already running Bad Tape**: in the editor, click **Upload firmware…**, choose the file and click **Upload**. Saved values stay.
 - **New Seed, or one without the Daisy bootloader**: use Daisy's web programmer, https://flash.daisy.audio/ (the bootloader once, then the firmware).
@@ -70,8 +79,10 @@ Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_t
 git submodule update --init --recursive && make -C daisy/libDaisy
 make -C daisy -j                          # HotHouse; needs the Arm GNU Toolchain on PATH
 make -C daisy BOARD=burningbungalow -j    # BurningBungalow
+make -C daisy BOARD=terrarium -j          # Terrarium
 daisy/tools/flash_when_ready.sh           # needs dfu-util and uv
 make test                                 # host tests (needs GoogleTest via pkg-config)
+make release                              # every board's firmware, editor.html and SHA256SUMS in build/release
 make -C editor serve                      # editor at http://localhost:3000/ (needs Bun)
 ```
 
