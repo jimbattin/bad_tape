@@ -15,7 +15,7 @@
 //   line: its read and write streams no longer share a bank with the SOS line's (and no longer sit on the same D-cache
 //   sets: the two lines' write positions move in step), which took 25-35 permille off the reverse fades on the bench.
 //   BT_D2: a variable in D2 SRAM (.d2_bss), NOLOAD, cleared by its owner (btdsp::Engine::Init, and in slices on every
-//   SW3 switch).
+//   reverb_algo switch).
 // ITCM and DTCM are linked to run in the TCMs and loaded in SRAM; memory.cpp copies them from their SRAM load image
 // in .preinit_array, after startup's .data/.bss init and before any C++ constructor or main(). Calls between ITCM
 // (0x00000000) and SRAM (0x24000000) are out of BL range; GNU ld inserts long-branch veneers for them.

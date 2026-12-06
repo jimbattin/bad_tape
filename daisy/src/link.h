@@ -32,7 +32,7 @@
 //                                     nothing changes there is no flash write and the status is 0.
 //   09 SAVED?                         (no payload) the pedal answers 16 SAVED for every saveable id in id order, then
 //                                     18 SAVED END.
-//   A SAVE/CLEAR with an empty or odd payload, an id >= the parameter count or a parameter on a switch or footswitch
+//   A SAVE/CLEAR with an empty or odd payload, an id >= the parameter count or bypass/delay_sos
 //   (not saveable) logs `link: bad save message CC` and answers 17 STORE 2.
 //   An id >= the parameter count or a wrong length logs `link: bad param message CC` and gets no reply.
 //   Any other command with this header logs `link: unknown command CC`. SysEx for other devices (e.g. a flasher
@@ -45,7 +45,8 @@
 //                                     parameter id's current code (14 bits: hi << 7 | lo).
 //   14 PARAM <id hi> <id lo> <taper> <control> <cc> <group> <def hi> <def lo> <cur hi> <cur lo> <name|unit|min|max>
 //                                     one table entry (params.h enums; codes 14 bits), then the ASCII text with min
-//                                     and max formatted %g.
+//                                     and max formatted %g. <control> is the factory control (params.h Control: 0
+//                                     none, 1-3 SW1-SW3, 4 FS1, 5 FS2).
 //   15 DUMP END <count hi> <count lo> the dump is complete; count = number of parameters.
 //   16 SAVED <id hi> <id lo> <has> <hi> <lo>
 //                                     has 1: the code of id's saved value; has 0: the code of its default.

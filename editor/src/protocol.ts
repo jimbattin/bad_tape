@@ -30,6 +30,8 @@ export const CODE_MAX = 16383;
 export const STORE = { ok: 0, failed: 1, badRequest: 2 } as const;
 /** PARAM's group byte. */
 export const GROUP = { global: 0, delay: 1, hall: 2, plate: 3, canyon: 4, eq: 5, knobs: 6, midi: 7 } as const;
+/** PARAM's control byte: the factory control. */
+export const CONTROL = { none: 0, sw1: 1, sw2: 2, sw3: 3, fs1: 4, fs2: 5 } as const;
 /** The Identity Reply's board byte (daisy/src/board.h kBoardId). */
 export const BOARD = { hothouse: 1, burningBungalow: 2 } as const;
 /** The pedal has an expression pedal jack and a MIDI IN; false while its board is unknown. */
@@ -45,7 +47,7 @@ export type Taper = 0 | 1 | 2 | 3;
 export interface ParamInfo {
   id: number;
   taper: Taper;
-  /** 0 none, 1-3 SW1-SW3, 4 FS1, 5 FS2. */
+  /** The factory control: 0 none, 1-3 SW1-SW3, 4 FS1, 5 FS2. */
   control: number;
   group: number;
   /** The factory default's code. */

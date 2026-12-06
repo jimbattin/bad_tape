@@ -1,8 +1,8 @@
-import { assignLabel, isSpace, KNOBS, type Slots } from "../knobs";
+import { assignLabel, type Controls, enumValues, isSpace, KNOBS, SWITCHES } from "../controls";
 import { ALGO_TABS, DELAY_TABS, pageLabel } from "../layout";
 import type { ParamInfo } from "../protocol";
 import { isOverridden, type State, shownAlgo, shownCode, shownParam, shownValue } from "../state";
-import { codeToNorm, enumCode, enumIndex, formatCode, normToCode } from "../values";
+import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, normToCode } from "../values";
 import { CpuMeter } from "./CpuMeter";
 import { GroupBox } from "./GroupBox";
 import { Lamp } from "./Lamp";
@@ -13,8 +13,8 @@ interface Props {
   s: State;
   /** Date.now() of this render: local edits younger than the hold win over the pedal's value. */
   now: number;
-  /** What each knob slot drives (knobs.ts slotParams). */
-  slots: Slots;
+  /** What the knob slots, the pedal, the switches and the FS2 tap drive (controls.ts controlsOf). */
+  controls: Controls;
   /** Editing is possible (linked and synced). */
   enabled: boolean;
   onEdit: (id: number, code: number) => void;
@@ -23,6 +23,13 @@ interface Props {
 const ALGO_LABELS = ALGO_TABS.map(pageLabel);
 const TYPE_LABELS = DELAY_TABS.map(pageLabel);
 const COLOR = ["BBD degrade", "Tape age", "Bitcrush"] as const;
+/** The factory switch parameters' short labels and option names; other parameters use assignLabel and their unit. */
+const SWITCH_LABEL: Record<string, string> = { delay_mode: "Delay", delay_type: "Type", reverb_algo: "Reverb" };
+const SWITCH_OPTIONS: Record<string, readonly string[]> = {
+  delay_mode: ["Reverse", "Off", "Forward"],
+  delay_type: TYPE_LABELS,
+  reverb_algo: ALGO_LABELS,
+};
 
 const KNOB_TITLE = "Set from the editor: the pedal holds this value until the knob moves more than 3 %";
 const SWITCH_TITLE = "Set from the editor: the pedal holds this value until the switch changes position";
@@ -36,11 +43,12 @@ function EditorBadge({ title }: { title: string }) {
 }
 
 /**
- * The pedal's own controls (what you see is what you get): the three switches, FS1 and FS2 (sound on sound), the six
- * knobs with the parameters their slots drive (primary, and FS2 below), the CPU load. Editing one is a MIDI write: the
- * pedal holds it until the knob moves more than 3 % or the switch changes position.
+ * The pedal's own controls (what you see is what you get): the three switches with what they set, FS1 and FS2 with
+ * what it taps, the six knobs with the parameters their slots drive (primary, and FS2 below), the CPU load. Editing
+ * one is a MIDI write: the pedal holds it until the knob moves more than 3 % or the switch changes position.
  */
-export function FrontPanel({ s, now, slots, enabled, onEdit }: Props) {
+export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
+  const { slots, switches, fs2 } = controls;
   const algo = shownAlgo(s, now) ?? 1;
   const delayType = Math.round(shownValue(s, "delay_type", now) ?? 1);
   const nameOf = (p: ParamInfo): string =>
@@ -50,8 +58,20 @@ export function FrontPanel({ s, now, slots, enabled, onEdit }: Props) {
         ? (COLOR[delayType] ?? "Tape age")
         : assignLabel(p.name);
 
-  const switchRow = (sw: string, label: string, name: string, options: readonly string[]) => {
-    const p = shownParam(s, name, now);
+  const switchRow = (t: number) => {
+    const p = switches[t];
+    const sw = `SW${t + 1}`;
+    if (!p) {
+      return (
+        <div class="pedal-row" key={sw}>
+          <span>
+            <span class="pedal-id">{sw}</span> None
+          </span>
+        </div>
+      );
+    }
+    const label = SWITCH_LABEL[p.name] ?? assignLabel(p.name);
+    const code = shownCode(s, p.id, now);
     return (
       <div class="pedal-row" key={sw}>
         <span>
@@ -59,12 +79,34 @@ export function FrontPanel({ s, now, slots, enabled, onEdit }: Props) {
         </span>
         <Segmented
           label={`${sw} ${label}`}
-          options={options}
-          value={p ? enumIndex(p.info, p.code) : -1}
-          disabled={!enabled || !p}
-          onSelect={(i) => p && onEdit(p.info.id, enumCode(p.info, i))}
+          options={SWITCH_OPTIONS[p.name] ?? enumLabels(p) ?? []}
+          value={code !== undefined ? enumIndex(p, code) : -1}
+          disabled={!enabled || code === undefined}
+          onSelect={(i) => onEdit(p.id, enumCode(p, i))}
         />
-        <span>{p && isOverridden(s, p.info.id) && <EditorBadge title={SWITCH_TITLE} />}</span>
+        <span>{isOverridden(s, p.id) && <EditorBadge title={SWITCH_TITLE} />}</span>
+      </div>
+    );
+  };
+
+  /** FS2's row when it taps something other than delay_sos: a button stepping it to its next value. */
+  const fs2Row = (p: ParamInfo | undefined) => {
+    const code = p && shownCode(s, p.id, now);
+    return (
+      <div class="pedal-row">
+        <span>
+          <span class="pedal-id">FS2</span> {p ? assignLabel(p.name) : "None"}
+        </span>
+        {p && (
+          <button
+            type="button"
+            class="btn"
+            disabled={!enabled || code === undefined}
+            onClick={() => code !== undefined && onEdit(p.id, enumCode(p, (enumIndex(p, code) + 1) % enumValues(p)))}
+          >
+            {code !== undefined ? formatCode(p, code) : "—"}
+          </button>
+        )}
       </div>
     );
   };
@@ -111,11 +153,9 @@ export function FrontPanel({ s, now, slots, enabled, onEdit }: Props) {
 
   return (
     <aside class="pedal" aria-label="Pedal controls">
-      <GroupBox title="Switches">
+      <GroupBox title="Switches and footswitches">
         <div class="group-body">
-          {switchRow("SW1", "Delay", "delay_mode", ["Reverse", "Off", "Forward"])}
-          {switchRow("SW2", "Type", "delay_type", TYPE_LABELS)}
-          {switchRow("SW3", "Reverb", "reverb_algo", ALGO_LABELS)}
+          {Array.from({ length: SWITCHES }, (_, t) => switchRow(t))}
           <div class="pedal-row">
             <span>
               <span class="pedal-id">FS1</span> Effect
@@ -131,21 +171,25 @@ export function FrontPanel({ s, now, slots, enabled, onEdit }: Props) {
               {effectOn ? "Effect on" : "Bypassed"}
             </button>
           </div>
-          <div class="pedal-row">
-            <span>
-              <span class="pedal-id">FS2</span> Sound on sound
-            </span>
-            <button
-              type="button"
-              class="btn"
-              aria-pressed={sosOn}
-              disabled={!enabled || !sos || !sosArmed}
-              onClick={() => sos && onEdit(sos.info.id, enumCode(sos.info, sosOn ? 0 : 1))}
-            >
-              <Lamp color={sosOn && sosArmed ? "amber" : null} />
-              {sosOn ? "SOS on" : "SOS off"}
-            </button>
-          </div>
+          {fs2?.name === "delay_sos" ? (
+            <div class="pedal-row">
+              <span>
+                <span class="pedal-id">FS2</span> Sound on sound
+              </span>
+              <button
+                type="button"
+                class="btn"
+                aria-pressed={sosOn}
+                disabled={!enabled || !sos || !sosArmed}
+                onClick={() => sos && onEdit(sos.info.id, enumCode(sos.info, sosOn ? 0 : 1))}
+              >
+                <Lamp color={sosOn && sosArmed ? "amber" : null} />
+                {sosOn ? "SOS on" : "SOS off"}
+              </button>
+            </div>
+          ) : (
+            fs2Row(fs2)
+          )}
         </div>
       </GroupBox>
       <GroupBox title="Knobs">

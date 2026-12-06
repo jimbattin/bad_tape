@@ -1,17 +1,17 @@
-import type { AssignGroup } from "../knobs";
+import type { AssignGroup } from "../controls";
 
 interface Props {
   label: string;
   groups: AssignGroup[];
-  /** The selected parameter id (knobs.ts NO_PARAM = none). */
+  /** The selected parameter id (controls.ts NO_PARAM = none). */
   value: number;
   disabled: boolean;
   onSelect: (id: number) => void;
 }
 
 /**
- * A knob slot's parameter: a menu of the assignable parameters, by page (a tab or an algorithm sub-tab); the
- * unlabelled group has no heading.
+ * An assignment's parameter (knob or pedal slot, switch, FS2 tap): a menu of the parameters it can drive, by page (a
+ * tab or an algorithm sub-tab); the unlabelled group has no heading.
  */
 export function AssignSelect({ label, groups, value, disabled, onSelect }: Props) {
   const options = (g: AssignGroup) =>

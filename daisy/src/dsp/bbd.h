@@ -1,8 +1,8 @@
-// SW2 down: the delay's bucket-brigade (BBD) character, inside the feedback loop like the bitcrush (crush.h), so every
-// repeat passes through it again, or on the chain's input with delay_bbd_scope all (delay.h ColorInput, a second Bbd
-// clocked from the delay time). A BBD pedal's path per pass: 2:1 compressor -> anti-alias lowpass -> the chip (a
-// sample-and-hold clocked from the delay time, with overload and its own noise) -> reconstruction lowpass -> 1:2
-// expander. Per sample:
+// delay_type BBD (factory SW2 down): the delay's bucket-brigade (BBD) character, inside the feedback loop like the
+// bitcrush (crush.h), so every repeat passes through it again, or on the chain's input with delay_bbd_scope all
+// (delay.h ColorInput, a second Bbd clocked from the delay time). A BBD pedal's path per pass: 2:1 compressor ->
+// anti-alias lowpass -> the chip (a sample-and-hold clocked from the delay time, with overload and its own noise) ->
+// reconstruction lowpass -> 1:2 expander. Per sample:
 // - compander (NE570 style): the compressor is the feedback type, its gain kBbdRef / env with env following the signal
 //   it hands the chip; the expander's gain is env' / kBbdRef with env' following the signal it gets back, with the same
 //   attack and release. The pair cancels except where the chip changes the signal in between (filtering, overload,

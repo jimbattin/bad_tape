@@ -41,11 +41,11 @@ template <int Position> struct EqStage : EngineRig {
 
 // The defaults (tape, color 0); knob 6 fully clockwise on each delay type (tape age 1 and the BBD fully degraded, each
 // in the loop, delay_tape_scope / delay_bbd_scope repeats (the default), and on the input, all; the bitcrush at its
-// maximum in the loop, delay_crush_scope repeats, and on the input, delay_crush_scope all) and the BBD at color 0; SW1
-// down (reverse grains); the Plate (SW3 down) and the Canyon (SW3 up); the EQ on, pre and post; sound on sound on in
-// overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501 and overdub with SW1 down
-// (the SOS reverse grains); the Hall's gate on. NoClickOnParamJump also jumps delay_type 0 -> 2 (SW2) and reverb_algo
-// 0 -> 2 (SW3) on every stage, and every EQ parameter with the EQ live in both places.
+// maximum in the loop, delay_crush_scope repeats, and on the input, delay_crush_scope all) and the BBD at color 0;
+// delay_mode reverse (reverse grains); the Plate (reverb_algo 0) and the Canyon (reverb_algo 2); the EQ on, pre and
+// post; sound on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501
+// and overdub with delay_mode reverse (the SOS reverse grains); the Hall's gate on. NoClickOnParamJump also jumps
+// delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage, and every EQ parameter with the EQ live in both places.
 using StageTypes =
     ::testing::Types<Stage<-1, 0>, Stage<kDelayColor, 100>, Stage<kDelayColor, 100, kDelayTapeScope, 1>,
                      Stage<kDelayType, 2, kDelayColor, 100>,

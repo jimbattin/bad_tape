@@ -41,10 +41,10 @@ TEST(SavedStore, EncodeDecodeRoundTrip) {
     }
 }
 
-TEST(SavedStore, DecodeDropsSwitchParametersAndNonFiniteValues) {
+TEST(SavedStore, DecodeDropsBypassDelaySosAndNonFiniteValues) {
     Saved s;
-    s.has[kDelayType] = true;  // on SW2: not saveable
-    s.value[kDelayType] = 2.0f;
+    s.has[kBypass] = true;  // factory FS1: not saveable
+    s.value[kBypass] = 1.0f;
     s.has[kHallSize] = true;
     s.value[kHallSize] = NAN;
     s.has[kHallPredelay] = true;
@@ -53,7 +53,7 @@ TEST(SavedStore, DecodeDropsSwitchParametersAndNonFiniteValues) {
     Encode(s, payload);
     Saved d;
     Decode(payload, kPayloadBytes, d);
-    EXPECT_FALSE(d.has[kDelayType]);
+    EXPECT_FALSE(d.has[kBypass]);
     EXPECT_FALSE(d.has[kHallSize]);
     EXPECT_TRUE(d.has[kHallPredelay]);
     EXPECT_EQ(d.value[kHallPredelay], 500.0f);  // clamped to the range

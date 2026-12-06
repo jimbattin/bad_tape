@@ -1,6 +1,6 @@
 // The delay through btdsp::Engine: timing, feedback decay and its bounded self-oscillation, click-free time changes,
-// SW1 off and bypass spillover, and reverse (time-reversed repeats, click-free direction switches, SW1 off keeping the
-// direction).
+// delay_mode off and bypass spillover, and reverse (time-reversed repeats, click-free direction switches, delay_mode
+// off keeping the direction).
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -195,7 +195,7 @@ TEST(Reverse, DirectionSwitchNoClick) {
     EXPECT_LE(Click(sw, from), 2.0f * std::max(Click(ref[0], from), Click(ref[1], from)) + 1e-3f);
 }
 
-// SW1 off after reverse keeps playing reversed: the burst, recorded before the switch, comes back time-reversed.
+// delay_mode off after reverse keeps playing reversed: the burst, recorded before the switch, comes back time-reversed.
 TEST(Reverse, OffKeepsDirection) {
     const size_t D = Samples(0.1), L = Samples(0.05), s0 = Samples(0.1);
     const std::vector<float> in = Burst(5 * D, s0, L);

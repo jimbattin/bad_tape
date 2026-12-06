@@ -1,18 +1,23 @@
 // The parameter values and the knob/MIDI arbitration (docs/MIDI.md "Arbitration").
 //
 // Knob slots (params.h): slot s < 6 is knob s+1's primary, slot s >= 6 the FS2 secondary of knob s-5; each drives the
-// parameter its assignment parameter (knob_N_primary/secondary) resolves to (ResolveSlot: a Space id follows SW3).
+// parameter its assignment parameter (knob_N_primary/secondary) resolves to (ResolveSlot: a Space id follows
+// reverb_algo).
 // - Primaries are what you see is what you get. A MIDI/SysEx write to a parameter on a slot holds it until that
 //   slot's knob moves more than kPickup from where it was at the write; then the knob takes it back.
 // - FS2 (shift, btctl::ShiftFilter): while it is held a knob drives only its secondary, once the knob has moved more
 //   than kPickup from where it was at the press. A knob moved more than kPickup while FS2 was held keeps its primary
-//   until it moves more than kPickup from where it was at the release. Releasing FS2 toggles delay_sos (a tap) when
-//   delay_sos_mode is not off, no knob moved more than kPickup while it was held (with or without a secondary) and no
-//   toggle changed position; MIDI writes during the hold don't cancel it.
+//   until it moves more than kPickup from where it was at the release. Releasing FS2 is a tap when no knob moved more
+//   than kPickup while it was held (with or without a secondary) and no switch changed position (MIDI writes during
+//   the hold don't cancel it): fs2_assign's parameter (an enum with 2-5 values) steps to its next value, wrapping
+//   from the last to the first; a tap on delay_sos does nothing while delay_sos_mode is off.
 // - A parameter on more than one slot follows the knob that moved last: a slot writing it holds the others.
 // - A newly assigned parameter keeps its value until its knob moves more than kPickup. At the first Update the
 //   primaries take their knobs' positions (a saved value of a parameter on a primary is replaced).
-// - A toggle that changes position always wins; an unchanged toggle leaves a MIDI value alone.
+// - Switches: SW1-SW3 set the parameter their sw1_assign-sw3_assign names (an enum with 2 or 3 values, SwitchValue)
+//   when they change position; an unchanged switch leaves a MIDI value alone. A newly assigned switch or FS2
+//   parameter keeps its value until the switch moves or FS2 taps. At the first Update every switch sets its
+//   parameter. A switch or FS2 write holds the knob slots on the same parameter, like a MIDI write.
 // - The expression pedal (slot kPedalSlot, pedal_assign; a BurningBungalow only, Init(hasPedal)) is a primary knob
 //   read from controls[kPedalControl]: what you see is what you get, held by a MIDI write until it moves more than
 //   kPickup, takes its parameter at the first Update, drives with or without FS2, and never cancels the FS2 tap.
@@ -35,8 +40,8 @@ constexpr float kPickup = 0.03f;  // knob travel (0..1) that takes a parameter b
 
 class Store {
 public:
-    // Values = defaults, nothing held, toggles and slots not yet seen (the first Update sets every toggle and
-    // primary parameter). hasPedal: an expression pedal jack (board.h kHasPedal); without one the pedal slot is none.
+    // Values = defaults, nothing held, switches and slots not yet seen (the first Update sets every switch's and
+    // primary's parameter). hasPedal: an expression pedal jack (board.h kHasPedal); without one the pedal slot is none.
     void Init(bool hasPedal) {
         hasPedal_ = hasPedal;
         for (const ParamDef& d : kParams) {
@@ -60,12 +65,18 @@ public:
         shiftToggled_ = false;
         started_ = false;
         for (uint8_t& t : lastToggle_) t = 0xFF;
+        for (uint8_t& p : switchParam_) p = kNoParam;
+        tapped_ = kNoParam;
         active_ = btctl::ToAlgo(uint8_t(value_[kReverbAlgo]));
     }
 
     float Value(uint8_t id) const { return id < kParamCount ? value_[id] : 0.0f; }
     // The parameter slot s drives as of the last Update, or kNoParam.
     uint8_t SlotParam(int s) const { return s >= 0 && s < kSlots ? slot_[s] : kNoParam; }
+    // The parameter switch t drives as of the last Update, or kNoParam.
+    uint8_t SwitchParam(int t) const { return t >= 0 && t < kSwitches ? switchParam_[t] : kNoParam; }
+    // The parameter the FS2 tap in the last Update stepped, or kNoParam.
+    uint8_t Tapped() const { return tapped_; }
 
     // A saved power-up value (saved_store.h), before the first Update: Clamp()ed. A link target is held against its
     // source, anchored where the source is at its first change (the knob position the first Update reads).
@@ -79,18 +90,12 @@ public:
     }
 
     // MIDI/SysEx write: Clamp()ed and held against every slot it is on until that slot's control moves more than
-    // kPickup from controls[] as of now (on no slot: held when SW3 or the first Update puts it on one). Returns the
-    // stored value.
+    // kPickup from controls[] as of now (on no slot: held when a reverb_algo change or the first Update puts it on
+    // one). Returns the stored value.
     float SetFromMidi(uint8_t id, float v, const float controls[kControls]) {
         if (id >= kParamCount) return 0.0f;
         value_[id] = Clamp(kParams[id], v);
-        bool onSlot = false;
-        for (int s = 0; s < kSlots; ++s) {
-            if (slot_[s] != id) continue;
-            HoldSlot(s, controls);
-            onSlot = true;
-        }
-        if (!onSlot && IsAssignable(id)) pendingHold_[id] = true;
+        HoldSlots(id, controls);
         const int src = LinkSource(id);
         if (src >= 0) {
             linkHeld_[id] = true;
@@ -103,19 +108,24 @@ public:
 
     // Every main-loop pass once the controls have settled; controls: knobs 1-6 and the pedal's travel (kControls);
     // shift = FS2 held (debounced). Returns a bitmask: bit s set = slot s took its parameter back from a hold.
-    uint16_t Update(const float controls[kControls], const uint8_t toggles[3], bool shift) {
-        for (int t = 0; t < 3; ++t) {
+    uint16_t Update(const float controls[kControls], const uint8_t toggles[kSwitches], bool shift) {
+        tapped_ = kNoParam;
+        for (int t = 0; t < kSwitches; ++t) {
+            const uint8_t id = ResolveEnum(value_[SwitchAssignId(t)], kSwitchMaxValues);
+            if (started_ && id != switchParam_[t]) lastToggle_[t] = toggles[t];  // a new assignment keeps its value
+            switchParam_[t] = id;
             if (lastToggle_[t] == toggles[t]) continue;
-            const int id = ToggleParam(t);
-            value_[id] = Clamp(kParams[id], float(toggles[t]));
             lastToggle_[t] = toggles[t];
             if (started_ && (shift || shift_)) shiftToggled_ = true;
+            if (id == kNoParam) continue;
+            value_[id] = SwitchValue(kParams[id], toggles[t]);
+            HoldSlots(id, controls);  // a knob on the same parameter waits until it moves more than kPickup
         }
         active_ = btctl::ToAlgo(uint8_t(value_[kReverbAlgo]));
 
         // Resolve the slots: a slot that changes parameter is held when its assignment changed (a new assignment
         // keeps the value) or the parameter was written over MIDI while on no slot; a held parameter leaving its slot
-        // (a Space on SW3) stays held for when it returns.
+        // (a Space slot when reverb_algo changes) stays held for when it returns.
         uint8_t landed[kSlots];
         int nLanded = 0;
         for (int s = 0; s < kSlots; ++s) {
@@ -153,8 +163,7 @@ public:
                 if (!shiftMoved_[k] || slot_[k] == kNoParam) continue;
                 HoldSlot(k, controls);
             }
-            if (!moved && btctl::ToSosMode(uint8_t(value_[kDelaySosMode])) != btctl::SosMode::kOff)
-                value_[kDelaySos] = value_[kDelaySos] > 0.5f ? 0.0f : 1.0f;
+            if (!moved) Tap(controls);
         }
         shift_ = shift;
 
@@ -202,6 +211,29 @@ private:
         slotAnchor_[s] = controls[SlotControl(s)];
     }
 
+    // id was written by MIDI, a switch or FS2: every slot it is on is held at its control's position; on no slot, it
+    // lands held when one picks it up.
+    void HoldSlots(uint8_t id, const float controls[kControls]) {
+        bool onSlot = false;
+        for (int s = 0; s < kSlots; ++s) {
+            if (slot_[s] != id) continue;
+            HoldSlot(s, controls);
+            onSlot = true;
+        }
+        if (!onSlot && IsAssignable(id)) pendingHold_[id] = true;
+    }
+
+    // FS2 tap: fs2_assign's parameter steps to its next value (CycleValue); delay_sos only while delay_sos_mode is not
+    // off.
+    void Tap(const float controls[kControls]) {
+        const uint8_t id = ResolveEnum(value_[kFs2Assign], kFs2MaxValues);
+        if (id == kNoParam) return;
+        if (id == kDelaySos && btctl::ToSosMode(uint8_t(value_[kDelaySosMode])) == btctl::SosMode::kOff) return;
+        value_[id] = CycleValue(kParams[id], value_[id]);
+        HoldSlots(id, controls);
+        tapped_ = id;
+    }
+
     bool OnSlot(uint8_t id) const {
         for (uint8_t p : slot_)
             if (p == id) return true;
@@ -232,7 +264,8 @@ private:
     bool linkHeld_[kParamCount];
     float linkAnchor_[kParamCount];
     bool anchorPending_[kParamCount];
-    // A MIDI write to a parameter on no slot: it lands held when SW3 or the first Update puts it on a slot.
+    // A MIDI write to a parameter on no slot: it lands held when a reverb_algo change or the first Update puts it on a
+    // slot.
     bool pendingHold_[kParamCount];
     uint8_t slot_[kSlots];    // resolved parameter per slot as of the last Update (kNoParam = none)
     uint8_t assign_[kSlots];  // lround(assignment value) as of the last Update
@@ -241,10 +274,12 @@ private:
     bool shift_;                // FS2 as of the last Update
     float shiftAnchor_[kKnobs]; // knob positions at the FS2 press
     bool shiftMoved_[kKnobs];   // the knob moved more than kPickup while FS2 was held
-    bool shiftToggled_;         // a toggle changed position while FS2 was held
+    bool shiftToggled_;         // a switch changed position while FS2 was held
     bool started_;
     bool hasPedal_;
-    uint8_t lastToggle_[3];
+    uint8_t lastToggle_[kSwitches];
+    uint8_t switchParam_[kSwitches];  // each switch's resolved parameter as of the last Update (kNoParam = none)
+    uint8_t tapped_;                  // the parameter the last Update's FS2 tap stepped, or kNoParam
     btctl::Algo active_;
 };
 

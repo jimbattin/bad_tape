@@ -1,5 +1,5 @@
-// SW2 middle: the delay's tape color. One value, age (0 new .. 1 worn: knob 6 from fully counter-clockwise to fully
-// clockwise), scales every part in from nothing; each setting is its effect at age 1:
+// delay_type tape (factory SW2 middle): the delay's tape color. One value, age (0 new .. 1 worn: knob 6 from fully
+// counter-clockwise to fully clockwise), scales every part in from nothing; each setting is its effect at age 1:
 // - wow (kWowHz) and flutter (kFlutterHz): two sines on the read position whose rates and depths drift to a new
 //   random draw every cycle (ReadOffset, interpolated linearly between control ticks);
 // - saturation (Record, in the loop): a symmetric soft clipper (SoftClip, tanh-like: odd harmonics only) driven by

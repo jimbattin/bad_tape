@@ -1,6 +1,6 @@
-// The Canyon (SW3 Up): a native reverb aiming for the character of the Eventide H3000 Breathing Canyon ($6A SWEPT
-// REVERB). The network is our own design: a six-line modulated feedback delay network. Lengths are 48 kHz samples; ms
-// parameters convert with fs, and every read distance is clamped to its line's capacity.
+// The Canyon (reverb_algo 2, factory SW3 up): a native reverb aiming for the character of the Eventide H3000 Breathing
+// Canyon ($6A SWEPT REVERB). The network is our own design: a six-line modulated feedback delay network. Lengths are 48
+// kHz samples; ms parameters convert with fs, and every read distance is clamped to its line's capacity.
 //
 // Input: IN TRIM, then two series allpasses (kCanyonDiff, gain kCanyonDiffGain) into every line, with alternating sign
 // and 1 / sqrt(6).

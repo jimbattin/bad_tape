@@ -31,10 +31,10 @@ test("every block jumps to a tab, sub-tab and section the layout has", () => {
   }
 });
 
-test("the sub-tabs are in their switch's order", () => {
+test("the sub-tabs are in their enum's value order", () => {
   const subs = (id: string) => TABS.find((t) => t.id === id)?.subs;
-  expect(subs("delay")?.switch).toBe("delay_type");
+  expect(subs("delay")?.param).toBe("delay_type");
   expect(subs("delay")?.pages.map((p) => p.id)).toEqual([...DELAY_TABS]);
-  expect(subs("reverb")?.switch).toBe("reverb_algo");
+  expect(subs("reverb")?.param).toBe("reverb_algo");
   expect(subs("reverb")?.pages.map((p) => p.id)).toEqual([...ALGO_TABS]);
 });

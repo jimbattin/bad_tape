@@ -1,4 +1,4 @@
-// The SW3 algorithm switch through btdsp::Engine: the old tail is cut and the new algorithm starts on a clean pool and
+// The reverb_algo switch through btdsp::Engine: the old tail is cut and the new algorithm starts on a clean pool and
 // state, a return during the fade-out keeps the tail, and the switch does not depend on how the caller splits its
 // blocks.
 #include <gtest/gtest.h>

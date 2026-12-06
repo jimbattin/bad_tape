@@ -6,7 +6,7 @@ Status: built (`daisy/src/dsp/eq.h`). The EQ is off by default; `eq_position` pl
 
 ## 1. Controls
 
-Five bands: a low shelf, three bells and a high shelf, with frequency ranges for instruments from baritone guitar to mandolin. The ranges overlap, so two or three bands can work on the same region. The EQ has no knob or switch on the pedal: it is set from the editor (and by NRPN and SysEx like every other parameter), or from a knob slot assigned to one of its parameters, and every parameter is saveable as a power-up value.
+Five bands: a low shelf, three bells and a high shelf, with frequency ranges for instruments from baritone guitar to mandolin. The ranges overlap, so two or three bands can work on the same region. The EQ has no factory knob or switch: it is set from the editor (and by NRPN and SysEx like every other parameter), or from a knob, switch or FS2 assignment (`eq_enable` and `eq_position` fit a switch), and every parameter is saveable as a power-up value.
 
 |Id|Name|Unit / values|Min|Max|Default|Taper|Smoothing|
 |---|---|---|---|---|---|---|---|

@@ -1,7 +1,8 @@
-// Toggle meanings, toggle hysteresis, the FS2 shift debounce and the expression pedal's travel. Host-portable (no
+// The enums' meanings, toggle hysteresis, the FS2 shift debounce and the expression pedal's travel. Host-portable (no
 // libDaisy, no allocation), covered by tests/controls_test.cpp. Knob laws to engineering units live in params.h
 // (FromNorm); parameter smoothing in dsp/blocks.h.
-// Toggle positions (board.h): 0 down, 1 middle, 2 up; the enums' values are those positions.
+// Toggle positions (board.h): 0 down, 1 middle, 2 up. A switch maps its position to its parameter's value (params.h
+// SwitchValue).
 #pragma once
 
 #include <cmath>
@@ -9,29 +10,29 @@
 
 namespace btctl {
 
-// SW1: Up forward, Middle off, Down reverse.
+// delay_mode (factory SW1): Up forward, Middle off, Down reverse.
 enum class DelayMode : uint8_t { kReverse = 0, kOff = 1, kForward = 2 };
-// SW2: the delay's character, Down bucket brigade, Middle tape, Up digital. Knob 6 (delay_color) colors the one
-// selected, from none fully counter-clockwise to full fully clockwise; the BBD keeps its character at 0.
+// delay_type (factory SW2): the delay's character, Down bucket brigade, Middle tape, Up digital. Knob 6 (delay_color)
+// colors the one selected, from none fully counter-clockwise to full fully clockwise; the BBD keeps its character at 0.
 enum class DelayType : uint8_t { kBbd = 0, kTape = 1, kDigital = 2 };
-// The routing parameter (MIDI only; no switch), what feeds the reverb: the delay's 100 % wet, the delay mix
-// (default), or the dry input (through the EQ when it is placed pre).
+// routing (no factory control), what feeds the reverb: the delay's 100 % wet, the delay mix (default), or the dry
+// input (through the EQ when it is placed pre).
 enum class Routing : uint8_t { kWet = 0, kMix = 1, kDry = 2 };
-// out_r (no switch): what OUT R carries: a copy of OUT L (default), the reverb's 100 % wet, the delay's 100 % wet, or
-// the raw input.
+// out_r (no factory control): what OUT R carries: a copy of OUT L (default), the reverb's 100 % wet, the delay's 100 %
+// wet, or the raw input.
 enum class OutR : uint8_t { kLeft = 0, kReverbWet = 1, kDelayWet = 2, kDry = 3 };
-// delay_sos_mode (no switch): what the sound-on-sound head is (dsp/delay.h).
+// delay_sos_mode (no factory control): what the sound-on-sound head is (dsp/delay.h).
 enum class SosMode : uint8_t { kOff = 0, k301 = 1, k501 = 2, kOverdub = 3 };
-// SW3: Down Plate, Middle Hall, Up Canyon.
+// reverb_algo (factory SW3): Down Plate, Middle Hall, Up Canyon.
 enum class Algo : uint8_t { kPlate = 0, kHall = 1, kCanyon = 2 };
 
-// Positions above 2 map to the middle value.
-inline DelayMode ToDelayMode(uint8_t pos) { return pos <= 2 ? DelayMode(pos) : DelayMode::kOff; }
-inline DelayType ToDelayType(uint8_t pos) { return pos <= 2 ? DelayType(pos) : DelayType::kTape; }
-inline Routing ToRouting(uint8_t pos) { return pos <= 2 ? Routing(pos) : Routing::kMix; }
+// A parameter value as the enum; an out-of-range value (never stored: the store Clamp()s) maps to the default.
+inline DelayMode ToDelayMode(uint8_t v) { return v <= 2 ? DelayMode(v) : DelayMode::kOff; }
+inline DelayType ToDelayType(uint8_t v) { return v <= 2 ? DelayType(v) : DelayType::kTape; }
+inline Routing ToRouting(uint8_t v) { return v <= 2 ? Routing(v) : Routing::kMix; }
 inline OutR ToOutR(uint8_t v) { return v <= 3 ? OutR(v) : OutR::kLeft; }
 inline SosMode ToSosMode(uint8_t v) { return v <= 3 ? SosMode(v) : SosMode::kOff; }
-inline Algo ToAlgo(uint8_t pos) { return pos <= 2 ? Algo(pos) : Algo::kHall; }
+inline Algo ToAlgo(uint8_t v) { return v <= 2 ? Algo(v) : Algo::kHall; }
 
 // Log names.
 inline const char* Name(DelayMode m) {

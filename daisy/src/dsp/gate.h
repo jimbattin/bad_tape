@@ -19,7 +19,7 @@ constexpr float kGateAttackS = 0.001f;  // closed to open
 constexpr float kGateHystDb = 3.0f;     // open, the gate holds until the key is this far below the threshold
 
 // reverb_gate_threshold (dBFS), the hold (ms: reverb_gate_hold, or reverb_gate_sync's sixteenths of the clock's beat),
-// reverb_gate_release (ms); on: SW3's algorithm's *_gate. Engine::UpdateTargets resolves on and holdMs.
+// reverb_gate_release (ms); on: reverb_algo's *_gate. Engine::UpdateTargets resolves on and holdMs.
 struct GateSettings {
     bool on = false;
     float thresholdDb = -40.0f, holdMs = 300.0f, releaseMs = 20.0f;

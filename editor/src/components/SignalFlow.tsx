@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { SPACE } from "../knobs";
+import { SPACE } from "../controls";
 import { ALGO_TABS, DELAY_TABS, pageLabel } from "../layout";
 import { type Flow, type FlowNode, type Jump, jumpOf, readFlow } from "../signalFlow";
 import { type State, shownParam, shownValue } from "../state";

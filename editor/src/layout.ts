@@ -1,11 +1,11 @@
 // Where each saveable parameter sits in the editor: tabs of sections of rows, after the pedal's parameter table
 // (daisy/src/params.h; layout.test.ts checks every saveable parameter of docs/MIDI.md appears exactly once). The
-// Delay and Reverb tabs hold the settings every type or algorithm shares, then one sub-tab per position of the pedal
-// switch that selects it (SW2's delay types, SW3's algorithms). A saveable parameter missing here still shows, in the
+// Delay and Reverb tabs hold the settings every type or algorithm shares, then one sub-tab per value of the enum that
+// selects it (delay_type's types, reverb_algo's algorithms). A saveable parameter missing here still shows, in the
 // "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
-export type TabId = "delay" | "reverb" | "eq" | "knobs" | "signal" | "log";
+export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "log";
 /** The Delay tab's sub-tabs, one per delay type. */
 export type DelayTypeId = "bbd" | "tape" | "digital";
 /** The Reverb tab's sub-tabs, one per algorithm. */
@@ -45,12 +45,10 @@ export interface PageDef<T extends PageId = PageId> {
   sections: SectionDef[];
 }
 
-/** A tab's sub-tabs, one per position of a pedal switch, in the switch parameter's order. */
+/** A tab's sub-tabs, one per value of an enum parameter, in its value order. */
 export interface SubTabs {
-  /** The switch's parameter (an enum): its value is the index of the sub-tab the pedal runs. */
-  switch: string;
-  /** The switch's name on the pedal. */
-  control: string;
+  /** The enum whose value is the index of the sub-tab the pedal runs. */
+  param: string;
   /** The sub-tab list's accessible name. */
   label: string;
   pages: PageDef<SubId>[];
@@ -88,6 +86,8 @@ export const TABS: TabDef[] = [
       {
         title: "Delay",
         rows: [
+          row("delay_mode", "Direction"),
+          row("delay_type", "Type"),
           row("delay_mix", "Mix"),
           row("delay_time", "Time"),
           row("delay_feedback", "Feedback"),
@@ -114,8 +114,7 @@ export const TABS: TabDef[] = [
       },
     ],
     subs: {
-      switch: "delay_type",
-      control: "SW2",
+      param: "delay_type",
       label: "Delay types",
       pages: [
         {
@@ -187,7 +186,7 @@ export const TABS: TabDef[] = [
     id: "reverb",
     label: "Reverb",
     sections: [
-      { title: "Reverb", rows: [row("routing", "Input"), row("reverb_mix", "Mix")] },
+      { title: "Reverb", rows: [row("reverb_algo", "Algorithm"), row("routing", "Input"), row("reverb_mix", "Mix")] },
       {
         title: "Gate",
         rows: [
@@ -202,8 +201,7 @@ export const TABS: TabDef[] = [
       },
     ],
     subs: {
-      switch: "reverb_algo",
-      control: "SW3",
+      param: "reverb_algo",
       label: "Reverb algorithms",
       pages: [
         {
@@ -328,13 +326,15 @@ export const TABS: TabDef[] = [
     ],
   },
   {
-    id: "knobs",
-    label: "Knobs",
+    id: "controls",
+    label: "Controls",
     sections: [
       ...[1, 2, 3, 4, 5, 6].map((k) => ({
         title: `Knob ${k}`,
         rows: [row(`knob_${k}_primary`, "Primary"), row(`knob_${k}_secondary`, "FS2")],
       })),
+      { title: "Switches", rows: [1, 2, 3].map((t) => row(`sw${t}_assign`, `SW${t}`)) },
+      { title: "Footswitch", rows: [row("fs2_assign", "FS2 tap")] },
       { title: "Expression pedal", board: BOARD.burningBungalow, rows: [row("pedal_assign", "Parameter")] },
       {
         title: "MIDI IN",
@@ -373,8 +373,8 @@ const PAGE_OF_GROUP: Record<number, PageId> = {
   [GROUP.plate]: "plate",
   [GROUP.canyon]: "canyon",
   [GROUP.eq]: "eq",
-  [GROUP.knobs]: "knobs",
-  [GROUP.midi]: "knobs",
+  [GROUP.knobs]: "controls",
+  [GROUP.midi]: "controls",
 };
 
 /** Saveable parameters the layout does not place, by their group's page, labelled with their name. */

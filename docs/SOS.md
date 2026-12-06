@@ -11,7 +11,7 @@ The pedal has two footswitches. Their names go left to right as you look down at
 |Name|Where|What it does|
 |---|---|---|
 |FS1|The left footswitch|Bypass: turns the pedal's effects on or off. LED1 is lit while they are on.|
-|FS2|The right footswitch|Sound on sound. Tap it to turn SOS on or off; hold it to give the knobs their FS2 settings (see "Tap or hold?").|
+|FS2|The right footswitch|Sound on sound (out of the box). Tap it to turn SOS on or off; hold it to give the knobs their FS2 settings (see "Tap or hold?").|
 
 This guide is mostly about FS2, the right one.
 

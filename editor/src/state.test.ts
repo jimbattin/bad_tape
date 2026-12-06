@@ -74,6 +74,37 @@ describe("editor overrides of pedal controls", () => {
     expect(isOverridden(edited(s, knob.id, 12000), knob.id)).toBe(false);
     expect(isOverridden(edited(s, plain.id, 12000), plain.id)).toBe(true);
   });
+
+  test("a parameter on a switch is marked, and reassigning the switch moves the mark", () => {
+    const eq: ParamInfo = { ...knob, id: 72, taper: 2, group: 5, name: "eq_enable", unit: "0 off, 1 on", max: 1 };
+    const swInfo: ParamInfo = { ...assignInfo, id: 160, name: "sw1_assign" };
+    const sw: ParamInfo = { ...swInfo, defCode: toCode(swInfo, eq.id) };
+    const s = [eq, sw].reduce(
+      (st, info) => reducer(st, { type: "msg", msg: { kind: "param", info, code: info.defCode }, now: 0 }),
+      start(),
+    );
+    const marked = edited(s, eq.id, 16383);
+    expect(isOverridden(marked, eq.id)).toBe(true);
+    const none = value(marked, sw.id, toCode(sw, 255), 1000);
+    expect(isOverridden(none, eq.id)).toBe(false);
+    expect(isOverridden(edited(none, eq.id, 16383), eq.id)).toBe(false);
+  });
+
+  test("an editor write to a switch assignment moves the mark", () => {
+    const eq: ParamInfo = { ...knob, id: 72, taper: 2, group: 5, name: "eq_enable", unit: "0 off, 1 on", max: 1 };
+    const eqPos: ParamInfo = { ...eq, id: 73, name: "eq_position", unit: "0 pre, 1 post" };
+    const swInfo: ParamInfo = { ...assignInfo, id: 160, name: "sw1_assign" };
+    const sw: ParamInfo = { ...swInfo, defCode: toCode(swInfo, eq.id) };
+    const s = [eq, eqPos, sw].reduce(
+      (st, info) => reducer(st, { type: "msg", msg: { kind: "param", info, code: info.defCode }, now: 0 }),
+      start(),
+    );
+    const marked = edited(s, eq.id, 16383);
+    expect(isOverridden(marked, eq.id)).toBe(true);
+    const moved = reducer(marked, { type: "local", id: sw.id, code: toCode(sw, eqPos.id), now: 0 });
+    expect(isOverridden(moved, eq.id)).toBe(false);
+    expect(isOverridden(edited(moved, eqPos.id, 16383), eqPos.id)).toBe(true);
+  });
 });
 
 describe("the pedal's board", () => {

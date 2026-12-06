@@ -1,4 +1,4 @@
-// The BBD type (SW2 down) through btdsp::Engine: at color 0 it already band-limits the repeats while a guitar-range
+// The BBD type (delay_type 0) through btdsp::Engine: at color 0 it already band-limits the repeats while a guitar-range
 // note keeps its level; color lowers the clock until the repeats alias; the noise rises with color and is exactly 0
 // once the repeats are gone; full color with feedback stays bounded; a time change glides like a BBD clock; the clock
 // LFO bends the pitch along a triangle, keeps the read speed bounded at its extremes and leaves tape and digital alone;

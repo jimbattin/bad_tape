@@ -135,7 +135,7 @@ BT_ITCM void blockEqSweep(int k, const float* in) {
 }
 // The whole chain.
 BT_ITCM void blockEngine(int, const float* in) { gEngine.Process(in, gOut, gOutR, kBlockSize); }
-// The whole chain, SW3 moved to the Plate at measured block 0.
+// The whole chain, reverb_algo moved to the Plate at measured block 0.
 BT_ITCM void blockEngineSw3(int k, const float* in) {
     if (k == 0) gEngine.SetParam(btparam::kReverbAlgo, 0.0f);
     gEngine.Process(in, gOut, gOutR, kBlockSize);
@@ -228,7 +228,8 @@ void stageEq(const char* name, bool sweep) {
     timeStage(name, sweep ? blockEqSweep : blockEq);
 }
 
-// The engine at the worst settings (the BBD, the heaviest delay type, at full color), SW1 = mode, SW3 = algo.
+// The engine at the worst settings (the BBD, the heaviest delay type, at full color), delay_mode = mode, reverb_algo =
+// algo.
 void initEngine(int mode, int algo) {
     gEngine.Init(btdsp::kSampleRate, gDelayMem, btdsp::SosLine{gSosMem, btdsp::kSosSamples},
                  btdsp::ReverbPool{gReverbFast, gReverbSlow});
@@ -286,7 +287,7 @@ void runPass(unsigned pass) {
         }
     }
 
-    // SW3 Hall -> Plate at measured block 0: the fade-out, the pool clear and the fade-in are inside the run.
+    // reverb_algo Hall -> Plate at measured block 0: the fade-out, the pool clear and the fade-in are inside the run.
     initEngine(0, 1);
     timeStage("engine sw3 switch", blockEngineSw3);
     // Knob 4 swept 10 <-> 2000 ms every 20 ms: tape and BBD glide, digital crossfades.
