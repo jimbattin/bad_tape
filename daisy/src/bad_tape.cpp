@@ -1,4 +1,4 @@
-// Bad Tape pedal firmware (HotHouse or BurningBungalow, board.h): EQ -> delay -> reverb, or delay -> reverb -> EQ
+// Bad Tape pedal firmware (HotHouse, BurningBungalow or Terrarium, board.h): EQ -> delay -> reverb, or delay -> reverb -> EQ
 // (eq_position; dsp/engine.h), on the left input: OUT L the chain, OUT R per out_r. The controls, the LEDs and the log
 // lines are documented in daisy/README.md, the MIDI and SysEx protocol in docs/MIDI.md.
 //
@@ -72,7 +72,7 @@ BT_DTCM Led gLed1;  // Update once per block (Init at the block rate)
 BT_DTCM Led gLed2;  // Update every 8th sample (Init at btdsp::kSampleRate / 8: 12 kHz PWM updates)
 BT_DTCM CpuLoadMeter gLoad;
 BT_DTCM uint32_t gBlockTicks = 0;  // System::GetTick() ticks in one block period (set before StartAudio)
-BT_DTCM btctl::ToggleFilter gToggleFilter[3];
+BT_DTCM btctl::ToggleFilter gToggleFilter[btboard::kSwitches];
 BT_DTCM btctl::ShiftFilter gShiftFilter;
 BT_DTCM float gInEnv = 0.0f;    // peak envelope of the input, linear (1.0 = 0 dBFS)
 BT_DTCM float gPeakAcc = 0.0f;  // input peak since the main loop last read gPeak
@@ -88,7 +88,7 @@ BT_SDRAM float gReverbSlow[btdsp::kReverbSlowFloats];
 // Callback -> main loop.
 std::atomic<float> gKnob[6];               // knobs 1-6, 0..1
 std::atomic<float> gPedal{btparam::kNoPedal};  // the expression pedal's travel 0..1 (a BurningBungalow)
-std::atomic<uint8_t> gToggle[3]{1, 1, 1};  // SW1-SW3 filtered: 0 down, 1 middle, 2 up
+std::atomic<uint8_t> gToggle[btparam::kSwitches]{1, 1, 1, 1};  // SW1-SW4 filtered: 0 down, 1 middle, 2 up
 std::atomic<uint8_t> gFsHeld{0};           // bit 0 FS1, bit 1 FS2 (debounced by gShiftFilter)
 std::atomic<uint32_t> gFs1Presses{0};      // FS1 presses since boot
 std::atomic<uint32_t> gUnderruns{0};       // blocks since boot whose callback ran longer than one block period
@@ -132,8 +132,8 @@ void updateControls() {
     for (; gFs1Seen != presses; ++gFs1Seen) gStore.ToggleBypass();
     float c[btparam::kControls];
     readControls(c);
-    uint8_t t[3];
-    for (int i = 0; i < 3; ++i) t[i] = gToggle[i].load(std::memory_order_relaxed);
+    uint8_t t[btparam::kSwitches] = {1, 1, 1, 1};
+    for (int i = 0; i < btboard::kSwitches; ++i) t[i] = gToggle[i].load(std::memory_order_relaxed);
     const bool shift = gFsHeld.load(std::memory_order_relaxed) & 2;
     const uint16_t taken = gStore.Update(c, t, shift);
     const uint8_t tapped = gStore.Tapped();
@@ -152,11 +152,13 @@ void updateControls() {
 }
 
 // The parameter values the callback hands to the engine. The increment comes after the stores (release), so a callback
-// that sees it (acquire) sees them.
+// that sees it (acquire) sees them. A mono-output board (board.h kMonoOutput) hands out_r = left whatever is stored, so
+// both Seed outputs carry OUT L.
 void publishParams() {
     bool stored = false;
     for (uint8_t id = 0; id < kParamCount; ++id) {
-        const float v = gStore.Value(id);
+        const float v =
+            btboard::kMonoOutput && id == btparam::kOutR ? float(btctl::OutR::kLeft) : gStore.Value(id);
         if (gParam[id].load(std::memory_order_relaxed) != v) {
             gParam[id].store(v, std::memory_order_relaxed);
             stored = true;
@@ -174,7 +176,7 @@ BT_ITCM void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffe
 
     for (int k = 0; k < 6; ++k) gKnob[k].store(hw.Knob(k), std::memory_order_relaxed);
     if constexpr (btboard::kHasPedal) gPedal.store(btctl::PedalTravel(hw.Pedal()), std::memory_order_relaxed);
-    for (int t = 0; t < 3; ++t)
+    for (int t = 0; t < btboard::kSwitches; ++t)
         gToggle[t].store(gToggleFilter[t].Process(hw.Toggle(t)), std::memory_order_relaxed);
     gFsHeld.store(uint8_t((hw.FootswitchPressed(0) ? 1 : 0) | (gShiftFilter.Process(hw.FootswitchRaw(1)) ? 2 : 0)),
                   std::memory_order_relaxed);
@@ -232,10 +234,12 @@ void logControls() {
     char pedal[16] = "";  // " pedal P" (travel %) on a BurningBungalow
     if constexpr (btboard::kHasPedal)
         std::snprintf(pedal, sizeof pedal, " pedal %d", pct(gPedal.load(std::memory_order_relaxed)));
-    btusb::Log("ctl k %d %d %d %d %d %d sw %u %u %u fs %d %d time %d ms type %s color %d%s", k[0], k[1], k[2], k[3],
-               k[4], k[5], unsigned(gToggle[0].load(std::memory_order_relaxed)),
-               unsigned(gToggle[1].load(std::memory_order_relaxed)),
-               unsigned(gToggle[2].load(std::memory_order_relaxed)), fs & 1, (fs >> 1) & 1,
+    char sw[16];  // "sw" then one " P" per switch
+    int n = std::snprintf(sw, sizeof sw, "sw");
+    for (int t = 0; t < btboard::kSwitches; ++t)
+        n += std::snprintf(sw + n, sizeof sw - n, " %u", unsigned(gToggle[t].load(std::memory_order_relaxed)));
+    btusb::Log("ctl k %d %d %d %d %d %d %s fs %d %d time %d ms type %s color %d%s", k[0], k[1], k[2], k[3], k[4], k[5],
+               sw, fs & 1, (fs >> 1) & 1,
                int(lroundf(gStore.Value(btparam::kDelayTime))),
                btctl::Name(btctl::ToDelayType(uint8_t(gStore.Value(btparam::kDelayType)))),
                int(lroundf(gStore.Value(btparam::kDelayColor))), pedal);
@@ -287,7 +291,7 @@ int main() {
     if constexpr (btboard::kHasMidiIn) btmidiin::Init();
     logBoot();
 
-    gStore.Init(btboard::kHasPedal);
+    gStore.Init(btboard::kHasPedal, btboard::kSwitchLayout);
     bthost::Init(gStore, hw.seed.qspi, readControls, logBoot);
     bthost::LoadSaved();
     publishParams();

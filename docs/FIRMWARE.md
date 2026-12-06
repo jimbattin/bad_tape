@@ -15,8 +15,9 @@ Each [release](https://github.com/jimbattin/bad_tape/releases) has one firmware 
 |---|---|---|
 |Cleveland Music Co. HotHouse|`bad_tape_hothouse.bin`|board 1|
 |BurningBungalow (expression pedal jack, MIDI IN)|`bad_tape_burningbungalow.bin`|board 2|
+|PedalPCB Terrarium (four on/on switches, one output)|`bad_tape_terrarium.bin`|board 3|
 
-The editor names the pedal's board when it is linked, and warns when a file is for the other one.
+The editor names the pedal's board when it is linked, and warns when a file is for another one.
 
 ## With the editor
 
@@ -68,7 +69,7 @@ Bad Tape runs from the Seed's RAM and is loaded by the **Daisy bootloader**, whi
    3. Choose **Bootloader version v6.4** (DFU USB Port: Built-in, Timeout: 2000ms) and click **Flash**. In Chrome's list, choose **DFU in FS Mode**.
    4. The Seed restarts into the Daisy bootloader and waits, its LED pulsing: go on to step 3.
 2. **Start the Daisy bootloader.** Tap **RESET**, then press **BOOT** (alone) while the LED pulses. The LED blinks quickly and the bootloader keeps waiting for a firmware.
-3. **Flash Bad Tape.** In the **File Upload** tab, choose `bad_tape_hothouse.bin` or `bad_tape_burningbungalow.bin` and click **Flash**. In Chrome's list, choose **Daisy Bootloader**.
+3. **Flash Bad Tape.** In the **File Upload** tab, choose `bad_tape_hothouse.bin`, `bad_tape_burningbungalow.bin` or `bad_tape_terrarium.bin` and click **Flash**. In Chrome's list, choose **Daisy Bootloader**.
 4. The Seed restarts into Bad Tape. From now on you can update it from the editor.
 
 ## From a source checkout

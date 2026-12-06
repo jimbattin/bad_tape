@@ -74,6 +74,7 @@ enum ParamId : uint8_t {
     kDelayBbdDuck, kDelayTapeDuck, kDelayCrushDuck, kDelayDuckThreshold, kDelayDuckDepth, kDelayDuckRelease,
     kPlateGate, kHallGate, kCanyonGate, kReverbGateThreshold, kReverbGateHold, kReverbGateRelease, kReverbGateSync,
     kSw1Assign, kSw2Assign, kSw3Assign, kFs2Assign,
+    kSw4Assign, kSw1Positions, kSw2Positions, kSw3Positions, kSw4Positions,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -287,10 +288,10 @@ inline constexpr ParamDef kParams[] = {
     {kDelaySosLevel,        "delay_sos_level",        "%",             0,    100,   100,    L, 20, N_, 0,  De},
 
     // The expression pedal jack (BurningBungalow, board.h kHasPedal): the parameter it drives like a primary knob
-    // (param_store.h kPedalSlot), none by default; ignored on a HotHouse. Same values as the knob slots.
+    // (param_store.h kPedalSlot), none by default; ignored on a HotHouse or Terrarium. Same values as the knob slots.
     {kPedalAssign,          "pedal_assign",           "param id (255 = none)", 0, kNoParam, kNoParam,       E, 0, N_, 0, Kn},
     // MIDI IN (BurningBungalow's TRS jack): the channel its CC and NRPN are taken on, 0 = every channel (omni). USB
-    // MIDI is always omni. Ignored on a HotHouse.
+    // MIDI is always omni. Ignored on a HotHouse or Terrarium.
     {kMidiInChannel,        "midi_in_channel",        "0 omni, 1-16 channel", 0, 16, 0,       E, 0,  N_, 0,  Mi},
     // OUT R, the right output jack (btctl::OutR; no factory control): left, a copy of OUT L (the default); reverb wet,
     // the reverb's 100 % wet (its input still follows routing), after neither knob 2 nor a post EQ; delay wet, the delay's
@@ -328,6 +329,16 @@ inline constexpr ParamDef kParams[] = {
     {kSw2Assign,            "sw2_assign",             "param id (255 = none)", 0, kNoParam, kDelayType,     E, 0, N_, 0, Kn},
     {kSw3Assign,            "sw3_assign",             "param id (255 = none)", 0, kNoParam, kReverbAlgo,    E, 0, N_, 0, Kn},
     {kFs2Assign,            "fs2_assign",             "param id (255 = none)", 0, kNoParam, kDelaySos,      E, 0, N_, 0, Kn},
+    // A Terrarium's fourth switch (SW4; a HotHouse or BurningBungalow ignores it): the parameter it sets, factory
+    // reverb_algo, shared with SW3 (Store: switches on one parameter combine).
+    {kSw4Assign,            "sw4_assign",             "param id (255 = none)", 0, kNoParam, kReverbAlgo,    E, 0, N_, 0, Kn},
+    // A Terrarium's on/on switches (a HotHouse or BurningBungalow ignores these): the two values (down/up) switch N
+    // gives a 3-value enum (btctl::SwitchPositions). Factory: SW1 reverse/forward, SW2 tape/digital, SW3 Plate/Canyon,
+    // SW4 Plate/Hall (SW4 down leaves reverb_algo to SW3).
+    {kSw1Positions,         "sw1_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 0, E, 0, N_, 0, Kn},
+    {kSw2Positions,         "sw2_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 1, E, 0, N_, 0, Kn},
+    {kSw3Positions,         "sw3_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 0, E, 0, N_, 0, Kn},
+    {kSw4Positions,         "sw4_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 2, E, 0, N_, 0, Kn},
 };
 // clang-format on
 }  // namespace detail
@@ -391,25 +402,31 @@ inline int FindByCc(uint8_t cc) {
     return -1;
 }
 
-constexpr int kSwitches = 3;  // SW1-SW3
+constexpr int kSwitches = 4;  // SW1-SW4; a three-way host (HotHouse, BurningBungalow) uses SW1-SW3
 constexpr int kSwitchMaxValues = 3, kFs2MaxValues = 5;
-// The assignment parameter of switch t (0-2: SW1-SW3).
-constexpr uint8_t SwitchAssignId(int t) { return uint8_t(kSw1Assign + t); }
+// The assignment parameter of switch t (0-3: SW1-SW4).
+constexpr uint8_t SwitchAssignId(int t) { return t < 3 ? uint8_t(kSw1Assign + t) : uint8_t(kSw4Assign); }
+// The positions parameter of switch t (0-3: SW1-SW4; a two-way host only).
+constexpr uint8_t SwitchPositionsId(int t) { return uint8_t(kSw1Positions + t); }
 // An enum's number of values (max - min + 1); 0 for other tapers.
 constexpr int EnumValues(const ParamDef& d) { return d.taper == Taper::kEnum ? int(d.max - d.min) + 1 : 0; }
-// A switch can drive an enum with 2-3 values (kSwitchMaxValues), FS2's tap one with 2-5 (kFs2MaxValues).
+// A switch can drive an enum with 2-3 values (kSwitchMaxValues), FS2's tap one with 2-5 (kFs2MaxValues); never an
+// assignment or positions parameter (Group::kKnobs).
 constexpr bool IsEnumAssignable(uint8_t id, int maxValues) {
-    return id < kParamCount && EnumValues(kParams[id]) >= 2 && EnumValues(kParams[id]) <= maxValues;
+    return id < kParamCount && kParams[id].group != Group::kKnobs && EnumValues(kParams[id]) >= 2 &&
+           EnumValues(kParams[id]) <= maxValues;
 }
 // The parameter a switch / FS2 assignment value drives, or kNoParam.
 inline uint8_t ResolveEnum(float assignment, int maxValues) {
     const long v = std::lround(assignment);
     return v >= 0 && v < kParamCount && IsEnumAssignable(uint8_t(v), maxValues) ? uint8_t(v) : kNoParam;
 }
-// The assignments' defaults are the parameters whose factory control is that switch or FS2.
+// The assignments' defaults are the parameters whose factory control is that switch or FS2; SW4 (Terrarium) shares
+// SW3's.
 constexpr bool FactoryAssignmentsMatch() {
-    for (int t = 0; t < kSwitches; ++t)
+    for (int t = 0; t < 3; ++t)
         if (kParams[int(kParams[SwitchAssignId(t)].def)].control != Control(int(Control::kSw1) + t)) return false;
+    if (kParams[kSw4Assign].def != kParams[kSw3Assign].def) return false;
     return kParams[int(kParams[kFs2Assign].def)].control == Control::kFs2;
 }
 static_assert(FactoryAssignmentsMatch(), "sw*_assign / fs2_assign defaults and ParamDef::control disagree");
@@ -417,6 +434,14 @@ static_assert(FactoryAssignmentsMatch(), "sw*_assign / fs2_assign defaults and P
 // 2 values up = max, middle and down = min.
 inline float SwitchValue(const ParamDef& d, uint8_t pos) {
     return EnumValues(d) == 3 ? Clamp(d, d.min + float(pos)) : pos == 2 ? d.max : d.min;
+}
+// The value a two-way switch (Terrarium) gives d: a 3-value enum per positions (btctl::SwitchPositions, down/up:
+// first/last, middle/last, first/middle); any other enum up max, down min.
+inline float TwoWayValue(const ParamDef& d, uint8_t positions, bool up) {
+    if (EnumValues(d) != 3) return up ? d.max : d.min;
+    const btctl::SwitchPositions p = btctl::ToSwitchPositions(positions);
+    if (up) return p == btctl::SwitchPositions::kFirstMiddle ? d.min + 1.0f : d.max;
+    return p == btctl::SwitchPositions::kMiddleLast ? d.min + 1.0f : d.min;
 }
 // An FS2 tap's next value of d after v: v + 1, from max back to min.
 inline float CycleValue(const ParamDef& d, float v) { return v + 1.0f > d.max ? d.min : v + 1.0f; }

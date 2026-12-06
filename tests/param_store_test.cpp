@@ -13,10 +13,10 @@ constexpr uint8_t kMid = 1, kDown = 0;
 struct Rig {
     Store s;
     float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};  // knobs 1-6, then the pedal (kPedalControl)
-    uint8_t toggles[3] = {2, kMid, kMid};  // forward, tape, hall
+    uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};  // forward, tape, hall
     bool shift = false;
     Rig() {
-        s.Init(true);
+        s.Init(true, btctl::SwitchLayout::kThreeWay);
         s.Update(knobs, toggles, shift);
     }
     uint16_t Update() { return s.Update(knobs, toggles, shift); }
@@ -163,11 +163,11 @@ TEST(Store, MidiSourceWriteRelinksAndLaterTargetWriteWins) {
 
 TEST(Store, SavedLinkTargetHoldsUntilKnob3MovesPastPickup) {
     Store s;
-    s.Init(true);
+    s.Init(true, btctl::SwitchLayout::kThreeWay);
     s.Load(kHallRtMid, 7.0f);
     s.Load(kHallPredelay, 100.0f);
     float knobs[kControls] = {0.5f, 0.5f, 0.8f, 0.5f, 0.5f, 0.5f, 0.5f};
-    const uint8_t toggles[3] = {2, kMid, kMid};  // hall
+    const uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};  // hall
     s.Update(knobs, toggles, false);  // anchors at the knob position this first Update reads
     EXPECT_EQ(s.Value(kHallRtMid), 7.0f);
     EXPECT_EQ(s.Value(kHallSize), LinkValue(kLinks[1], s.Value(kHallSpace)));  // an unsaved target follows
@@ -425,7 +425,7 @@ TEST(Store, SavedSwitchAssignmentAppliesAtPowerUp) {
     float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
     {
         Store s;
-        s.Init(true);
+        s.Init(true, btctl::SwitchLayout::kThreeWay);
         s.Load(kSw2Assign, kEqPosition);
         s.Load(kDelayType, 2.0f);
         const uint8_t toggles[kSwitches] = {2, 2, kMid};
@@ -435,7 +435,7 @@ TEST(Store, SavedSwitchAssignmentAppliesAtPowerUp) {
     }
     {
         Store s;
-        s.Init(true);
+        s.Init(true, btctl::SwitchLayout::kThreeWay);
         s.Load(kDelayType, 0.0f);
         const uint8_t toggles[kSwitches] = {2, kMid, kMid};
         s.Update(knobs, toggles, false);
@@ -540,10 +540,10 @@ TEST(Store, PedalDrivesWhileFs2Held) {
 
 TEST(Store, PedalIgnoredWithoutJack) {
     Store s;
-    s.Init(false);
+    s.Init(false, btctl::SwitchLayout::kThreeWay);
     s.Load(kPedalAssign, kHallPredelay);
     float controls[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
-    const uint8_t toggles[3] = {2, kMid, kMid};
+    const uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};
     s.Update(controls, toggles, false);
     controls[kPedalControl] = 0.9f;
     s.Update(controls, toggles, false);
@@ -561,4 +561,72 @@ TEST(Store, PedalMoveDoesNotCancelSosTap) {
     r.shift = false;
     r.Update();
     EXPECT_EQ(r.s.Value(kDelaySos), 1.0f);  // delay_sos_mode's default is 301
+}
+
+TEST(Store, TerrariumFactorySwitches) {
+    Store s;
+    s.Init(false, btctl::SwitchLayout::kTwoWay);
+    const float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, kNoPedal};
+    uint8_t toggles[kSwitches] = {2, 2, 2, 2};
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kDelayMode), 2.0f);   // forward
+    EXPECT_EQ(s.Value(kDelayType), 2.0f);   // digital
+    EXPECT_EQ(s.Value(kReverbAlgo), 1.0f);  // SW4 up: Hall
+    EXPECT_EQ(s.SwitchParam(3), kReverbAlgo);
+    toggles[3] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kReverbAlgo), 2.0f);  // SW4 down, SW3 up: Canyon
+    toggles[2] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kReverbAlgo), 0.0f);  // both down: Plate
+    toggles[3] = 2;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kReverbAlgo), 1.0f);  // SW4 up wins over SW3 down
+    toggles[0] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kDelayMode), 0.0f);  // reverse
+    toggles[1] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kDelayType), 1.0f);  // tape
+}
+
+TEST(Store, TerrariumPositionsAndTwoValueEnums) {
+    Store s;
+    s.Init(false, btctl::SwitchLayout::kTwoWay);
+    const float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, kNoPedal};
+    uint8_t toggles[kSwitches] = {2, 2, 2, 2};
+    s.Update(knobs, toggles, false);
+    s.SetFromMidi(kSw2Positions, 2.0f, knobs);  // first/middle
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kDelayType), 2.0f);  // takes effect at SW2's next move
+    toggles[1] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kDelayType), 0.0f);  // BBD
+    toggles[1] = 2;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kDelayType), 1.0f);  // tape
+
+    s.SetFromMidi(kSw1Assign, float(kEqEnable), knobs);
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kEqEnable), 0.0f);  // a new assignment keeps its value
+    toggles[0] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kEqEnable), 0.0f);
+    toggles[0] = 2;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kEqEnable), 1.0f);
+    toggles[0] = kDown;
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kEqEnable), 0.0f);
+}
+
+TEST(Store, ThreeWayLayoutIgnoresSw4) {
+    Store s;
+    s.Init(true, btctl::SwitchLayout::kThreeWay);
+    s.Load(kSw4Assign, float(kEqEnable));
+    const float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    const uint8_t toggles[kSwitches] = {2, kMid, kMid, 2};
+    s.Update(knobs, toggles, false);
+    EXPECT_EQ(s.Value(kEqEnable), 0.0f);
+    EXPECT_EQ(s.SwitchParam(3), kNoParam);
 }

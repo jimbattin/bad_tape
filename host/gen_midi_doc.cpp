@@ -46,7 +46,8 @@ int main() {
     std::printf("## Channels\n\n");
     std::printf("USB MIDI receives on all channels (omni). A BurningBungalow's MIDI IN (TRS type A) takes CC and NRPN "
                 "on `midi_in_channel` (0 = all channels, the default; 1-16 one channel) and never SysEx: the SysEx "
-                "link is USB only. A HotHouse has no MIDI IN. The pedal never sends CC or NRPN: a MIDI change is "
+                "link is USB only. A HotHouse or Terrarium has no MIDI IN. The pedal never sends CC or NRPN: a MIDI "
+                "change is "
                 "applied silently (the log line `midi NAME = VALUE UNIT` reports the stored value). Changes made on "
                 "the pedal's controls are not sent as MIDI either; with WATCH on, the SysEx link streams every "
                 "change, MIDI included, as VALUE.\n\n");
@@ -158,10 +159,11 @@ int main() {
         anySecondary = true;
     }
     std::printf("%s. Parameters with a factory switch or footswitch (the Factory control column), the assignments "
-                "themselves and `midi_in_channel` cannot be assigned (they mean none); a knob would step through the "
-                "modes those switch. Any `*_space` id means the active algorithm's Space macro.\n",
+                "and switch positions themselves and `midi_in_channel` cannot be assigned (they mean none); a knob "
+                "would step through the modes those switch. Any `*_space` id means the active algorithm's Space macro.\n",
                 anySecondary ? " (the others none)" : " none");
-    std::printf("- Expression pedal (a BurningBungalow only; a HotHouse ignores `pedal_assign`): `pedal_assign` "
+    std::printf("- Expression pedal (a BurningBungalow only; a HotHouse or Terrarium ignores `pedal_assign`): "
+                "`pedal_assign` "
                 "chooses the parameter it drives (factory none), heel to toe = 0..1 along the parameter's taper (the "
                 "wiper's %g..%g of its range maps to 0..1). It is a primary knob: what you see is what you get, held "
                 "by a MIDI write until it moves more than %d %% (the log shows `pedal takes NAME`), sets its "
@@ -182,10 +184,13 @@ int main() {
     std::printf("- A parameter on more than one slot follows the knob that moved last.\n");
     std::printf("- A newly assigned parameter keeps its value until its knob moves more than %d %%.\n", pickup);
     std::printf("- Switch and FS2 assignments: `sw1_assign`, `sw2_assign`, `sw3_assign` and `fs2_assign` (parameter "
-                "ids, %d = none) choose the parameter SW1-SW3 set and the one an FS2 tap steps. Factory:",
+                "ids, %d = none) choose the parameter SW1-SW3 set on a HotHouse or BurningBungalow (three on/off/on "
+                "toggles) and the one an FS2 tap steps. `sw4_assign` and `sw1_positions`-`sw4_positions` are for a "
+                "Terrarium (four on/on switches SW1-SW4) only; the other boards ignore them. Factory:",
                 int(kNoParam));
-    for (int t = 0; t < kSwitches; ++t)
+    for (int t = 0; t < 3; ++t)
         std::printf(" SW%d `%s`,", t + 1, kParams[int(kParams[SwitchAssignId(t)].def)].name);
+    std::printf(" SW4 `%s` (Terrarium),", kParams[int(kParams[kSw4Assign].def)].name);
     std::printf(" FS2 `%s`. A switch takes any enum parameter with 2 or %d values: with 3, down, middle and up give "
                 "its first, second and third value; with 2, up gives the second (on) and middle and down the first "
                 "(off). FS2 takes any enum parameter with 2-%d values: a tap steps it to its next value, from the last "
@@ -193,6 +198,16 @@ int main() {
                 "switch next changes position (FS2: the next tap); at power-up every switch sets its parameter. The "
                 "pedal logs a tap as `fs2 NAME = VALUE`.\n",
                 kParams[int(kParams[kFs2Assign].def)].name, kSwitchMaxValues, kFs2MaxValues);
+    static const char* const kPositions[] = {"first/last", "middle/last", "first/middle"};
+    std::printf("- Terrarium switches (up or down, no middle): on a 2-value enum up gives the second value and down "
+                "the first; on a 3-value enum the switch gives the down/up pair its `swN_positions` names: 0 "
+                "first/last, 1 middle/last, 2 first/middle. Factory positions:");
+    for (int t = 0; t < kSwitches; ++t)
+        std::printf("%s SW%d %s", t ? "," : "", t + 1, kPositions[int(kParams[SwitchPositionsId(t)].def)]);
+    std::printf(". Switches on the same parameter combine: the highest-numbered switch that is up gives its up value; "
+                "with all of them down, the lowest gives its down value (factory: SW4 up Hall; SW4 down, SW3 up Canyon "
+                "or down Plate). A new positions value takes effect when its switch next moves. The Terrarium has no "
+                "OUT R: `out_r` is ignored there, and both outputs carry OUT L.\n");
     std::printf("- A switch that changes position always sets its parameter; a switch that has not moved leaves a "
                 "MIDI value alone. A switch or FS2 write to a parameter on a knob slot holds it like a MIDI write. "
                 "FS1 toggles bypass. Releasing FS2 is a tap when no knob moved more than %d %% while FS2 was held and "

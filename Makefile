@@ -63,4 +63,19 @@ check-midi-doc: $(HOST_DIR)/gen_midi_doc
 clean:
 	rm -rf build
 
-.PHONY: host test midi-doc check-midi-doc clean FORCE
+# Every pedal host a release ships firmware for (daisy/Makefile BOARD=).
+BOARDS := hothouse burningbungalow terrarium
+RELEASE_DIR := build/release
+# Release assets in build/release: bad_tape_<board>.bin for every board, editor.html, THIRD_PARTY_NOTICES.txt (from
+# the latest GitHub release) and SHA256SUMS. Refuses a tree with tracked changes (the build id would read +dirty).
+release:
+	@test -z "$$(git status --porcelain --untracked-files=no)" || { echo "release: commit tracked changes first (the build id would be +dirty)" >&2; exit 1; }
+	rm -rf $(RELEASE_DIR) && mkdir -p $(RELEASE_DIR)
+	for b in $(BOARDS); do $(MAKE) -C daisy BOARD=$$b || exit 1; done
+	for b in $(BOARDS); do cp daisy/build/$$b/bad_tape.bin $(RELEASE_DIR)/bad_tape_$$b.bin || exit 1; done
+	$(MAKE) -C editor html
+	cp editor/dist/editor.html $(RELEASE_DIR)/
+	gh release download --pattern THIRD_PARTY_NOTICES.txt --dir $(RELEASE_DIR)
+	cd $(RELEASE_DIR) && sha256sum bad_tape_*.bin editor.html THIRD_PARTY_NOTICES.txt > SHA256SUMS
+
+.PHONY: host test midi-doc check-midi-doc clean release FORCE

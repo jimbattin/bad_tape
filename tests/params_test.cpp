@@ -154,6 +154,8 @@ TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_TRUE(IsEnumAssignable(kDelaySosMode, kFs2MaxValues));
     EXPECT_FALSE(IsEnumAssignable(kReverbGateSync, kFs2MaxValues));
     EXPECT_FALSE(IsEnumAssignable(kSw1Assign, kFs2MaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kSw1Positions, kSwitchMaxValues));  // a 3-value enum, but a switch setting
+    EXPECT_FALSE(IsEnumAssignable(kSw4Positions, kFs2MaxValues));
     EXPECT_EQ(ResolveEnum(kNoParam, kSwitchMaxValues), kNoParam);
     EXPECT_TRUE(IsSaveable(kDelayType));
     EXPECT_FALSE(IsSaveable(kBypass));

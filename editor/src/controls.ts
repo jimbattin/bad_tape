@@ -1,10 +1,12 @@
 // The pedal's controls and what they drive: the knob slots (daisy/src/params.h knob_N_primary / knob_N_secondary),
 // each holding the id of the parameter knob N drives without FS2 (primary) or with FS2 held (secondary); the
 // expression pedal's slot (pedal_assign, a BurningBungalow only); the switch and FS2 tap assignments
-// (sw1_assign-sw3_assign, fs2_assign), holding the id of the enum SW1-SW3 set from their position (2-3 values) and the
-// one an FS2 tap steps (2-5 values). A port of params.h IsAssignable, IsEnumAssignable, ResolveSlot and ResolveEnum.
+// (sw1_assign-sw3_assign, plus sw4_assign on a Terrarium, and fs2_assign), holding the id of the enum the switches set
+// from their position (2-3 values) and the one an FS2 tap steps (2-5 values); a Terrarium's sw1_positions-sw4_positions
+// (the two values an on/on switch gives a 3-value enum). A port of params.h IsAssignable, IsEnumAssignable,
+// ResolveSlot and ResolveEnum.
 import { ALGO_TABS, DELAY_TABS, PAGES, type PageId } from "./layout";
-import { CONTROL, GROUP, type ParamInfo } from "./protocol";
+import { BOARD, CONTROL, GROUP, isBurningBungalow, type ParamInfo } from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 export const NO_PARAM = 255;
@@ -25,9 +27,18 @@ type CodeOf = (id: number) => number | undefined;
 const isAssignable = (p: ParamInfo): boolean =>
   p.control === CONTROL.none && p.group !== GROUP.knobs && p.group !== GROUP.midi;
 
-export const SWITCHES = 3;
-/** Switch t's assignment parameter (t 0-2: SW1-SW3). */
+/** The most switches a pedal has (a Terrarium's SW1-SW4; params.h kSwitches). */
+export const SWITCHES = 4;
+/** The pedal's switch count: four on/on switches on a Terrarium, else three on/off/on toggles (also while the board
+ * is unknown). */
+export const switchCount = (board: number | null): number => (board === BOARD.terrarium ? 4 : 3);
+/** Switch t's assignment parameter (t 0-3: SW1-SW4). */
 export const switchName = (t: number): string => `sw${t + 1}_assign`;
+/** Switch t's positions parameter (a Terrarium's; t 0-3: SW1-SW4). */
+export const positionsName = (t: number): string => `sw${t + 1}_positions`;
+const POSITIONS: ReadonlySet<string> = new Set(Array.from({ length: SWITCHES }, (_, t) => positionsName(t)));
+/** An assignment parameter (an id a knob, pedal, switch or FS2 drives): the Controls group but the switch positions. */
+export const isAssignment = (p: ParamInfo): boolean => p.group === GROUP.knobs && !POSITIONS.has(p.name);
 export const FS2_ASSIGN = "fs2_assign";
 /** What an assignment parameter drives: a knob or pedal slot, a switch (2-3 values) or the FS2 tap (2-5). */
 export type AssignKind = "knob" | "switch" | "fs2";
@@ -39,7 +50,7 @@ export const enumValues = (p: ParamInfo): number => (p.taper === 2 ? p.max - p.m
 const fits = (kind: AssignKind, p: ParamInfo): boolean => {
   if (kind === "knob") return isAssignable(p);
   const n = enumValues(p);
-  return n >= 2 && n <= (kind === "switch" ? 3 : 5);
+  return p.group !== GROUP.knobs && n >= 2 && n <= (kind === "switch" ? 3 : 5);
 };
 /** One of the three `*_space` macros: on a slot it means the active algorithm's Space. */
 export const isSpace = (name: string): boolean => SPACE.includes(name);
@@ -84,17 +95,22 @@ function primaryIn(slots: Slots, id: number): number | undefined {
 }
 
 /** The parameter assignment `name` drives (undefined = none or not yet dumped); without the assignment in the table
- * (firmware older than the switch assignments) the parameter whose factory control is `control`. */
-function assigned(params: ParamTable, codeOf: CodeOf, name: string, control: number): ParamInfo | undefined {
+ * (firmware older than the switch assignments) the parameter whose factory control is `control`, if any. */
+function assigned(
+  params: ParamTable,
+  codeOf: CodeOf,
+  name: string,
+  control: number | undefined,
+): ParamInfo | undefined {
   const info = paramNamed(params, name);
-  if (!info) return params.find((p) => p?.control === control);
+  if (!info) return control === undefined ? undefined : params.find((p) => p?.control === control);
   const code = codeOf(info.id);
   return code === undefined ? undefined : params[assignValue(params, info, code)];
 }
 
-/** Each switch's parameter (index = switch 0-2), as params.h ResolveEnum; undefined = none or not yet dumped. */
-export const switchParams = (params: ParamTable, codeOf: CodeOf): (ParamInfo | undefined)[] =>
-  Array.from({ length: SWITCHES }, (_, t) => assigned(params, codeOf, switchName(t), CONTROL.sw1 + t));
+/** Each switch's parameter (index = switch 0..count-1), as params.h ResolveEnum; undefined = none or not yet dumped. */
+export const switchParams = (params: ParamTable, codeOf: CodeOf, count: number): (ParamInfo | undefined)[] =>
+  Array.from({ length: count }, (_, t) => assigned(params, codeOf, switchName(t), t < 3 ? CONTROL.sw1 + t : undefined));
 
 /** The parameter an FS2 tap steps, as params.h ResolveEnum; undefined = none or not yet dumped. */
 export const fs2Param = (params: ParamTable, codeOf: CodeOf): ParamInfo | undefined =>
@@ -104,14 +120,15 @@ export const fs2Param = (params: ParamTable, codeOf: CodeOf): ParamInfo | undefi
 export interface Controls {
   /** Each knob slot's and the pedal's parameter (slotParams). */
   slots: Slots;
-  /** Each switch's parameter, index 0-2 = SW1-SW3 (switchParams). */
+  /** Each switch's parameter, index 0..2 or 0..3 = SW1-SW3 or SW1-SW4 (switchParams). */
   switches: readonly (ParamInfo | undefined)[];
   /** The FS2 tap's parameter (fs2Param). */
   fs2: ParamInfo | undefined;
 }
-export const controlsOf = (params: ParamTable, codeOf: CodeOf, pedal: boolean): Controls => ({
-  slots: slotParams(params, codeOf, pedal),
-  switches: switchParams(params, codeOf),
+/** What board's controls drive (board: the Identity board byte, null while unknown). */
+export const controlsOf = (params: ParamTable, codeOf: CodeOf, board: number | null): Controls => ({
+  slots: slotParams(params, codeOf, isBurningBungalow(board)),
+  switches: switchParams(params, codeOf, switchCount(board)),
   fs2: fs2Param(params, codeOf),
 });
 /** A control that sets its parameter at power-up and holds an editor write until it moves. */

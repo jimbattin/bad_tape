@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
     engine.Init(btdsp::kSampleRate, delayMem.data(), btdsp::SosLine{sosMem.data(), sosMem.size()},
                 btdsp::ReverbPool{reverbFast.data(), reverbSlow.data()});
     btparam::Store store;
-    store.Init(false);
+    store.Init(false, btctl::SwitchLayout::kThreeWay);
     const float controls[btparam::kControls] = {};  // no knobs: nothing a --set holds is ever taken back
     for (const auto& s : sets) store.SetFromMidi(uint8_t(s.first), s.second, controls);
     for (uint8_t id = 0; id < btparam::kParamCount; ++id) engine.SetParam(id, store.Value(id));

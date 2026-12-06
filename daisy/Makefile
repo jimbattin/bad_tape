@@ -1,5 +1,5 @@
-# bad_tape: the Bad Tape delay/reverb pedal on the Daisy Seed in a Cleveland Music Co. HotHouse or a BurningBungalow
-# (src/board.h).
+# bad_tape: the Bad Tape delay/reverb pedal on the Daisy Seed in a Cleveland Music Co. HotHouse, a BurningBungalow or
+# a PedalPCB Terrarium (src/board.h).
 # APP=bad_tape (default): the pedal firmware, build/<BOARD>/bad_tape.bin.
 # APP=bench: the DSP benchmark (src/bench.cpp, no audio), build/<BOARD>-bench/bad_tape_bench.bin.
 # APP=latency: the audio round trip through a left output -> left input cable (src/latency.cpp),
@@ -8,15 +8,18 @@
 # The app runs from SRAM, loaded from QSPI by the Daisy bootloader.
 export APP_TYPE = BOOT_SRAM
 
-# BOARD: hothouse (default, Cleveland Music Co. HotHouse) or burningbungalow (the HotHouse fork with an expression
-# pedal jack and a TRS MIDI IN). Other hosts are added here and in src/board.h.
+# BOARD: hothouse (default, Cleveland Music Co. HotHouse), burningbungalow (the HotHouse fork with an expression
+# pedal jack and a TRS MIDI IN) or terrarium (PedalPCB Terrarium: four on/on switches, one output jack). Other hosts
+# are added here and in src/board.h.
 BOARD ?= hothouse
 ifeq ($(BOARD),hothouse)
 BOARD_DEF = -DBADTAPE_BOARD_HOTHOUSE=1
 else ifeq ($(BOARD),burningbungalow)
 BOARD_DEF = -DBADTAPE_BOARD_BURNINGBUNGALOW=1
+else ifeq ($(BOARD),terrarium)
+BOARD_DEF = -DBADTAPE_BOARD_TERRARIUM=1
 else
-$(error BOARD must be hothouse or burningbungalow, not '$(BOARD)')
+$(error BOARD must be hothouse, burningbungalow or terrarium, not '$(BOARD)')
 endif
 
 # Source lists must be set before including the core Makefile: it evaluates vpath directives at parse time.
@@ -26,7 +29,8 @@ ifeq ($(APP),bad_tape)
 TARGET = bad_tape
 CPP_SOURCES = src/bad_tape.cpp src/host_session.cpp src/usb_link.cpp src/memory.cpp
 override BUILD_DIR = build/$(BOARD)
-# src/midi_in.cpp: a BurningBungalow's MIDI IN; a HotHouse image has no UART code (its calls are discarded statements).
+# src/midi_in.cpp: a BurningBungalow's MIDI IN; a HotHouse or Terrarium image has no UART code (its calls are discarded
+# statements).
 ifeq ($(BOARD),burningbungalow)
 CPP_SOURCES += src/midi_in.cpp
 endif
