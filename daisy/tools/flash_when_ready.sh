@@ -12,7 +12,7 @@
 #   FILE.bin defaults to the board's build daisy/build/${BOARD:-hothouse}/bad_tape.bin
 #   (BOARD=hothouse by default; the bench: daisy/build/hothouse-bench/bad_tape_bench.bin),
 #   resolved relative to this script (so it works from any working directory).
-#   BT_USB_PORT is the pedal's USB path (e.g. 3-3, as in /sys/bus/usb/devices
+#   BT_USB_PORT is the pedal's USB path (BUS-PORT, as in /sys/bus/usb/devices
 #   and dfu-util's -p; it is the physical port, so it survives the DFU reset).
 #   It is required when more than one Seed (0483:5740 or 0483:df11) is
 #   attached: the DFU SysEx, the DFU device check and the flash then all

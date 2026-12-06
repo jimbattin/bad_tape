@@ -19,7 +19,7 @@ Usage:
     uv run daisy/tools/usb_log.py [SECONDS] [--port BUS-PORT] [--dfu] [--identity]
         [--dump] [--get NAME]... [--set NAME=VALUE]... [--save NAME]... [--check-params]
 
---port picks the Seed by its USB path (BUS-PORT, e.g. 3-3, as in
+--port picks the Seed by its USB path (BUS-PORT, as in
 /sys/bus/usb/devices and dfu-util's -p); it is required when more than one
 Seed (0483:5740) is attached, and the script exits 2 without it. The path is
 the physical port, so it survives resets and reflashes.
@@ -60,7 +60,9 @@ import math
 import sys
 import time
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import cast
 
 import usb.core
 import usb.util
@@ -155,7 +157,7 @@ class Param:
             n = (v - self.min) / (self.max - self.min)
         return int(c_round(n * CODE_MAX))
 
-    def test_codes(self) -> list:
+    def test_codes(self) -> list[int]:
         if self.taper == TAPER_ENUM:
             return [self.code(v) for v in range(int(self.min), int(self.max) + 1)]
         return sorted({0, 8191, CODE_MAX, self.def_code})
@@ -190,7 +192,7 @@ class Session:
                 return
             self._pump(min(500, max(1, int((deadline - time.time()) * 1000))))
 
-    def wait(self, cmd: int, what: str, ident: int = None) -> bytes:
+    def wait(self, cmd: int, what: str, ident: int | None = None) -> bytes:
         """The next pedal message with this command (and id), within REPLY_TIMEOUT; others are dropped."""
         for m in self.messages(self.reply_deadline()):
             if m[4] == cmd and (ident is None or (len(m) > 7 and (m[5] << 7 | m[6]) == ident)):
@@ -251,7 +253,7 @@ def emit(t0: float, text: str) -> None:
     print(f'{time.time() - t0:7.2f}  {text}', flush=True)
 
 
-def detach_drivers(d, cfg) -> list:
+def detach_drivers(d, cfg) -> list[int]:
     """Detach the kernel driver from every interface that has one; returns their numbers."""
     detached = []
     for n in sorted({i.bInterfaceNumber for i in cfg}):
@@ -268,7 +270,7 @@ def fmt(p: Param, code: int) -> str:
     return f'{p.value(code):g} {p.unit}'.rstrip()
 
 
-def dump(s: Session) -> list:
+def dump(s: Session) -> list[Param]:
     s.send(pedal_msg(DUMP))
     table = []
     while True:
@@ -297,7 +299,7 @@ def set_code(s: Session, p: Param, code: int) -> int:
     return m[7] << 7 | m[8]
 
 
-def save(s: Session, ps: list, by_id: dict) -> int:
+def save(s: Session, ps: list[Param], by_id: dict[int, Param]) -> int:
     s.send(pedal_msg(SAVE, b''.join(bytes([p.id >> 7, p.id & 0x7F]) for p in ps)))
     for m in s.messages(min(time.time() + SAVE_TIMEOUT, s.end)):
         if m[4] == SAVED and len(m) >= 11:
@@ -310,7 +312,7 @@ def save(s: Session, ps: list, by_id: dict) -> int:
     raise Timeout('-- timeout waiting for STORE')
 
 
-def check_params(s: Session, table: list) -> int:
+def check_params(s: Session, table: list[Param]) -> int:
     ok = 0
     for p in table:
         failures = 0
@@ -377,7 +379,7 @@ def run_params(s: Session, args) -> int:
     return check_params(s, table) if args.check_params else 0
 
 
-def read_midi(d, cfg, ms_if, end: float, pending: list, args):
+def read_midi(d, cfg, ms_if, end: float, pending: list[tuple[bytes, str]], args):
     """`pending` holds (USB-MIDI packets, description) still to send (sent once, then removed). With parameter flags
     in args, runs them and returns the exit code; otherwise reads the log until `end` and returns None."""
     # The audio driver owns both the control and the MIDI interface; detaching
@@ -416,7 +418,7 @@ def main() -> None:
     ap.add_argument('seconds', nargs='?', type=float, default=30.0, help='capture time / deadline (default 30)')
     ap.add_argument('--dfu', action='store_true', help='send the DFU SysEx: the pedal restarts into DFU')
     ap.add_argument('--port', metavar='BUS-PORT',
-                    help='the USB path of the pedal (e.g. 3-3, as in /sys/bus/usb/devices); '
+                    help='the USB path of the pedal (BUS-PORT, as in /sys/bus/usb/devices); '
                          'required when more than one Seed is attached')
     ap.add_argument('--identity', action='store_true', help='send the MIDI Identity Request and print the reply')
     ap.add_argument('--dump', action='store_true', help='print the parameter table with current values')
@@ -435,7 +437,8 @@ def main() -> None:
         pending.append((DFU_PACKETS, 'dfu'))
     end = time.time() + args.seconds
     while time.time() < end:
-        seeds = list(usb.core.find(find_all=True, idVendor=0x0483, idProduct=0x5740))
+        # find_all=True returns an iterator of devices; pyusb's annotation is the union of every mode's result.
+        seeds = list(cast(Iterator[usb.core.Device], usb.core.find(find_all=True, idVendor=0x0483, idProduct=0x5740)))
         if args.port:
             d = next((s for s in seeds if usb_path(s) == args.port), None)
         elif len(seeds) > 1:
