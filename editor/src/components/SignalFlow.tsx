@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
-import { SPACE } from "../knobs";
-import { ALGO_TABS, DELAY_TYPES, pageLabel } from "../layout";
+import { SPACE } from "../controls";
+import { ALGO_TABS, DELAY_TABS, pageLabel } from "../layout";
 import { type Flow, type FlowNode, type Jump, jumpOf, readFlow } from "../signalFlow";
 import { type State, shownParam, shownValue } from "../state";
 import { formatCode } from "../values";
@@ -96,7 +96,7 @@ export function SignalFlow({ s, now, onJump }: Props) {
   );
 
   const diagram = (f: Flow) => {
-    const typeName = DELAY_TYPES[f.delayType];
+    const typeName = pageLabel(DELAY_TABS[f.delayType]);
     const algoLabel = pageLabel(ALGO_TABS[f.algo]);
     const eqNode = (x0: number, x1: number) =>
       node(

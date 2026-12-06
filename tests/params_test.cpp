@@ -119,7 +119,7 @@ TEST(Cc, TwoValueEnumSplitsAt64) {
     EXPECT_EQ(FromCc(d, 64), 1.0f);
 }
 
-TEST(Lookup, NameCcSlotToggle) {
+TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_EQ(FindByName("delay_time"), kDelayTime);
     EXPECT_EQ(FindByName("nope"), -1);
     EXPECT_EQ(FindByCc(17), kDelayTime);
@@ -140,8 +140,33 @@ TEST(Lookup, NameCcSlotToggle) {
     EXPECT_FALSE(IsAssignable(kMidiInChannel));
     EXPECT_TRUE(IsSaveable(kMidiInChannel));
     EXPECT_TRUE(IsSaveable(kPedalAssign));
-    EXPECT_EQ(ToggleParam(1), kDelayType);
-    EXPECT_EQ(ToggleParam(2), kReverbAlgo);
+    EXPECT_EQ(ResolveEnum(kParams[SwitchAssignId(0)].def, kSwitchMaxValues), kDelayMode);
+    EXPECT_EQ(ResolveEnum(kParams[SwitchAssignId(1)].def, kSwitchMaxValues), kDelayType);
+    EXPECT_EQ(ResolveEnum(kParams[SwitchAssignId(2)].def, kSwitchMaxValues), kReverbAlgo);
+    EXPECT_EQ(ResolveEnum(kParams[kFs2Assign].def, kFs2MaxValues), kDelaySos);
+    EXPECT_TRUE(IsEnumAssignable(kEqEnable, kSwitchMaxValues));
+    EXPECT_TRUE(IsEnumAssignable(kDelayMode, kSwitchMaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kOutR, kSwitchMaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kMidiInChannel, kSwitchMaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kKnob1Primary, kSwitchMaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kDelayTime, kSwitchMaxValues));
+    EXPECT_TRUE(IsEnumAssignable(kOutR, kFs2MaxValues));
+    EXPECT_TRUE(IsEnumAssignable(kDelaySosMode, kFs2MaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kReverbGateSync, kFs2MaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kSw1Assign, kFs2MaxValues));
+    EXPECT_EQ(ResolveEnum(kNoParam, kSwitchMaxValues), kNoParam);
+    EXPECT_TRUE(IsSaveable(kDelayType));
+    EXPECT_FALSE(IsSaveable(kBypass));
+    EXPECT_FALSE(IsSaveable(kDelaySos));
+    EXPECT_FALSE(IsAssignable(kDelayType));
+    EXPECT_EQ(SwitchValue(kParams[kEqEnable], 0), 0.0f);
+    EXPECT_EQ(SwitchValue(kParams[kEqEnable], 1), 0.0f);
+    EXPECT_EQ(SwitchValue(kParams[kEqEnable], 2), 1.0f);
+    EXPECT_EQ(SwitchValue(kParams[kDelayType], 0), 0.0f);
+    EXPECT_EQ(SwitchValue(kParams[kDelayType], 1), 1.0f);
+    EXPECT_EQ(SwitchValue(kParams[kDelayType], 2), 2.0f);
+    EXPECT_EQ(CycleValue(kParams[kOutR], 3), 0.0f);
+    EXPECT_EQ(CycleValue(kParams[kOutR], 1), 2.0f);
 }
 
 TEST(Lookup, FactoryLayout) {

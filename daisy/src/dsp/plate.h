@@ -1,7 +1,7 @@
-// The Plate (SW3 Down): a native reverb aiming for the character of the Lexicon 224XL Rich Plate: a figure-8 plate
-// tank under the 224XL's controls. Lengths are 48 kHz samples scaled by SIZE (s = 0.5 + size / 140: 1 at the default
-// 70 %); ms parameters convert with fs, and every read distance stays inside its line's capacity (PlateReadsInRange;
-// the predelay is clamped).
+// The Plate (reverb_algo 0, factory SW3 down): a native reverb aiming for the character of the Lexicon 224XL Rich
+// Plate: a figure-8 plate tank under the 224XL's controls. Lengths are 48 kHz samples scaled by SIZE (s = 0.5 + size /
+// 140: 1 at the default 70 %); ms parameters convert with fs, and every read distance stays inside its line's capacity
+// (PlateReadsInRange; the predelay is clamped).
 //
 // Input: HF BANDWIDTH (6 dB/oct lowpass) into a predelay line, read at PREDELAY x kPlateInGain, then three series
 // allpasses per side (L 45/143/362, R 52/177/302, gain -0.8125 x DIFFUSION / 80 up to 80 %, on to -0.9 at 100 %): a

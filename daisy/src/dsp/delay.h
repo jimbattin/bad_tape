@@ -1,13 +1,12 @@
-// The delay: one line in caller-provided memory (SDRAM on the Seed), read with
-// 4-point Hermite interpolation. Its type (SW2, btctl::DelayType) sets how a time change sounds and which color knob
-// 6 drives. Digital: a time change crossfades from the playing read head to a second one at the new time (kXfadeMs,
-// smoothstep), so the read speed never changes and the pitch never glides; a change during a fade starts the next
-// fade when this one ends. Tape and BBD: a time change glides the read head instead, overdamped over about kGlideS
-// with the read speed held to 1 +- kTapeGlideMaxRate, so the pitch bends like a capstan or a BBD clock changing speed;
-// the tape's wow and flutter offset the read position. The BBD's clock LFO (bbd.h BbdLfo) offsets the read position
-// the same way, on the forward head and the reverse grains, with its depth faded over 150 ms when the type changes. A
-// fade running when the type changes to tape or BBD completes first; a change to digital mid-glide crossfades from
-// where the head is.
+// The delay: one line in caller-provided memory (SDRAM on the Seed), read with 4-point Hermite interpolation. Its type
+// (delay_type, btctl::DelayType) sets how a time change sounds and which color knob 6 drives. Digital: a time change
+// crossfades from the playing read head to a second one at the new time (kXfadeMs, smoothstep), so the read speed never
+// changes and the pitch never glides; a change during a fade starts the next fade when this one ends. Tape and BBD: a
+// time change glides the read head instead, overdamped over about kGlideS with the read speed held to 1 +-
+// kTapeGlideMaxRate, so the pitch bends like a capstan or a BBD clock changing speed; the tape's wow and flutter offset
+// the read position. The BBD's clock LFO (bbd.h BbdLfo) offsets the read position the same way, on the forward head and
+// the reverse grains, with its depth faded over 150 ms when the type changes. A fade running when the type changes to
+// tape or BBD completes first; a change to digital mid-glide crossfades from where the head is.
 // The loop: input (enable ramp) + feedback * forward wet (tape dropouts) -> tape record (saturation, HF loss) -> DC
 // blocker -> bitcrush (crush.h) -> BBD (bbd.h, crossfaded in and out over kXfadeMs when the type changes) -> soft
 // limiter (ceiling 1.0) -> line, so feedback above 100 % self-oscillates and stays bounded. SetTargets sets the tape
@@ -19,24 +18,24 @@
 // Tape and Bbd in ColorInput). Tape wow and flutter stay on the read head as well and also wobble the input (a short
 // line in ColorInput); the BBD's clock LFO stays on the read head only.
 // Reverse (ReverseGrains): the heard wet crossfades between the forward and reverse reads over kXfadeMs (smoothstep);
-// forward skips the grains entirely. The caller decides the direction (the engine keeps the last one while SW1 is
-// off). The SOS head reverses on its own grains over the SOS line, turning around where the head plays (overdub: at 2,
-// one pass newer), then in windows of delay_sos_length capped at SosRevMaxHop (301: 60.05 s; a longer length gets
+// forward skips the grains entirely. The caller decides the direction (the engine keeps the last one while delay_mode
+// is off). The SOS head reverses on its own grains over the SOS line, turning around where the head plays (overdub: at
+// 2, one pass newer), then in windows of delay_sos_length capped at SosRevMaxHop (301: 60.05 s; a longer length gets
 // 60.05 s windows and a shorter first grain, 53 ms at 120 s), the head's delay (501, wobbling) or half the loop
 // (overdub). The SOS line records forward, and the 501 feedback and the overdub keep take the forward head.
 // The ducker (duck.h) scales the main head's wet before the output colors, keyed by the caller's raw input; the loop and
 // the SOS head are never ducked.
 // Sound on sound (delay_sos_mode, delay_sos): a second line (SosLine, caller-provided; 44 MiB of SDRAM on the Seed)
-// records what the loop writes, every sample in every mode, and one more head reads it into the wet, through the
-// same output-only colors as the repeats (bit inversion, tape bump and hiss). delay_sos fades the head in and out
-// over kXfadeMs. 301: the head is delay_sos_length back and plays once. 501: the head is at delay_sos_ratio x the
-// delay time, wobbles and glides like the main head, and feeds back into the loop at the delay feedback. Overdub: the
-// head is delay_sos_length back and the line writes what the loop writes plus delay_sos_feedback x what the head
-// plays (soft limited), so switching on loops the last delay_sos_length and keeps layering. A length, ratio or mode
-// change crossfades the head (a 501 time change on tape or BBD glides it). SW1 off and bypass stop the input, and the
+// records what the loop writes, every sample in every mode, and one more head reads it into the wet, through the same
+// output-only colors as the repeats (bit inversion, tape bump and hiss). delay_sos fades the head in and out over
+// kXfadeMs. 301: the head is delay_sos_length back and plays once. 501: the head is at delay_sos_ratio x the delay
+// time, wobbles and glides like the main head, and feeds back into the loop at the delay feedback. Overdub: the head is
+// delay_sos_length back and the line writes what the loop writes plus delay_sos_feedback x what the head plays (soft
+// limited), so switching on loops the last delay_sos_length and keeps layering. A length, ratio or mode change
+// crossfades the head (a 501 time change on tape or BBD glides it). delay_mode off and bypass stop the input, and the
 // SOS head keeps playing in the last direction. With SOS off and faded out the output is bit-identical to a delay
-// without it. Live, the head runs out of line (ProcessSos); its ramps, smoothers and 501 glide step on the control
-// tick (SosTick), its gains ramp linearly across each tick.
+// without it. Live, the head runs out of line (ProcessSos); its ramps, smoothers and 501 glide step on the control tick
+// (SosTick), its gains ramp linearly across each tick.
 // Every update counts samples (per sample, or every kControlInterval samples), so the output does not depend on how the
 // caller splits its blocks. No libDaisy, no allocation.
 #pragma once
@@ -66,7 +65,7 @@ constexpr size_t kDelayMask = kDelaySamples - 1;
 constexpr float kXfadeMs = 20.0f;       // read-head crossfade on a time change, and the direction crossfade
 constexpr int kRevMaxFade = 2048;       // reverse: longest grain crossfade, samples (kXfadeMs: 1 920 at 96 kHz)
 constexpr long kRevMaxHop = long(kDelaySamples / 2) - 2 * kRevMaxFade;  // reverse: longest window, samples
-constexpr float kEnableRampS = 0.005f;  // input enable (SW1 off, bypass) ramp
+constexpr float kEnableRampS = 0.005f;  // input enable (delay_mode off, bypass) ramp
 constexpr float kDcHz = 10.0f;          // feedback-loop DC blocker corner
 constexpr float kLimitKnee = 0.5f;      // soft limiter: unity below, ceiling 1.0
 constexpr float kTapeGlideMaxRate = 0.5f;  // tape mode: |dDelay/dn| limit, read speed 0.5..1.5
@@ -138,7 +137,7 @@ struct DelayTargets {
     btctl::SosMode sosMode = btctl::SosMode::kOff;
     bool sosOn = false;
     float sosLengthS = 15.0f, sosRatio = 2.5f, sosFeedback = 0.9f, sosLevel = 1.0f;
-    DuckSettings duck;  // The ducker (duck.h): on is the SW2 type's delay_*_duck.
+    DuckSettings duck;  // The ducker (duck.h): on is the delay type's delay_*_duck.
 };
 
 // A settings field and the parameter whose smoothMs it smooths with.
@@ -582,7 +581,7 @@ private:
                 sosStep_ = 0.0f;
             }
         }
-        float heard = s;  // the SOS wet: the forward head, or crossfaded to the reverse grains by SW1's ramp
+        float heard = s;  // the SOS wet: the forward head, or crossfaded to the reverse grains by the delay_mode ramp
         if (IsPositive(r)) {
             // Fresh grains turn around where the head plays (overdub: at 2, the same loop position one pass newer,
             // which keeps the grains on the loop's grid).
@@ -705,7 +704,7 @@ private:
     Ducker duck_;                   // the main wet's ducker (duck.h)
     Line tapeLine_;                 // its wow line, in tapeBuf_
     float tapeBuf_[kTapeInputLine];
-    // The BBD stage (SW2 down).
+    // The BBD stage (delay_type BBD).
     Bbd bbd_;
     BbdSettings bbdT_;
     Smoother bbdS_[std::size(kBbdSmooth)];  // at the control rate
@@ -724,7 +723,7 @@ private:
     float sosMax_ = 5.0f;         // sosN_ - 3: the deepest SOS read
     btctl::SosMode sosMode_ = btctl::SosMode::kOff;  // the last mode other than off
     float sosOnT_ = 0.0f, m501T_ = 0.0f, mOdT_ = 0.0f, sosLevelT_ = 1.0f, sosFbT_ = 0.9f, sosTargetD_ = 2.0f;
-    ReverseGrains sosGrains_;  // the SOS head's reverse read (SW1 down)
+    ReverseGrains sosGrains_;  // the SOS head's reverse read (delay_mode reverse)
     long sosRevMaxHop_ = 1;    // SosRevMaxHop(sosN_)
     bool sosJump_ = false;    // a mode change: the head crossfades even where it would glide
     bool sosGlides_ = false;  // 501 on tape or BBD

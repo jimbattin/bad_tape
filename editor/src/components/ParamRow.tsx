@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import type { ControlMark } from "../controls";
 import type { ParamInfo } from "../protocol";
 import type { SavedEntry } from "../state";
 import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, normToCode } from "../values";
@@ -22,10 +23,8 @@ export interface ParamRowProps {
   menu?: boolean;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
-  /** The knob (1-6) whose primary drives this parameter, if any. */
-  knob?: number;
-  /** On the expression pedal slot (pedal_assign; a BurningBungalow). */
-  pedal?: boolean;
+  /** The control that owns this parameter (controls.ts controlMark), if any. */
+  control?: ControlMark;
   /** The current code; undefined until the pedal has reported it. */
   code: number | undefined;
   /** The code the pedal powers up with: the saved value, else the factory default. */
@@ -45,22 +44,28 @@ const knobTitle = (k: number): string =>
   `On knob ${k} (what you see is what you get): a value set here holds until the knob moves more than 3 %; at power-up the knob sets it`;
 const PEDAL_TITLE =
   "On the expression pedal (what you see is what you get): a value set here holds until the pedal moves more than 3 %; at power-up the pedal sets it";
+const switchTitle = (t: number): string =>
+  `On SW${t} (what you see is what you get): a value set here holds until the switch changes position; at power-up the switch sets it`;
 
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** One saveable parameter on one line: lamp, name, control, current, factory and saved values, memory buttons. */
+/** One saveable parameter on one line: edited lamp, name, control, current, factory and saved values, memory buttons. */
 export function ParamRow(p: ParamRowProps) {
-  const { info, code, saved, enabled, knob } = p;
+  const { info, code, saved, enabled, control } = p;
   const badge =
-    knob !== undefined
-      ? { text: `K${knob}`, title: knobTitle(knob) }
-      : p.pedal
+    control?.kind === "knob"
+      ? { text: `K${control.n}`, title: knobTitle(control.n) }
+      : control?.kind === "pedal"
         ? { text: "Pedal", title: PEDAL_TITLE }
-        : p.link
-          ? { text: "Space", title: LINK_TITLE }
-          : null;
-  const onKnob = knob !== undefined || p.pedal === true;
+        : control?.kind === "switch"
+          ? { text: `SW${control.n}`, title: switchTitle(control.n) }
+          : p.link
+            ? { text: "Space", title: LINK_TITLE }
+            : null;
+  const onControl = control !== undefined;
   const edited = code !== undefined && code !== p.powerUp;
+  // Amber only when the value differs from the power-up value; a control's parameter is the control's, never edited.
+  const showEdited = edited && !onControl;
   const text =
     p.format ??
     (p.mask
@@ -76,9 +81,10 @@ export function ParamRow(p: ParamRowProps) {
   const off = !enabled || code === undefined;
   return (
     <div class="row">
-      <Lamp color={onKnob ? null : edited ? "amber" : "green"} />
+      <span>{showEdited && <Lamp color="amber" />}</span>
       <span class="row-label" title={info.name}>
         <span class="row-name">{p.label}</span>
+        {showEdited && <span class="visually-hidden"> (edited)</span>}
         {badge && (
           <span class="badge" title={badge.title}>
             {badge.text}
@@ -136,7 +142,7 @@ export function ParamRow(p: ParamRowProps) {
           type="button"
           class="btn small"
           title="Save the current value as the power-up value"
-          disabled={!enabled || !edited || onKnob}
+          disabled={!enabled || !edited || onControl}
           onClick={p.onSave}
         >
           Save
@@ -145,7 +151,7 @@ export function ParamRow(p: ParamRowProps) {
           type="button"
           class="btn small"
           title="Back to the power-up value"
-          disabled={!enabled || !edited || onKnob}
+          disabled={!enabled || !edited || onControl}
           onClick={p.onRecallSaved}
         >
           ↺ Saved

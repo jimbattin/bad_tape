@@ -8,7 +8,7 @@ export const MIDI_DOC = readFileSync(new URL("../../../docs/MIDI.md", import.met
 export interface DocParam {
   min: number;
   max: number;
-  /** The Control column; "" for none. */
+  /** The Factory control column; "" for none. */
   control: string;
 }
 
@@ -17,7 +17,7 @@ export function docParams(): Map<string, DocParam> {
   const rows = new Map<string, DocParam>();
   for (const line of MIDI_DOC.split("\n")) {
     const c = line.split("|");
-    // |Id|`name`|Unit|Min|Max|Default|Taper|Control|CC|Smoothing ms|Group|
+    // |Id|`name`|Unit|Min|Max|Default|Taper|Factory control|CC|Smoothing ms|Group|
     if (c.length === 13 && /^\d+$/.test(c[1]!))
       rows.set(c[2]!.replaceAll("`", ""), { min: Number(c[4]), max: Number(c[5]), control: c[8]! });
   }

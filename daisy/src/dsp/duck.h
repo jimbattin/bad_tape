@@ -20,7 +20,7 @@ constexpr float kDuckEnvReleaseS = 0.1f;  // the key follower's release time con
 constexpr float kDuckHystDb = 3.0f;       // ducking holds until the key is this far below the threshold
 constexpr float kDuckMinSpanDb = 1.0f;    // the ramps' rates are those of a depth of at least this
 
-// delay_duck_threshold (dBFS), delay_duck_depth (dB, <= 0), delay_duck_release (ms); on: the SW2 type's delay_*_duck
+// delay_duck_threshold (dBFS), delay_duck_depth (dB, <= 0), delay_duck_release (ms); on: the delay type's delay_*_duck
 // (Engine::UpdateTargets resolves it).
 struct DuckSettings {
     bool on = false;

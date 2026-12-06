@@ -1,7 +1,7 @@
-// The digital type's knob 6 color (SW2 up, dsp/crush.h) through btdsp::Engine and on its own: the bitcrush staircase
-// with the open option off and on, open letting the hold alias, clock following the delay time, bit inversion without
-// DC falling silent with the repeats, wrap folding an overload to the other rail, the bit depth's hysteresis, and
-// delay_crush_scope all crushing the dry and the reverb's input while the loop stays clean.
+// The digital type's knob 6 color (delay_type 2, dsp/crush.h) through btdsp::Engine and on its own: the bitcrush
+// staircase with the open option off and on, open letting the hold alias, clock following the delay time, bit inversion
+// without DC falling silent with the repeats, wrap folding an overload to the other rail, the bit depth's hysteresis,
+// and delay_crush_scope all crushing the dry and the reverb's input while the loop stays clean.
 #include <gtest/gtest.h>
 
 #include <algorithm>

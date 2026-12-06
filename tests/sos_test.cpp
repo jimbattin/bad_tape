@@ -1,6 +1,6 @@
-// Sound on sound (dsp/delay.h) through btdsp::Engine: the 301 head plays once at delay_sos_length, the 501 head
-// repeats at delay_sos_ratio x the delay time through the delay feedback, overdub keeps delay_sos_feedback of the loop
-// per pass without the main head echoing it, and SOS off leaves the output bit-identical. Reverse (SW1 down): the 301
+// Sound on sound (dsp/delay.h) through btdsp::Engine: the 301 head plays once at delay_sos_length, the 501 head repeats
+// at delay_sos_ratio x the delay time through the delay feedback, overdub keeps delay_sos_feedback of the loop per pass
+// without the main head echoing it, and SOS off leaves the output bit-identical. Reverse (delay_mode reverse): the 301
 // head turns around where it plays, overdub plays its loop backwards, and the 301 window is capped by the line.
 #include <gtest/gtest.h>
 

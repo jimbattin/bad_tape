@@ -23,6 +23,9 @@ namespace btparam {
 
 // kAudio: an offset exponential like an A-taper pot, min + (max - min) * (32^n - 1) / 31; 15 % of the range at n = 0.5.
 enum class Taper : uint8_t { kLinear = 0, kLog = 1, kEnum = 2, kAudio = 3 };
+// The factory control: the control that drives a parameter out of the box (SW1-SW3 and the FS2 tap through the
+// defaults of sw1_assign-sw3_assign and fs2_assign; FS1 is always bypass). It feeds the PARAM record, the docs and
+// IsAssignable; nothing reads it to wire a control.
 enum class Control : uint8_t { kNone = 0, kSw1 = 1, kSw2 = 2, kSw3 = 3, kFs1 = 4, kFs2 = 5 };
 enum class Group : uint8_t {
     kGlobal = 0, kDelay = 1, kHall = 2, kPlate = 3, kCanyon = 4, kEq = 5, kKnobs = 6, kMidi = 7
@@ -35,7 +38,7 @@ struct ParamDef {
     float min, max, def;
     Taper taper;
     float smoothMs;  // one-pole time constant DSP stages apply (btdsp::Smoother); 0 = the stage handles changes itself
-    Control control;
+    Control control;  // the factory control (Control)
     uint8_t cc;  // 0 = no CC
     Group group;
 };
@@ -70,6 +73,7 @@ enum ParamId : uint8_t {
     kPedalAssign, kMidiInChannel, kOutR,
     kDelayBbdDuck, kDelayTapeDuck, kDelayCrushDuck, kDelayDuckThreshold, kDelayDuckDepth, kDelayDuckRelease,
     kPlateGate, kHallGate, kCanyonGate, kReverbGateThreshold, kReverbGateHold, kReverbGateRelease, kReverbGateSync,
+    kSw1Assign, kSw2Assign, kSw3Assign, kFs2Assign,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -88,7 +92,7 @@ inline constexpr ParamDef kParams[] = {
     //id                     name                      unit             min   max    def     taper ms control cc group
     {kBypass,               "bypass",                 "0 off, 1 on",   0,    1,     0,      E, 0,  F1, 25, Gl},
     {kDelayMode,            "delay_mode",             "0 reverse, 1 off, 2 forward", 0, 2, 2, E, 0, S1, 22, De},
-    // The reverb's input (btctl::Routing): MIDI only since SW2 selects the delay type; the default is the delay mix.
+    // The reverb's input (btctl::Routing), no factory control; the default is the delay mix.
     {kRouting,              "routing",                "0 wet, 1 mix, 2 dry", 0, 2,  1,      E, 0,  N_, 0,  Gl},
     {kReverbAlgo,           "reverb_algo",            "0 plate, 1 hall, 2 canyon", 0, 2, 1, E, 0,  S3, 24, Gl},
     {kDelayMix,             "delay_mix",              "%",             0,    100,   50,     L, 20, N_, 14, De},
@@ -182,14 +186,15 @@ inline constexpr ParamDef kParams[] = {
     {kEqMidQ2,              "eq_mid_q_2",             "Q",             0.4f, 8,     1,      G, 20, N_, 0,  Eq},
     {kEqMidGain2,           "eq_mid_gain_2",          "dB",            -12,  12,    0,      L, 20, N_, 0,  Eq},
 
-    // The bitcrush color (SW2 up, knob 6, dsp/crush.h): drive and hold rate at knob 6 fully clockwise (drive scales
-    // in from fully counter-clockwise); the anti-alias and anti-imaging cutoffs as fractions of the current hold rate.
+    // The bitcrush color (delay_type digital, knob 6, dsp/crush.h): drive and hold rate at knob 6 fully clockwise
+    // (drive scales in from fully counter-clockwise); the anti-alias and anti-imaging cutoffs as fractions of the
+    // current hold rate.
     {kDelayCrushDrive,      "delay_crush_drive",      "dB",            0,    24,    12,     L, 20, N_, 0,  De},
     {kDelayCrushRate,       "delay_crush_rate",       "Hz",            1000, 16000, 1000,   G, 20, N_, 0,  De},
     {kDelayCrushAa,         "delay_crush_aa",         "x hold rate",   0.25f, 1,    0.4f,   L, 20, N_, 0,  De},
     {kDelayCrushTone,       "delay_crush_tone",       "x hold rate",   0.1f, 0.5f,  0.4f,   L, 20, N_, 0,  De},
 
-    // The tape color (SW2 middle, knob 6, dsp/tape.h): each value is the effect at full tape age (knob 6 fully
+    // The tape color (delay_type tape, knob 6, dsp/tape.h): each value is the effect at full tape age (knob 6 fully
     // clockwise); age scales them all in from nothing fully counter-clockwise.
     {kDelayTapeWow,         "delay_tape_wow",         "ms",            0,    5,     2,      L, 20, N_, 0,  De},
     {kDelayTapeFlutter,     "delay_tape_flutter",     "ms",            0,    0.5f,  0.1f,   L, 20, N_, 0,  De},
@@ -207,19 +212,20 @@ inline constexpr ParamDef kParams[] = {
     {kPlateSpace,           "plate_space",            "%",             0,    100,   50,     L, 0,  N_, 20, Pl},
     {kCanyonSpace,          "canyon_space",           "%",             0,    100,   50,     L, 0,  N_, 21, Ca},
 
-    // SW2: the delay's character (btctl::DelayType).
+    // delay_type: the delay's character (btctl::DelayType; factory SW2).
     {kDelayType,            "delay_type",             "0 bbd, 1 tape, 2 digital", 0, 2, 1,  E, 0,  S2, 23, De},
-    // The bucket brigade (SW2 down, knob 6, dsp/bbd.h): its clock is delay_bbd_stages / (2 x the delay time); knob 6
-    // fully clockwise multiplies the clock by delay_bbd_clock, raises the drive by delay_bbd_drive and the noise to
-    // delay_bbd_noise (a tenth of it fully counter-clockwise). The filters stay at delay_bbd_tone.
+    // The bucket brigade (delay_type BBD, knob 6, dsp/bbd.h): its clock is delay_bbd_stages / (2 x the delay time);
+    // knob 6 fully clockwise multiplies the clock by delay_bbd_clock, raises the drive by delay_bbd_drive and the noise
+    // to delay_bbd_noise (a tenth of it fully counter-clockwise). The filters stay at delay_bbd_tone.
     {kDelayBbdStages,       "delay_bbd_stages",       "stages",        1024, 32768, 16384,  G, 20, N_, 0,  De},
     {kDelayBbdTone,         "delay_bbd_tone",         "Hz",            1000, 12000, 4000,   G, 20, N_, 0,  De},
     {kDelayBbdDrive,        "delay_bbd_drive",        "dB",            0,    24,    12,     L, 20, N_, 0,  De},
     {kDelayBbdNoise,        "delay_bbd_noise",        "dBFS RMS",      -90,  -40,   -60,    L, 20, N_, 0,  De},
     {kDelayBbdClock,        "delay_bbd_clock",        "x clock",       0.05f, 1,    0.25f,  G, 20, N_, 0,  De},
-    // The BBD's clock LFO (SW2 down, dsp/bbd.h BbdLfo), after the Deluxe Memory Man: a triangle at delay_bbd_mod_rate
-    // swings the clock by +-delay_bbd_mod_depth, so the delay by d / (1 +- depth) and the repeats bend sharp and flat.
-    // It doesn't depend on knob 6; the depth's 150 ms smoothing also fades it in and out on an SW2 change.
+    // The BBD's clock LFO (delay_type BBD, dsp/bbd.h BbdLfo), after the Deluxe Memory Man: a triangle at
+    // delay_bbd_mod_rate swings the clock by +-delay_bbd_mod_depth, so the delay by d / (1 +- depth) and the repeats
+    // bend sharp and flat. It doesn't depend on knob 6; the depth's 150 ms smoothing also fades it in and out on a
+    // delay_type change.
     {kDelayBbdModRate,      "delay_bbd_mod_rate",     "Hz",            0.1f, 10,    0.2f,   G, 0,  N_, 0,  De},
     {kDelayBbdModDepth,     "delay_bbd_mod_depth",    "% clock",       0,    25,    0.5f,   L, 150, N_, 0,  De},
 
@@ -240,27 +246,27 @@ inline constexpr ParamDef kParams[] = {
     {kKnob5Secondary,       "knob_5_secondary",       "param id (255 = none)", 0, kNoParam, kNoParam,       E, 0, N_, 0, Kn},
     {kKnob6Secondary,       "knob_6_secondary",       "param id (255 = none)", 0, kNoParam, kNoParam,       E, 0, N_, 0, Kn},
 
-    // The digital color's options (SW2 up, knob 6, dsp/crush.h): what knob 6 does besides the hold rate, bit depth
-    // and drive. open: the anti-alias and anti-imaging filters open as knob 6 turns, to a bare sample-and-hold fully
-    // clockwise. clock: delay_crush_rate is the hold rate at a 1 s delay, scaled by 1 s / delay_time. wrap: overload
-    // wraps to the opposite rail instead of clipping. bits: bit inversion after the crush, never fed back (on the wet
-    // output with delay_crush_scope repeats, on the crushed input with all): the bits of delay_crush_mask (bit 7 = the
-    // MSB) inverted in an 8-bit word, mixed in with knob 6.
+    // The digital color's options (delay_type digital, knob 6, dsp/crush.h): what knob 6 does besides the hold rate,
+    // bit depth and drive. open: the anti-alias and anti-imaging filters open as knob 6 turns, to a bare
+    // sample-and-hold fully clockwise. clock: delay_crush_rate is the hold rate at a 1 s delay, scaled by
+    // 1 s / delay_time. wrap: overload wraps to the opposite rail instead of clipping. bits: bit inversion after the
+    // crush, never fed back (on the wet output with delay_crush_scope repeats, on the crushed input with all): the bits
+    // of delay_crush_mask (bit 7 = the MSB) inverted in an 8-bit word, mixed in with knob 6.
     {kDelayCrushOpen,       "delay_crush_open",       "0 off, 1 on",   0,    1,     1,      E, 20, N_, 0,  De},
     {kDelayCrushClock,      "delay_crush_clock",      "0 off, 1 on",   0,    1,     0,      E, 20, N_, 0,  De},
     {kDelayCrushWrap,       "delay_crush_wrap",       "0 off, 1 on",   0,    1,     1,      E, 20, N_, 0,  De},
     {kDelayCrushBits,       "delay_crush_bits",       "0 off, 1 on",   0,    1,     0,      E, 20, N_, 0,  De},
     {kDelayCrushMask,       "delay_crush_mask",       "bit mask (bit 7 = MSB)", 0, 255, 12, E, 0, N_, 0, De},
-    // Where the digital color (SW2 up, knob 6) sits: repeats, in the feedback loop, so each repeat is crushed again;
-    // all, on the chain's input (after a pre EQ), so the dry, the repeats (once: the loop stays clean) and every reverb
-    // input are crushed. Bypass passes the raw input either way.
+    // Where the digital color (delay_type digital, knob 6) sits: repeats, in the feedback loop, so each repeat is
+    // crushed again; all, on the chain's input (after a pre EQ), so the dry, the repeats (once: the loop stays clean)
+    // and every reverb input are crushed. Bypass passes the raw input either way.
     {kDelayCrushScope,      "delay_crush_scope",      "0 repeats, 1 all", 0, 1,     0,      E, 20, N_, 0,  De},
-    // Where the tape color (SW2 middle, knob 6) sits: repeats, in the feedback loop (bump and hiss on the wet output),
-    // so each repeat is colored again; all, on the chain's input (after a pre EQ), so the dry, the repeats (once: the
-    // loop stays clean) and every reverb input are colored. Wow and flutter stay on the repeats either way and also
-    // wobble the input in all. Bypass passes the raw input either way.
+    // Where the tape color (delay_type tape, knob 6) sits: repeats, in the feedback loop (bump and hiss on the wet
+    // output), so each repeat is colored again; all, on the chain's input (after a pre EQ), so the dry, the repeats
+    // (once: the loop stays clean) and every reverb input are colored. Wow and flutter stay on the repeats either way
+    // and also wobble the input in all. Bypass passes the raw input either way.
     {kDelayTapeScope,       "delay_tape_scope",       "0 repeats, 1 all", 0, 1,     0,      E, 20, N_, 0,  De},
-    // The same for the bucket brigade (SW2 down, knob 6); its clock LFO stays on the repeats.
+    // The same for the bucket brigade (delay_type BBD, knob 6); its clock LFO stays on the repeats.
     {kDelayBbdScope,        "delay_bbd_scope",        "0 repeats, 1 all", 0, 1,     0,      E, 20, N_, 0,  De},
 
     // The EQ's third bell (see the EQ block above).
@@ -269,9 +275,9 @@ inline constexpr ParamDef kParams[] = {
     {kEqMidQ3,              "eq_mid_q_3",             "Q",             0.4f, 8,     1,      G, 20, N_, 0,  Eq},
 
     // Sound on sound (dsp/delay.h): a second, long line beside the delay's, read by one more head into the delay's
-    // wet. delay_sos_mode picks what that head is (btctl::SosMode); delay_sos switches it on and off (FS2 tap, CC 26).
-    // 301: a head delay_sos_length back, played once. 501: a head at delay_sos_ratio x the delay time, fed back into
-    // the delay loop at the delay feedback. overdub: the line keeps delay_sos_feedback of what it played
+    // wet. delay_sos_mode picks what that head is (btctl::SosMode); delay_sos switches it on and off (the factory FS2
+    // tap, CC 26). 301: a head delay_sos_length back, played once. 501: a head at delay_sos_ratio x the delay time, fed
+    // back into the delay loop at the delay feedback. overdub: the line keeps delay_sos_feedback of what it played
     // delay_sos_length ago under the new input. delay_sos_level is the head's output level.
     {kDelaySosMode,         "delay_sos_mode",         "0 off, 1 301, 2 501, 3 overdub", 0, 3, 1, E, 0, N_, 0, De},
     {kDelaySos,             "delay_sos",              "0 off, 1 on",   0,    1,     0,      E, 0,  F2, 26, De},
@@ -286,13 +292,14 @@ inline constexpr ParamDef kParams[] = {
     // MIDI IN (BurningBungalow's TRS jack): the channel its CC and NRPN are taken on, 0 = every channel (omni). USB
     // MIDI is always omni. Ignored on a HotHouse.
     {kMidiInChannel,        "midi_in_channel",        "0 omni, 1-16 channel", 0, 16, 0,       E, 0,  N_, 0,  Mi},
-    // OUT R, the right output jack (btctl::OutR; MIDI and editor only): left, a copy of OUT L (the default); reverb wet,
+    // OUT R, the right output jack (btctl::OutR; no factory control): left, a copy of OUT L (the default); reverb wet,
     // the reverb's 100 % wet (its input still follows routing), after neither knob 2 nor a post EQ; delay wet, the delay's
     // 100 % wet, before the mixes and a post EQ; dry, the raw input (no EQ, no input colors). A change crossfades.
     {kOutR,                 "out_r",                  "0 left, 1 reverb wet, 2 delay wet, 3 dry", 0, 3, 0, E, 0, N_, 0, Gl},
     // Ducking (dsp/duck.h): the delay's wet (the repeats; never the loop or the SOS head) turned down by
     // delay_duck_depth while the raw input is above delay_duck_threshold, recovering over delay_duck_release once it
-    // falls 3 dB below. One switch per delay type (the SW2 type's applies); threshold, depth and release are shared.
+    // falls 3 dB below. One switch per delay type (the one delay_type selects applies); threshold, depth and release
+    // are shared.
     {kDelayBbdDuck,         "delay_bbd_duck",         "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  De},
     {kDelayTapeDuck,        "delay_tape_duck",        "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  De},
     {kDelayCrushDuck,       "delay_crush_duck",       "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  De},
@@ -304,7 +311,8 @@ inline constexpr ParamDef kParams[] = {
     // reverb_gate_threshold, stays open reverb_gate_hold after the input last did (until it falls 3 dB below the
     // threshold), then closes to silence over reverb_gate_release. reverb_gate_sync 1-32 replaces the hold with that
     // many sixteenths of the MIDI clock's beat (USB or MIDI IN; the last measured tempo is kept when the clock stops;
-    // the ms hold until a clock has been measured). One switch per algorithm (SW3's applies); the rest is shared.
+    // the ms hold until a clock has been measured). One switch per algorithm (reverb_algo's applies); the rest is
+    // shared.
     {kPlateGate,            "plate_gate",             "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Pl},
     {kHallGate,             "hall_gate",              "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ha},
     {kCanyonGate,           "canyon_gate",            "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ca},
@@ -312,6 +320,14 @@ inline constexpr ParamDef kParams[] = {
     {kReverbGateHold,       "reverb_gate_hold",       "ms",            10,   2000,  300,    G, 0,  N_, 0,  Gl},
     {kReverbGateRelease,    "reverb_gate_release",    "ms",            5,    500,   20,     G, 0,  N_, 0,  Gl},
     {kReverbGateSync,       "reverb_gate_sync",       "0 off, 1-32 sixteenths", 0, 32, 0,   E, 0,  N_, 0,  Gl},
+    // The switch and footswitch assignments (param_store.h): the parameter SW1-SW3 set from their position (an enum
+    // with 2 or 3 values) and the one an FS2 tap steps (an enum with 2-5 values); 255 or anything else = none.
+    // Factory: delay_mode, delay_type, reverb_algo and delay_sos (FactoryAssignmentsMatch ties them to
+    // ParamDef::control).
+    {kSw1Assign,            "sw1_assign",             "param id (255 = none)", 0, kNoParam, kDelayMode,     E, 0, N_, 0, Kn},
+    {kSw2Assign,            "sw2_assign",             "param id (255 = none)", 0, kNoParam, kDelayType,     E, 0, N_, 0, Kn},
+    {kSw3Assign,            "sw3_assign",             "param id (255 = none)", 0, kNoParam, kReverbAlgo,    E, 0, N_, 0, Kn},
+    {kFs2Assign,            "fs2_assign",             "param id (255 = none)", 0, kNoParam, kDelaySos,      E, 0, N_, 0, Kn},
 };
 // clang-format on
 }  // namespace detail
@@ -375,8 +391,35 @@ inline int FindByCc(uint8_t cc) {
     return -1;
 }
 
-// The parameter toggle t (0-2: SW1-SW3) sets.
-inline int ToggleParam(int t) { return t == 0 ? kDelayMode : t == 1 ? kDelayType : kReverbAlgo; }
+constexpr int kSwitches = 3;  // SW1-SW3
+constexpr int kSwitchMaxValues = 3, kFs2MaxValues = 5;
+// The assignment parameter of switch t (0-2: SW1-SW3).
+constexpr uint8_t SwitchAssignId(int t) { return uint8_t(kSw1Assign + t); }
+// An enum's number of values (max - min + 1); 0 for other tapers.
+constexpr int EnumValues(const ParamDef& d) { return d.taper == Taper::kEnum ? int(d.max - d.min) + 1 : 0; }
+// A switch can drive an enum with 2-3 values (kSwitchMaxValues), FS2's tap one with 2-5 (kFs2MaxValues).
+constexpr bool IsEnumAssignable(uint8_t id, int maxValues) {
+    return id < kParamCount && EnumValues(kParams[id]) >= 2 && EnumValues(kParams[id]) <= maxValues;
+}
+// The parameter a switch / FS2 assignment value drives, or kNoParam.
+inline uint8_t ResolveEnum(float assignment, int maxValues) {
+    const long v = std::lround(assignment);
+    return v >= 0 && v < kParamCount && IsEnumAssignable(uint8_t(v), maxValues) ? uint8_t(v) : kNoParam;
+}
+// The assignments' defaults are the parameters whose factory control is that switch or FS2.
+constexpr bool FactoryAssignmentsMatch() {
+    for (int t = 0; t < kSwitches; ++t)
+        if (kParams[int(kParams[SwitchAssignId(t)].def)].control != Control(int(Control::kSw1) + t)) return false;
+    return kParams[int(kParams[kFs2Assign].def)].control == Control::kFs2;
+}
+static_assert(FactoryAssignmentsMatch(), "sw*_assign / fs2_assign defaults and ParamDef::control disagree");
+// The value switch position pos (0 down, 1 middle, 2 up) gives d: 3 values down/middle/up = min/min+1/max;
+// 2 values up = max, middle and down = min.
+inline float SwitchValue(const ParamDef& d, uint8_t pos) {
+    return EnumValues(d) == 3 ? Clamp(d, d.min + float(pos)) : pos == 2 ? d.max : d.min;
+}
+// An FS2 tap's next value of d after v: v + 1, from max back to min.
+inline float CycleValue(const ParamDef& d, float v) { return v + 1.0f > d.max ? d.min : v + 1.0f; }
 
 // Slot s: 0-5 primary of knob s+1, 6-11 FS2 secondary of knob s-5, 12 the expression pedal.
 constexpr int kKnobs = 6, kKnobSlots = 12, kPedalSlot = 12, kSlots = 13;
@@ -397,17 +440,20 @@ inline bool IsSpace(uint8_t id) { return id == kHallSpace || id == kPlateSpace |
 inline uint8_t SpaceParam(btctl::Algo a) {
     return a == btctl::Algo::kPlate ? kPlateSpace : a == btctl::Algo::kCanyon ? kCanyonSpace : kHallSpace;
 }
-// Not on a switch or footswitch: the parameter has a saved power-up value (saved_store.h).
-constexpr bool IsSaveable(uint8_t id) { return id < kParamCount && kParams[id].control == Control::kNone; }
+// Saveable (saved_store.h): every parameter but bypass and delay_sos, live on/off states that must power up off. A
+// switch's parameter is saveable; the switch replaces its value at power-up.
+constexpr bool IsSaveable(uint8_t id) { return id < kParamCount && id != kBypass && id != kDelaySos; }
 // The number of saveable parameters (SAVED END's count; the longest SAVE).
 constexpr int kSaveableCount = [] {
     int n = 0;
     for (uint8_t id = 0; id < kParamCount; ++id) n += IsSaveable(id);
     return n;
 }();
-// Saveable, not an assignment and not MIDI setup.
+// A knob or pedal slot can drive it: no factory control (a knob sweeping delay_mode, delay_type, reverb_algo, bypass or
+// delay_sos would step through modes; those belong on the switches and the FS2 tap), not an assignment, not MIDI setup.
 constexpr bool IsAssignable(uint8_t id) {
-    return IsSaveable(id) && kParams[id].group != Group::kKnobs && kParams[id].group != Group::kMidi;
+    return id < kParamCount && kParams[id].control == Control::kNone && kParams[id].group != Group::kKnobs &&
+           kParams[id].group != Group::kMidi;
 }
 // The parameter an assignment value drives while `active` is the reverb algorithm, or kNoParam.
 inline uint8_t ResolveSlot(float assignment, btctl::Algo active) {

@@ -6,8 +6,8 @@
 // where it takes the mixed output (tails included). A placement change fades the EQ out, moves it on a chunk boundary
 // and fades it back in.
 //
-// Delay (delay.h): delay_type (SW2) picks its character and delay_color (knob 6, 0 none .. 100 % full) colors it:
-// BBD (bbd.h: compander, clocked sample-and-hold, filters, overload, noise; its base character stays at 0; and a
+// Delay (delay.h): delay_type (factory SW2) picks its character and delay_color (knob 6, 0 none .. 100 % full) colors
+// it: BBD (bbd.h: compander, clocked sample-and-hold, filters, overload, noise; its base character stays at 0; and a
 // triangle clock LFO (delay_bbd_mod_rate, delay_bbd_mod_depth) that bends the pitch regardless of color), tape (tape.h:
 // wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts) or digital (crush.h: bitcrush). Each color
 // sits in the feedback loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats (the
@@ -17,28 +17,28 @@
 // time, and the SOS head backwards (delay.h); forward and reverse crossfade at a switch. delay_mode off stops recording
 // new input while the repeats ring out in the last direction (the reverb keeps its input). Sound on sound
 // (delay_sos_mode, delay_sos) adds one more head on a long second line (delay.h) into the delay's wet. Ducking
-// (delay_bbd_duck, delay_tape_duck, delay_crush_duck for the SW2 type; delay_duck_threshold, _depth, _release) turns the
-// delay's wet down while the raw input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the reverb's
-// input and bypass tails all take the ducked wet.
+// (delay_bbd_duck, delay_tape_duck, delay_crush_duck for the delay type; delay_duck_threshold, _depth, _release) turns
+// the delay's wet down while the raw input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the
+// reverb's input and bypass tails all take the ducked wet.
 //
-// Mixes: the delay mixed by delay_mix, then the reverb SW3 selects (reverb_algo: plate.h, hall.h or canyon.h) mixed by
+// Mixes: the delay mixed by delay_mix, then the reverb reverb_algo selects (plate.h, hall.h or canyon.h) mixed by
 // reverb_mix. Both are equal-power: sqrt(1 - t) dry + sqrt(t) wet, t = delay_mix for knob 1 and t = reverb_mix ^
 // kReverbMixExp for knob 2 (dry and wet equal at reverb_mix 75 %); the gains (not t) are smoothed; 0 % and 100 % target
 // exactly 1 and 0. The reverb runs at kReverbRate (half the chain's rate) inside a half-band decimator and interpolator
 // (halfband.h HalfRateReverb); its wet is kReverbFold * (L + R) back at the chain's rate. The gate (gate.h; plate_gate,
-// hall_gate, canyon_gate for the SW3 algorithm; reverb_gate_threshold, _hold, _release, _sync) silences that wet after
-// the reverb (the tank rings on underneath) once the raw input has stayed below the threshold for the hold; knob 2's
-// wet, OUT R's reverb wet and the bypass tail all take the gated wet.
+// hall_gate, canyon_gate for the reverb_algo algorithm; reverb_gate_threshold, _hold, _release, _sync) silences that
+// wet after the reverb (the tank rings on underneath) once the raw input has stayed below the threshold for the hold;
+// knob 2's wet, OUT R's reverb wet and the bypass tail all take the gated wet.
 //
-// Routing (MIDI only) selects the reverb's input with a kRouteRampS crossfade: the delay's 100 % wet, the delay mix
+// Routing selects the reverb's input with a kRouteRampS crossfade: the delay's 100 % wet, the delay mix
 // (default) or the dry input (through the EQ when pre, and the input colors).
 //
-// OUT R (out_r, MIDI and editor only) with a kRouteRampS crossfade: a copy of OUT L (default); the reverb's 100 % wet
+// OUT R (out_r) with a kRouteRampS crossfade: a copy of OUT L (default); the reverb's 100 % wet
 // (its input still follows routing), after neither knob 2 nor a post EQ; the delay's 100 % wet, before the mixes and a
 // post EQ; or the raw input (no EQ, no input colors). Bypass does not change it: the wets carry the spilling tails.
 //
-// SW3 switch: the three algorithms share one pool (reverb_pool.h), which the engine owns: it zeroes it at Init, and an
-// SW3 change ramps the reverb's input and wet down over kAlgoFadeSamples, zeroes the pool in slices of
+// Algorithm switch: the three algorithms share one pool (reverb_pool.h), which the engine owns: it zeroes it at Init,
+// and a reverb_algo change ramps the reverb's input and wet down over kAlgoFadeSamples, zeroes the pool in slices of
 // kPoolClearPerSample floats per sample (kAlgoClearSamples, the wet silent; the old tail is lost), swaps the algorithm
 // (Reset, Snap) and ramps both back up (the new algorithm's input starts from 0, so a running signal does not enter it
 // as a step). Returning to the running algorithm during the fade-out ramps straight back up with no clear; a change
@@ -73,9 +73,9 @@ constexpr float kReverbMixExp = 2.4094208f;  // ln 0.5 / ln 0.75: reverb_mix 75 
 
 class Engine {
 public:
-    static constexpr int kAlgoFadeSamples = int(0.02f * kSampleRate);  // SW3: the wet's ramp down and back up (20 ms)
-    static constexpr size_t kPoolClearPerSample = 64;  // SW3: pool floats zeroed per sample of the clear
-    // SW3: the clear's length, ceil((58 076 + 33 604) / kPoolClearPerSample) = 1 433 samples (~15 ms at 96 kHz).
+    static constexpr int kAlgoFadeSamples = int(0.02f * kSampleRate);  // the switch's wet ramp down and back up (20 ms)
+    static constexpr size_t kPoolClearPerSample = 64;  // the switch's pool floats zeroed per sample of the clear
+    // The switch's clear length, ceil((58 076 + 33 604) / kPoolClearPerSample) = 1 433 samples (~15 ms at 96 kHz).
     static constexpr int kAlgoClearSamples =
         int((kReverbPoolFloats + kPoolClearPerSample - 1) / kPoolClearPerSample);
 
@@ -136,7 +136,7 @@ public:
                 const float gw = delayMix_.wet.Process(delayMix_.wetT);
                 const float d = delayMix_.dry.Process(delayMix_.dryT) * x + gw * w;  // the delay mix
                 const float b = by_.Process(byT_);
-                // The SW3 switch gain, on the reverb's input (the new algorithm's input starts from 0, not with a
+                // The algorithm switch gain, on the reverb's input (the new algorithm's input starts from 0, not with a
                 // step) and on its wet.
                 float g = 1.0f;
                 if (clearing) g = 0.0f;
@@ -159,7 +159,7 @@ public:
                 rs_.Process(*reverb_, rin, wet, k);
             }
             for (size_t i = 0; i < k; ++i) {
-                const float gg = sg[i] * gate_.Process(xs[i]);  // the SW3 switch gain and the gate's
+                const float gg = sg[i] * gate_.Process(xs[i]);  // the algorithm switch gain and the gate's
                 const float rw = reverbMix_.wet.Process(reverbMix_.wetT) * wet[i] * gg;
                 const float y = reverbMix_.dry.Process(reverbMix_.dryT) * dm[i] + rw;
                 // bypass: dry at unity (never equalised or crushed) + tails
@@ -289,9 +289,9 @@ private:
         primed_ = true;
     }
 
-    // A chunk of at most k samples starts: the SW3 clear starts once faded out, and the chunk ends where the clear,
-    // the SW3 fade-out or the EQ's fade-out does (each phase ends on a chunk boundary, whatever the caller's blocks);
-    // a faded-out EQ moves now. Returns the chunk's length.
+    // A chunk of at most k samples starts: the algorithm clear starts once faded out, and the chunk ends where the
+    // clear, the algorithm fade-out or the EQ's fade-out does (each phase ends on a chunk boundary, whatever the
+    // caller's blocks); a faded-out EQ moves now. Returns the chunk's length.
     BT_ITCM size_t BeginChunk(size_t k) {
         if (clearPos_ < 0 && want_ != active_ && fade_ == 0) clearPos_ = 0;
         if (clearPos_ >= 0) {
@@ -306,7 +306,7 @@ private:
         return k;
     }
 
-    // k samples of the SW3 clear: k x kPoolClearPerSample pool floats zeroed; the last slice swaps the algorithm.
+    // k samples of the algorithm clear: k x kPoolClearPerSample pool floats zeroed; the last slice swaps the algorithm.
     BT_ITCM void ClearStep(size_t k) {
         const size_t m = std::min(k * kPoolClearPerSample, kReverbPoolFloats - size_t(clearPos_));
         ClearPool(pool_, size_t(clearPos_), m);
@@ -350,8 +350,8 @@ private:
     Reverb* reverb_ = nullptr;
     HalfRateReverb rs_;  // reverb_ at half the rate
     ReverbPool pool_{nullptr, nullptr};
-    int fade_ = kAlgoFadeSamples;  // the SW3 switch gain x kAlgoFadeSamples
-    long clearPos_ = -1;           // the next pool float the SW3 clear zeroes; -1: no clear
+    int fade_ = kAlgoFadeSamples;  // the algorithm switch gain x kAlgoFadeSamples
+    long clearPos_ = -1;           // the next pool float the algorithm clear zeroes; -1: no clear
     MixGains delayMix_;            // knob 1
     MixGains reverbMix_;           // knob 2
     float toWetT_ = 0.0f, toMixT_ = 1.0f, toDryT_ = 0.0f, byT_ = 0.0f;

@@ -136,7 +136,7 @@ inline double Frequency(const std::vector<float>& y, size_t from, size_t to, flo
     return n < 2 ? 0.0 : double(n - 1) * fs / double(last - first);
 }
 
-// The SOS line the rigs use by default: 2^15 samples (0.34 s), so the ~5 000 rigs of NoClickOnParamJump stay fast;
+// The SOS line the rigs use by default: 2^15 samples (0.34 s), so the rigs of NoClickOnParamJump stay fast;
 // the SOS tests pass btdsp::kSosSamples.
 constexpr size_t kTestSosSamples = size_t(1) << 15;
 

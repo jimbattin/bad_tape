@@ -135,10 +135,9 @@ void updateControls() {
     uint8_t t[3];
     for (int i = 0; i < 3; ++i) t[i] = gToggle[i].load(std::memory_order_relaxed);
     const bool shift = gFsHeld.load(std::memory_order_relaxed) & 2;
-    const float sosBefore = gStore.Value(btparam::kDelaySos);
     const uint16_t taken = gStore.Update(c, t, shift);
-    if (gStore.Value(btparam::kDelaySos) != sosBefore)
-        btusb::Log("fs2 sos %s", gStore.Value(btparam::kDelaySos) > 0.5f ? "on" : "off");
+    const uint8_t tapped = gStore.Tapped();
+    if (tapped != btparam::kNoParam) btusb::Log("fs2 %s = %d", kParams[tapped].name, int(gStore.Value(tapped)));
     if (!taken) return;
     for (int s = 0; s < btparam::kSlots; ++s) {
         if (!(taken & (1u << s))) continue;
@@ -170,7 +169,7 @@ BT_ITCM void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffe
     gLoad.OnBlockStart();
     const uint32_t start = System::GetTick();
     hw.Process();
-    // FS1 counts toward bypass; FS2 is the knobs' shift and the SOS tap (ShiftFilter, param_store.h).
+    // FS1 counts toward bypass; FS2 is the knobs' shift and the fs2_assign tap (ShiftFilter, param_store.h).
     if (hw.FootswitchRising(0)) gFs1Presses.fetch_add(1, std::memory_order_relaxed);
 
     for (int k = 0; k < 6; ++k) gKnob[k].store(hw.Knob(k), std::memory_order_relaxed);

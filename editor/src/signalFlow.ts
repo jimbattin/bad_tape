@@ -1,7 +1,7 @@
 // The pedal's signal flow as the Signal tab draws it (components/SignalFlow.tsx), from the parameters
 // (daisy/src/dsp/engine.h: EQ pre or post, the input color, the delay, sound on sound, the mixes, the reverb's input,
 // bypass and OUT R's source), and where each block's parameters are edited.
-import { ALGO_TABS, type AlgoId, type TabId } from "./layout";
+import { ALGO_TABS, DELAY_TABS, type SubId, type TabId } from "./layout";
 
 export interface Flow {
   bypass: boolean;
@@ -71,11 +71,11 @@ export type FlowNode = "eq" | "color" | "delay" | "sos" | "delayMix" | "reverbIn
  * or the whole page. */
 export interface Jump {
   tab: TabId;
-  sub?: AlgoId;
+  sub?: SubId;
   section?: string;
 }
 
-/** The delay tab's section of each delay type's parameters, in delay_type order. */
+/** Each delay type's section on its sub-tab, in delay_type order. */
 const TYPE_SECTIONS = ["Bucket brigade", "Tape", "Digital"] as const;
 
 /** Where a block of the flow is edited. */
@@ -84,7 +84,7 @@ export function jumpOf(node: FlowNode, f: Flow): Jump {
     case "eq":
       return { tab: "eq", section: "Stage" };
     case "color":
-      return { tab: "delay", section: TYPE_SECTIONS[f.delayType] };
+      return { tab: "delay", sub: DELAY_TABS[f.delayType], section: TYPE_SECTIONS[f.delayType] };
     case "delay":
     case "delayMix":
       return { tab: "delay", section: "Delay" };

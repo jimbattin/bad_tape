@@ -1,4 +1,4 @@
-// SW2 up: the digital delay's bitcrush color.
+// delay_type digital (factory SW2 up): the digital delay's bitcrush color.
 // Per sample, in the feedback loop or (delay_crush_scope all, delay.h) on the chain's input: anti-alias lowpass ->
 // sample-and-hold -> drive into a soft clipper (or wrap) -> quantiser -> makeup -> 4-pole anti-imaging lowpass
 // (Process). After it, never fed back: bit inversion (InvertBits), on the wet output or on the crushed input. Amount

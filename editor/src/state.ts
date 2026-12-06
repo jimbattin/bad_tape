@@ -1,9 +1,10 @@
 // The editor's view of the pedal: what its messages and the user's edits leave behind (App's reducer).
-import { PEDAL_SLOT, primaryIn, slotParams } from "./knobs";
+import { type Controls, controlMark, controlsOf } from "./controls";
 import { type LinkSnapshot, NO_LINK } from "./link";
 import {
   type DeviceMessage,
   droppedSince,
+  GROUP,
   isBurningBungalow,
   type ParamInfo,
   type PedalLoad,
@@ -45,8 +46,8 @@ export interface State {
   /** The user's own edits, until they are LOCAL_HOLD_MS old. */
   local: ReadonlyMap<number, { code: number; t: number }>;
   /**
-   * Switch parameters and parameters on a primary knob slot or the pedal the editor wrote and the pedal still holds:
-   * id → the code written.
+   * Parameters a control (knob primary, pedal, switch) owns that the editor wrote and the pedal still holds: id → the
+   * code written.
    */
   overrides: ReadonlyMap<number, number>;
   /** The Identity Reply's board byte (protocol.ts BOARD); null until it arrives. */
@@ -96,6 +97,15 @@ function released(s: State, id: number, code: number, now: number): ReadonlyMap<
   return overrides;
 }
 
+/** What the controls drive in s at now (shownCode). */
+const controlsAt = (s: State, now: number): Controls =>
+  controlsOf(s.params, (id) => shownCode(s, id, now), isBurningBungalow(s.board));
+
+/** overrides limited to the parameters a control (knob primary, pedal, switch) owns in c. */
+function owned(c: Controls, overrides: ReadonlyMap<number, number>): Map<number, number> {
+  return new Map([...overrides].filter(([id]) => controlMark(c, id) !== undefined));
+}
+
 function applyMessage(s: State, m: DeviceMessage, now: number): State {
   switch (m.kind) {
     case "param": {
@@ -122,12 +132,13 @@ function applyMessage(s: State, m: DeviceMessage, now: number): State {
         dumped: m.count === params.filter((p) => p !== undefined).length,
       };
     }
-    case "value":
-      return {
-        ...s,
-        current: new Map(s.current).set(m.id, m.code),
-        overrides: released(s, m.id, m.code, now),
-      };
+    case "value": {
+      const next = { ...s, current: new Map(s.current).set(m.id, m.code), overrides: released(s, m.id, m.code, now) };
+      // An assignment changed: drop the marks of the parameters no control owns any more.
+      return s.params[m.id]?.group === GROUP.knobs
+        ? { ...next, overrides: owned(controlsAt(next, now), next.overrides) }
+        : next;
+    }
     case "saved":
       return { ...s, saved: new Map(s.saved).set(m.id, { has: m.has, code: m.code }) };
     case "savedEnd":
@@ -163,13 +174,12 @@ export function reducer(s: State, a: Action): State {
     case "msg":
       return applyMessage(s, a.msg, a.now);
     case "local": {
-      const local = new Map(s.local).set(a.id, { code: a.code, t: a.now });
-      const control = s.params[a.id]?.control ?? 0;
-      const slots = slotParams(s.params, (id) => shownCode(s, id, a.now), isBurningBungalow(s.board));
-      const held =
-        (control >= 1 && control <= 3) || primaryIn(slots, a.id) !== undefined || slots[PEDAL_SLOT]?.id === a.id;
-      const overrides = held ? new Map(s.overrides).set(a.id, a.code) : s.overrides;
-      return { ...s, local, overrides };
+      const next = { ...s, local: new Map(s.local).set(a.id, { code: a.code, t: a.now }) };
+      // The mapping after the write: a write to an assignment moves the marks with it.
+      const c = controlsAt(next, a.now);
+      const overrides = owned(c, s.overrides);
+      if (controlMark(c, a.id) !== undefined) overrides.set(a.id, a.code);
+      return { ...next, overrides };
     }
     case "tick": {
       if (![...s.local.values()].some((l) => a.now - l.t >= LOCAL_HOLD_MS)) return s;
@@ -197,7 +207,7 @@ export function isEdited(s: State, id: number): boolean {
   return cur !== undefined && cur !== effectiveSaved(s, id);
 }
 
-/** The editor set this knob or switch parameter and the pedal still holds the editor's value. */
+/** The editor set this knob, pedal or switch parameter and the pedal still holds the editor's value. */
 export const isOverridden = (s: State, id: number): boolean => s.overrides.has(id);
 
 interface ShownParam {

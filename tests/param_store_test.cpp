@@ -1,5 +1,5 @@
-// daisy/src/param_store.h: knob/MIDI arbitration (pickup), toggle precedence, Space following SW3, links, knob
-// remapping, the FS2 secondaries, the FS2 tap (delay_sos) and the expression pedal slot.
+// daisy/src/param_store.h: knob/MIDI arbitration (pickup), switch precedence, Space following reverb_algo, links, knob
+// remapping, the FS2 secondaries, the FS2 tap (delay_sos), switch and FS2 assignments and the expression pedal slot.
 #include "param_store.h"
 
 #include <gtest/gtest.h>
@@ -51,19 +51,19 @@ TEST(Store, MidiWriteIsClamped) {
     EXPECT_EQ(r.s.SetFromMidi(kRouting, 1.4f, r.knobs), 1.0f);
 }
 
-TEST(Store, ToggleChangeOverridesMidiUnchangedKeepsIt) {
+TEST(Store, SwitchChangeOverridesMidiUnchangedKeepsIt) {
     Rig r;
     r.s.SetFromMidi(kDelayType, 0.0f, r.knobs);
     r.s.SetFromMidi(kRouting, 0.0f, r.knobs);
     r.Update();
-    EXPECT_EQ(r.s.Value(kDelayType), 0.0f);  // SW2 unchanged: MIDI value stays
+    EXPECT_EQ(r.s.Value(kDelayType), 0.0f);  // SW2 (on delay_type) unchanged: MIDI value stays
     r.toggles[1] = 2;
     r.Update();
-    EXPECT_EQ(r.s.Value(kDelayType), 2.0f);  // SW2 moved: it wins
-    EXPECT_EQ(r.s.Value(kRouting), 0.0f);    // and leaves the routing alone (MIDI only)
+    EXPECT_EQ(r.s.Value(kDelayType), 2.0f);  // SW2 (on delay_type) moved: it wins
+    EXPECT_EQ(r.s.Value(kRouting), 0.0f);    // and leaves the routing alone (no switch drives it)
 }
 
-TEST(Store, Sw3RetargetsKnob3) {
+TEST(Store, ReverbAlgoRetargetsKnob3) {
     Rig r;
     const float hall = r.s.Value(kHallSpace), rt = r.s.Value(kHallRtMid);
     r.toggles[2] = kDown;  // plate
@@ -400,6 +400,97 @@ TEST(Store, Fs2ToggleMoveCancelsSos) {
     r.shift = false;
     r.Update();
     EXPECT_EQ(r.s.Value(kDelaySos), 0.0f);
+}
+
+TEST(Store, SwitchRemapKeepsValueUntilMoved) {
+    Rig r;  // SW1 up
+    r.s.SetFromMidi(kSw1Assign, kEqEnable, r.knobs);
+    r.Update();
+    EXPECT_EQ(r.s.SwitchParam(0), kEqEnable);
+    EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);  // SW1 up would give 1: the new assignment keeps its value
+    EXPECT_EQ(r.s.Value(kDelayMode), 2.0f);
+    r.toggles[0] = kMid;
+    r.Update();
+    EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);
+    r.toggles[0] = 2;
+    r.Update();
+    EXPECT_EQ(r.s.Value(kEqEnable), 1.0f);
+    r.toggles[0] = kDown;
+    r.Update();
+    EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);
+    EXPECT_EQ(r.s.Value(kDelayMode), 2.0f);  // off its switch: untouched
+}
+
+TEST(Store, SavedSwitchAssignmentAppliesAtPowerUp) {
+    float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    {
+        Store s;
+        s.Init(true);
+        s.Load(kSw2Assign, kEqPosition);
+        s.Load(kDelayType, 2.0f);
+        const uint8_t toggles[kSwitches] = {2, 2, kMid};
+        s.Update(knobs, toggles, false);
+        EXPECT_EQ(s.Value(kEqPosition), 1.0f);
+        EXPECT_EQ(s.Value(kDelayType), 2.0f);  // off its switch: the saved value
+    }
+    {
+        Store s;
+        s.Init(true);
+        s.Load(kDelayType, 0.0f);
+        const uint8_t toggles[kSwitches] = {2, kMid, kMid};
+        s.Update(knobs, toggles, false);
+        EXPECT_EQ(s.Value(kDelayType), 1.0f);  // on its factory SW2: the switch replaces the saved value
+    }
+}
+
+TEST(Store, SwitchWriteHoldsKnobOnSameParameter) {
+    Rig r;
+    r.s.SetFromMidi(kKnob1Primary, kEqEnable, r.knobs);
+    r.s.SetFromMidi(kSw1Assign, kEqEnable, r.knobs);
+    r.Update();
+    r.knobs[0] = 0.9f;
+    EXPECT_EQ(r.Update(), 1u << 0);
+    EXPECT_EQ(r.s.Value(kEqEnable), 1.0f);
+    r.toggles[0] = kMid;
+    r.Update();
+    EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);
+    r.knobs[0] = 0.91f;
+    EXPECT_EQ(r.Update(), 0);
+    EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);
+    r.knobs[0] = 0.95f;
+    EXPECT_EQ(r.Update(), 1u << 0);
+    EXPECT_EQ(r.s.Value(kEqEnable), 1.0f);
+}
+
+TEST(Store, Fs2TapCyclesEnumAndWraps) {
+    Rig r;
+    r.s.SetFromMidi(kFs2Assign, kOutR, r.knobs);
+    r.Update();
+    for (float expected : {1.0f, 2.0f, 3.0f, 0.0f}) {
+        Tap(r);
+        EXPECT_EQ(r.s.Value(kOutR), expected);
+        EXPECT_EQ(r.s.Tapped(), kOutR);
+    }
+    EXPECT_EQ(r.s.Value(kDelaySos), 0.0f);
+}
+
+TEST(Store, Fs2NoneTapDoesNothing) {
+    Rig r;
+    r.s.SetFromMidi(kDelaySosMode, 1.0f, r.knobs);
+    r.s.SetFromMidi(kFs2Assign, kNoParam, r.knobs);
+    Tap(r);
+    EXPECT_EQ(r.s.Value(kDelaySos), 0.0f);
+    EXPECT_EQ(r.s.Tapped(), kNoParam);
+}
+
+TEST(Store, Fs2RemapKeepsValueUntilTap) {
+    Rig r;
+    r.s.SetFromMidi(kEqEnable, 1.0f, r.knobs);
+    r.s.SetFromMidi(kFs2Assign, kEqEnable, r.knobs);
+    r.Update();
+    EXPECT_EQ(r.s.Value(kEqEnable), 1.0f);
+    Tap(r);
+    EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);
 }
 
 namespace {

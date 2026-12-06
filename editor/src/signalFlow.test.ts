@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ALGO_TABS, TABS } from "./layout";
+import { ALGO_TABS, DELAY_TABS, TABS } from "./layout";
 import { type Flow, type FlowNode, jumpOf } from "./signalFlow";
 
 const NODES: FlowNode[] = ["eq", "color", "delay", "sos", "delayMix", "reverbIn", "reverb", "reverbMix", "outR"];
@@ -23,7 +23,7 @@ test("every block jumps to a tab, sub-tab and section the layout has", () => {
         const j = jumpOf(node, { ...BASE, delayType, algo });
         const tab = TABS.find((t) => t.id === j.tab);
         expect(tab, `${node} → ${j.tab}`).toBeDefined();
-        const page = j.sub === undefined ? tab : tab!.subs?.find((p) => p.id === j.sub);
+        const page = j.sub === undefined ? tab : tab!.subs?.pages.find((p) => p.id === j.sub);
         expect(page, `${node} → ${j.tab} › ${j.sub}`).toBeDefined();
         if (j.section !== undefined) expect(page!.sections.map((s) => s.title)).toContain(j.section);
       }
@@ -31,6 +31,10 @@ test("every block jumps to a tab, sub-tab and section the layout has", () => {
   }
 });
 
-test("the algorithm sub-tabs are in reverb_algo order", () => {
-  expect(TABS.find((t) => t.id === "reverb")?.subs?.map((p) => p.id)).toEqual([...ALGO_TABS]);
+test("the sub-tabs are in their enum's value order", () => {
+  const subs = (id: string) => TABS.find((t) => t.id === id)?.subs;
+  expect(subs("delay")?.param).toBe("delay_type");
+  expect(subs("delay")?.pages.map((p) => p.id)).toEqual([...DELAY_TABS]);
+  expect(subs("reverb")?.param).toBe("reverb_algo");
+  expect(subs("reverb")?.pages.map((p) => p.id)).toEqual([...ALGO_TABS]);
 });

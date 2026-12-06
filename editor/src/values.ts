@@ -1,5 +1,5 @@
 // The pedal's parameters: a port of daisy/src/params.h (lookup, tapers, codes) and the readouts the editor shows.
-import { CODE_MAX, type ParamInfo } from "./protocol";
+import { CODE_MAX, CONTROL, type ParamInfo } from "./protocol";
 
 /** The pedal's parameter table by id; an id stays undefined until the DUMP delivers it. */
 export type ParamTable = readonly (ParamInfo | undefined)[];
@@ -40,8 +40,10 @@ export const enumIndex = (p: ParamInfo, code: number): number => Math.round(from
 /** An enum option index as its code. */
 export const enumCode = (p: ParamInfo, index: number): number => toCode(p, p.min + index);
 
-/** A parameter not on a switch or footswitch: the editor can edit and save it. */
-export const isSaveable = (p: ParamInfo): boolean => p.control === 0;
+/** Saveable (params.h IsSaveable): not bypass or delay_sos; switch parameters only on a firmware with switch
+ * assignments (`hasSwitchAssign`: the table has sw1_assign; older firmware refuses to save them). */
+export const isSaveable = (p: ParamInfo, hasSwitchAssign: boolean): boolean =>
+  p.control === CONTROL.none || (hasSwitchAssign && p.control <= CONTROL.sw3);
 
 /**
  * An enum's value names in value order (index = value − min), parsed from its unit "0 reverse, 1 off, …"; else

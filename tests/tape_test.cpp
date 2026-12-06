@@ -1,4 +1,4 @@
-// The tape type (SW2 middle) through btdsp::Engine: age 0 is clean, wow and flutter stay within their depths, a time
+// The tape type (delay_type 1) through btdsp::Engine: age 0 is clean, wow and flutter stay within their depths, a time
 // change glides at any age, maximum age with feedback stays bounded, the hiss level and gate, dropouts only at high
 // age, and delay_tape_scope all coloring and wobbling the dry while the loop stays clean, the saturation symmetric and
 // audible from noon.

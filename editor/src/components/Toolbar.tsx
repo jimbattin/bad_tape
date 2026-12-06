@@ -27,7 +27,7 @@ export function Toolbar(p: Props) {
   const { link, edited, saved, enabled } = p;
   return (
     <div class="toolbar" role="toolbar" aria-label="Link and saved values">
-      <Lamp color={link.linked ? "green" : link.status === NO_RESPONSE ? "amber" : null} />
+      {link.status === NO_RESPONSE && <Lamp color="amber" />}
       <span class="link-status" role="status">
         {link.status}
       </span>

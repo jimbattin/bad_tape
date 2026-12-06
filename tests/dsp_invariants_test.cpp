@@ -1,6 +1,6 @@
 // The engine invariants every DSP stage meets: block-size independence, finite output with no subnormals, bounded
-// impulse response, and no click when a parameter jumps between its extremes. Stages are exercised through the engine
-// with one parameter set; StageTypes lists them.
+// impulse response, and no click when a parameter that can act on the stage jumps between its extremes; the rest
+// provably inert. Stages are exercised through the engine with one parameter set; StageTypes lists them.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -41,11 +41,11 @@ template <int Position> struct EqStage : EngineRig {
 
 // The defaults (tape, color 0); knob 6 fully clockwise on each delay type (tape age 1 and the BBD fully degraded, each
 // in the loop, delay_tape_scope / delay_bbd_scope repeats (the default), and on the input, all; the bitcrush at its
-// maximum in the loop, delay_crush_scope repeats, and on the input, delay_crush_scope all) and the BBD at color 0; SW1
-// down (reverse grains); the Plate (SW3 down) and the Canyon (SW3 up); the EQ on, pre and post; sound on sound on in
-// overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501 and overdub with SW1 down
-// (the SOS reverse grains); the Hall's gate on. NoClickOnParamJump also jumps delay_type 0 -> 2 (SW2) and reverb_algo
-// 0 -> 2 (SW3) on every stage, and every EQ parameter with the EQ live in both places.
+// maximum in the loop, delay_crush_scope repeats, and on the input, delay_crush_scope all) and the BBD at color 0;
+// delay_mode reverse (reverse grains); the Plate (reverb_algo 0) and the Canyon (reverb_algo 2); the EQ on, pre and
+// post; sound on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501
+// and overdub with delay_mode reverse (the SOS reverse grains); the Hall's gate on. NoClickOnParamJump also jumps
+// delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage, and every EQ parameter with the EQ live in both places.
 using StageTypes =
     ::testing::Types<Stage<-1, 0>, Stage<kDelayColor, 100>, Stage<kDelayColor, 100, kDelayTapeScope, 1>,
                      Stage<kDelayType, 2, kDelayColor, 100>,
@@ -69,6 +69,28 @@ template <class S> std::vector<float> Render(const std::vector<float>& in, size_
     std::vector<float> out(in.size());
     Run(s, in, out, 0, in.size(), block);
     return out;
+}
+
+// Whether parameter d can change the output in a stage configured like e. The engine hands Hall, Plate and Canyon
+// parameters to their algorithm and the EQ's to the EQ (inert while eq_enable is off), each delay type reads only its
+// own delay_bbd_ / delay_tape_ / delay_crush_ parameters, and the knob, switch, FS2, pedal and MIDI IN assignments
+// never reach the engine. UnsweptParamsAreInert checks every parameter this rejects.
+bool Live(const btdsp::Engine& e, const ParamDef& d) {
+    switch (d.group) {
+        case Group::kKnobs:
+        case Group::kMidi: return false;
+        case Group::kHall: return e.Param(kReverbAlgo) == 1.0f;
+        case Group::kPlate: return e.Param(kReverbAlgo) == 0.0f;
+        case Group::kCanyon: return e.Param(kReverbAlgo) == 2.0f;
+        case Group::kEq: return d.id == kEqEnable || e.Param(kEqEnable) == 1.0f;
+        default: break;
+    }
+    const auto prefixed = [&d](const char* p) { return std::strncmp(d.name, p, std::strlen(p)) == 0; };
+    const float type = e.Param(kDelayType);
+    if (prefixed("delay_bbd_")) return type == 0.0f;
+    if (prefixed("delay_tape_")) return type == 1.0f;
+    if (prefixed("delay_crush_")) return type == 2.0f;
+    return true;
 }
 
 }  // namespace
@@ -111,7 +133,9 @@ TYPED_TEST(DspInvariants, ImpulseBounded) {
 TYPED_TEST(DspInvariants, NoClickOnParamJump) {
     const size_t half = size_t(kFs / 2);
     const std::vector<float> in = Sine(2 * half, 220.0f, 0.25f);
+    const TypeParam probe;
     for (const btparam::ParamDef& d : btparam::kParams) {
+        if (!Live(probe.e, d)) continue;
         SCOPED_TRACE(d.name);
         std::vector<float> held[2];
         for (int e = 0; e < 2; ++e) {
@@ -127,5 +151,20 @@ TYPED_TEST(DspInvariants, NoClickOnParamJump) {
         s.Set(d.id, d.max);
         Run(s, in, jump, half, in.size(), 48);
         EXPECT_LE(Click(jump), 2.0f * std::max(Click(held[0]), Click(held[1])) + 1e-3f);
+    }
+}
+
+// The parameters NoClickOnParamJump skips do nothing here: all of them at their minimum, then all at their maximum,
+// leave the output bit-identical to the stage's own.
+TYPED_TEST(DspInvariants, UnsweptParamsAreInert) {
+    const std::vector<float> in = Sine(size_t(kFs), 220.0f, 0.25f);
+    const std::vector<float> ref = Render<TypeParam>(in, 48);
+    for (int e = 0; e < 2; ++e) {
+        TypeParam s;
+        for (const ParamDef& d : kParams)
+            if (!Live(s.e, d)) s.Set(d.id, e ? d.max : d.min);
+        std::vector<float> y(in.size());
+        Run(s, in, y, 0, in.size(), 48);
+        EXPECT_EQ(std::memcmp(ref.data(), y.data(), ref.size() * sizeof(float)), 0) << (e ? "max" : "min");
     }
 }

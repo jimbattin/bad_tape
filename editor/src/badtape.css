@@ -213,7 +213,6 @@ select {
 }
 .lamp[data-color] {
   background: var(--lamp);
-  box-shadow: 0 0 0.3125rem var(--lamp);
 }
 
 .badge {
@@ -571,7 +570,8 @@ select {
   flex: 1;
   color: var(--rh-dim);
 }
-/* Sub-tabs (the Reverb tab's algorithms): smaller tabs on an etched rule; the rows below keep the panel's columns. */
+/* Sub-tabs (the Delay tab's types, the Reverb tab's algorithms): smaller tabs on an etched rule; the rows below keep
+   the panel's columns. */
 .subtabs {
   margin-top: 0.75rem;
 }
