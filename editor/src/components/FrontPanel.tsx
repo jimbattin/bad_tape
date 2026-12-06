@@ -1,5 +1,5 @@
 import { assignLabel, isSpace, KNOBS, type Slots } from "../knobs";
-import { ALGO_TABS, DELAY_TYPES, pageLabel } from "../layout";
+import { ALGO_TABS, DELAY_TABS, pageLabel } from "../layout";
 import type { ParamInfo } from "../protocol";
 import { isOverridden, type State, shownAlgo, shownCode, shownParam, shownValue } from "../state";
 import { codeToNorm, enumCode, enumIndex, formatCode, normToCode } from "../values";
@@ -21,6 +21,7 @@ interface Props {
 }
 
 const ALGO_LABELS = ALGO_TABS.map(pageLabel);
+const TYPE_LABELS = DELAY_TABS.map(pageLabel);
 const COLOR = ["BBD degrade", "Tape age", "Bitcrush"] as const;
 
 const KNOB_TITLE = "Set from the editor: the pedal holds this value until the knob moves more than 3 %";
@@ -113,7 +114,7 @@ export function FrontPanel({ s, now, slots, enabled, onEdit }: Props) {
       <GroupBox title="Switches">
         <div class="group-body">
           {switchRow("SW1", "Delay", "delay_mode", ["Reverse", "Off", "Forward"])}
-          {switchRow("SW2", "Type", "delay_type", DELAY_TYPES)}
+          {switchRow("SW2", "Type", "delay_type", TYPE_LABELS)}
           {switchRow("SW3", "Reverb", "reverb_algo", ALGO_LABELS)}
           <div class="pedal-row">
             <span>

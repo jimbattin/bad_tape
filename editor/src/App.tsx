@@ -14,13 +14,12 @@ import { Toolbar } from "./components/Toolbar";
 import { readEqSettings } from "./eqModel";
 import { assignGroups, assignLabel, assignValue, PEDAL_SLOT, primaryIn, SLOTS, slotName, slotParams } from "./knobs";
 import {
-  ALGO_TABS,
-  type AlgoId,
   type PageDef,
   type PageId,
-  pageLabel,
   type RowDef,
   type SectionDef,
+  type SubId,
+  type SubTabs,
   sectionId,
   TABS,
   type TabId,
@@ -28,17 +27,17 @@ import {
 } from "./layout";
 import { clear, GROUP, isBurningBungalow, type ParamInfo, save, set } from "./protocol";
 import type { Jump } from "./signalFlow";
-import { effectiveSaved, isEdited, shownAlgo, shownCode, shownValue } from "./state";
+import { effectiveSaved, isEdited, shownCode, shownValue } from "./state";
 import { usePedal } from "./usePedal";
-import { enumCode, enumIndex, isSaveable, toCode } from "./values";
+import { enumCode, enumIndex, fromCode, isSaveable, paramNamed, toCode } from "./values";
 
 const valueCount = (n: number): string => `${n} value${n === 1 ? "" : "s"}`;
 
 export function App() {
   const { s, link, dispatch, store } = usePedal();
   const [tab, setTab] = useState<TabId>("delay");
-  // The algorithm sub-tab picked on the Reverb tab; null follows SW3.
-  const [algoPick, setAlgoPick] = useState<AlgoId | null>(null);
+  // The sub-tab picked on each tab with sub-tabs; absent or null follows the tab's pedal switch.
+  const [subPick, setSubPick] = useState<Partial<Record<TabId, SubId | null>>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [fwOpen, setFwOpen] = useState(false);
   const busyRef = useRef(false);
@@ -58,14 +57,20 @@ export function App() {
   }, [jump]);
 
   const now = Date.now();
-  const algo = shownAlgo(s, now);
-  const runningAlgo: AlgoId | undefined = algo === undefined ? undefined : ALGO_TABS[algo];
-  const shownAlgoTab: AlgoId = algoPick ?? runningAlgo ?? "hall";
-  // Picking the algorithm SW3 runs goes back to following SW3.
-  const pickAlgo = (id: AlgoId) => setAlgoPick(id === runningAlgo ? null : id);
+  /** The sub-tab the pedal's switch selects (before the DUMP, the switch's factory position). */
+  const switchedSub = (subs: SubTabs): PageDef<SubId> | undefined => {
+    const info = paramNamed(s.params, subs.switch);
+    const v = shownValue(s, subs.switch, now) ?? (info && fromCode(info, info.defCode));
+    return subs.pages[v === undefined ? 0 : Math.round(v)];
+  };
+  // Picking the sub-tab the pedal's switch selects goes back to following the switch.
+  const pickSub = (t: TabId, id: SubId) => {
+    const subs = TABS.find((x) => x.id === t)?.subs;
+    setSubPick((p) => ({ ...p, [t]: subs && id === switchedSub(subs)?.id ? null : id }));
+  };
   const goTo = (j: Jump) => {
     setTab(j.tab);
-    if (j.sub) pickAlgo(j.sub);
+    if (j.sub) pickSub(j.tab, j.sub);
     setJump({
       id: j.section ? sectionId(j.sub ?? j.tab, j.section) : j.sub ? "subtabs" : "tabpanel",
       flash: j.section !== undefined,
@@ -266,12 +271,14 @@ export function App() {
   };
   const tabs: NavTab<TabId>[] = TABS.map((t) => ({ id: t.id, label: t.label, lit: tabLit(t.id) }));
   const current = TABS.find((t) => t.id === tab);
-  const algoTabs: NavTab<AlgoId>[] = (current?.subs ?? []).map((p) => ({
+  const subs = current?.subs;
+  const switched = subs && switchedSub(subs);
+  const sub = subs && (subs.pages.find((p) => p.id === subPick[tab]) ?? switched);
+  const subTabs: NavTab<SubId>[] = (subs?.pages ?? []).map((p) => ({
     id: p.id,
     label: p.label,
-    lit: s.dumped ? p.id === runningAlgo : undefined,
+    lit: s.dumped ? p.id === switched?.id : undefined,
   }));
-  const sub = current?.subs?.find((p) => p.id === shownAlgoTab);
 
   return (
     <main class="window">
@@ -321,19 +328,19 @@ export function App() {
                 )}
                 <ParamRowsHead />
                 {current && renderPage(current)}
-                {sub && (
+                {subs && sub && (
                   <div class="subtabs" id="subtabs">
                     <TabNav
-                      tabs={algoTabs}
+                      tabs={subTabs}
                       active={sub.id}
-                      onSelect={pickAlgo}
-                      label={`${current?.label} algorithms`}
+                      onSelect={(id) => pickSub(tab, id)}
+                      label={subs.label}
                       prefix="subtab"
                     />
                     <div class="subpanel" role="tabpanel" id="subtabpanel" aria-labelledby={`subtab-${sub.id}`}>
-                      {s.dumped && runningAlgo !== undefined && sub.id !== runningAlgo && (
+                      {s.dumped && switched && sub.id !== switched.id && (
                         <p class="subpanel-note">
-                          Not selected on pedal (SW3: {pageLabel(runningAlgo)}) · still editable
+                          Not selected on pedal ({subs.control}: {switched.label}) · still editable
                         </p>
                       )}
                       {renderPage(sub)}

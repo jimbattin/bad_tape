@@ -1,7 +1,7 @@
 // The knob slots (daisy/src/params.h knob_N_primary / knob_N_secondary) and the expression pedal's (pedal_assign, a
 // BurningBungalow only): each holds the id of the parameter knob N drives without FS2 (primary) or with FS2 held
 // (secondary), or the pedal drives. A port of params.h IsAssignable and ResolveSlot.
-import { ALGO_TABS, PAGES } from "./layout";
+import { ALGO_TABS, DELAY_TABS, PAGES, type PageId } from "./layout";
 import { GROUP, type ParamInfo } from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
@@ -63,14 +63,17 @@ export function primaryIn(slots: Slots, id: number): number | undefined {
   return k < 0 ? undefined : k + 1;
 }
 
-/** Each laid-out row's place: name → "<section> · <row>" on the Delay page and in a section titled as its page,
- * "<page> <section> · <row>" elsewhere. */
+/** The Delay tab's pages, whose rows' places need no page name. */
+const DELAY_PAGES: ReadonlySet<PageId> = new Set(["delay", ...DELAY_TABS]);
+
+/** Each laid-out row's place: name → "<section> · <row>" on the Delay tab's pages and in a section titled as its
+ * page, "<page> <section> · <row>" elsewhere. */
 const PLACE = new Map(
   PAGES.flatMap((pg) =>
     pg.sections.flatMap((sec) =>
       sec.rows.map((r) => {
         const place = `${sec.title} · ${r.label}`;
-        return [r.name, pg.id === "delay" || sec.title === pg.label ? place : `${pg.label} ${place}`] as const;
+        return [r.name, DELAY_PAGES.has(pg.id) || sec.title === pg.label ? place : `${pg.label} ${place}`] as const;
       }),
     ),
   ),

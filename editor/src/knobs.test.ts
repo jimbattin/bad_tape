@@ -6,6 +6,9 @@ import { toCode } from "./values";
 
 const TAB_GROUP: Record<string, number> = {
   delay: GROUP.delay,
+  bbd: GROUP.delay,
+  tape: GROUP.delay,
+  digital: GROUP.delay,
   hall: GROUP.hall,
   plate: GROUP.plate,
   canyon: GROUP.canyon,
