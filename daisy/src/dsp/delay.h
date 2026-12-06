@@ -5,13 +5,15 @@
 // time change glides the read head instead, overdamped over about kGlideS with the read speed held to 1 +-
 // kTapeGlideMaxRate, so the pitch bends like a capstan or a BBD clock changing speed; the tape's wow and flutter offset
 // the read position. The BBD's clock LFO (bbd.h BbdLfo) offsets the read position the same way, on the forward head and
-// the reverse grains, with its depth faded over 150 ms when the type changes. A fade running when the type changes to
-// tape or BBD completes first; a change to digital mid-glide crossfades from where the head is.
-// The loop: input (enable ramp) + feedback * forward wet (tape dropouts) -> tape record (saturation, HF loss) -> DC
-// blocker -> bitcrush (crush.h) -> BBD (bbd.h, crossfaded in and out over kXfadeMs when the type changes) -> soft
-// limiter (ceiling 1.0) -> line, so feedback above 100 % self-oscillates and stays bounded. SetTargets sets the tape
-// age and the crush amount to 0 unless their type is selected. The output is the wet through the crush's bit
-// inversion and tape playback (LF bump, hiss), which never feed back. delay_crush_scope moves the crush: repeats keeps
+// the reverse grains, with its depth faded over 150 ms when the type changes and its rate smoothed over the same. A
+// fade running when the type changes to tape or BBD completes first; a change to digital mid-glide crossfades from
+// where the head is.
+// The loop: input (enable ramp) + feedback * forward wet (tape dropouts; with the BBD, through its feedback path,
+// bbd.h Feedback) -> tape record (saturation, HF loss) -> DC blocker -> bitcrush (crush.h) -> BBD (bbd.h, its three
+// parts crossfaded in and out over kXfadeMs when the type changes) -> soft limiter (ceiling 1.0) -> line, so feedback
+// above 100 % self-oscillates and stays bounded. SetTargets sets the tape age and the crush amount to 0 unless their
+// type is selected. The output is the wet through the BBD's de-emphasis (bbd.h Output), the crush's bit inversion and
+// tape playback (LF bump, hiss), which never feed back. delay_crush_scope moves the crush: repeats keeps
 // it in the loop; all sets the loop crush's amount to 0 and gives the amount to a second crush on the chain's input
 // (ColorInput, with its own bit inversion); a scope change moves the amount from one to the other over its smoothing.
 // delay_tape_scope and delay_bbd_scope move the tape color and the BBD stage onto the input the same way (a second
@@ -27,15 +29,15 @@
 // the SOS head are never ducked.
 // Sound on sound (delay_sos_mode, delay_sos): a second line (SosLine, caller-provided; 44 MiB of SDRAM on the Seed)
 // records what the loop writes, every sample in every mode, and one more head reads it into the wet, through the same
-// output-only colors as the repeats (bit inversion, tape bump and hiss). delay_sos fades the head in and out over
-// kXfadeMs. 301: the head is delay_sos_length back and plays once. 501: the head is at delay_sos_ratio x the delay
-// time, wobbles and glides like the main head, and feeds back into the loop at the delay feedback. Overdub: the head is
-// delay_sos_length back and the line writes what the loop writes plus delay_sos_feedback x what the head plays (soft
-// limited), so switching on loops the last delay_sos_length and keeps layering. A length, ratio or mode change
-// crossfades the head (a 501 time change on tape or BBD glides it). delay_mode off and bypass stop the input, and the
-// SOS head keeps playing in the last direction. With SOS off and faded out the output is bit-identical to a delay
-// without it. Live, the head runs out of line (ProcessSos); its ramps, smoothers and 501 glide step on the control tick
-// (SosTick), its gains ramp linearly across each tick.
+// output-only colors as the repeats (BBD de-emphasis, bit inversion, tape bump and hiss). delay_sos fades the head in
+// and out over kXfadeMs. 301: the head is delay_sos_length back and plays once. 501: the head is at delay_sos_ratio x
+// the delay time, wobbles and glides like the main head, and feeds back into the loop at the delay feedback. Overdub:
+// the head is delay_sos_length back and the line writes what the loop writes plus delay_sos_feedback x what the head
+// plays (soft limited), so switching on loops the last delay_sos_length and keeps layering. A length, ratio or mode
+// change crossfades the head (a 501 time change on tape or BBD glides it). delay_mode off and bypass stop the input,
+// and the SOS head keeps playing in the last direction. With SOS off and faded out the output is bit-identical to a
+// delay without it. Live, the head runs out of line (ProcessSos); its ramps, smoothers and 501 glide step on the
+// control tick (SosTick), its gains ramp linearly across each tick.
 // Every update counts samples (per sample, or every kControlInterval samples), so the output does not depend on how the
 // caller splits its blocks. No libDaisy, no allocation.
 #pragma once
@@ -400,8 +402,10 @@ public:
         bbdScopeR_.Init(fs_, btparam::SmoothSeconds(btparam::kDelayBbdScope), bbdScopeT_);
         bbdOn_.Init(fs_, kXfadeMs * 1e-3f, bbdOnT_);
         bbdModS_.Init(ctlRate, btparam::SmoothSeconds(btparam::kDelayBbdModDepth), bbdOnT_ * bbdModT_.depth);
+        bbdRateS_.Init(ctlRate, btparam::SmoothSeconds(btparam::kDelayBbdModRate), bbdModT_.rateHz);
         bbdLfo_.Reset();
-        bbdLfo_.Set(bbdModT_.rateHz, bbdModS_.Value());
+        bbdLfo_.Set(bbdRateS_.Value(), bbdModS_.Value());
+        bbdLfo_.Snap(targetD_);
         bbdLive_ = false;
         in_.Init(fs_, kEnableRampS, inT_);
         rev_.Init(fs_, kXfadeMs * 1e-3f, revT_);
@@ -425,7 +429,8 @@ public:
     BT_ITCM float Process(float x, float key) {
         duck_.Follow(key);
         const float tsc = tapeScopeR_.Process(tapeScopeT_);
-        const float bsc = bbdScopeR_.Process(bbdScopeT_);
+        // The loop BBD's share (its stage, feedback path and de-emphasis): the type's crossfade, less the scope.
+        const float bon = bbdOn_.Process(bbdOnT_) * (1.0f - bbdScopeR_.Process(bbdScopeT_));
         const float fb = fb_.Process(fbT_);
         if (--ctl_ == 0) {
             ctl_ = kControlInterval;
@@ -434,11 +439,11 @@ public:
             tape_.Tick();
             tapeIn_.Tick();
             duck_.Tick();
-            bbdLfo_.Set(bbdModT_.rateHz, bbdModS_.Process(bbdOnT_ * bbdModT_.depth));
+            bbdLfo_.Set(bbdRateS_.Process(bbdModT_.rateHz), bbdModS_.Process(bbdOnT_ * bbdModT_.depth));
             if (bbdOnT_ > 0.0f || bbdOn_.Value() > 0.0f) {  // the smoothers resume from where they stopped
                 const BbdSettings bs = StepSmoothers(bbdS_, kBbdSmooth, bbdT_);
                 bbd_.Set(bs);
-                bbd_.SetDelay(head_[active_] + bbdLfo_.Offset());
+                bbd_.SetDelay(head_[active_], bbdLfo_.Clock());
                 bbdIn_.Set(bs);
                 bbdIn_.SetDelay(head_[active_]);  // the input chip is clocked like the delay's, without the clock LFO
             }
@@ -485,16 +490,16 @@ public:
         w *= duck_.Step();  // the ducker: the heard repeats only (the loop takes wF; the SOS head is added after)
         // SOS: idle, the loop is exactly the delay's own (a branch, not a zero gain, so the output stays bit-identical)
         // and the line just records; live, out of line (inlined, its registers cost the idle path ~25 ‰ on the bench).
-        if (sosLive_) return ProcessSos(g * x, fb, wF, w, bsc, moved, off, r);
-        StoreSos(WriteLoop(g * x + fb * wF, bsc));
-        return tape_.Playback(crush_.InvertBits(w));
+        if (sosLive_) return ProcessSos(g * x, fb, wF, w, bon, moved, off, r);
+        StoreSos(WriteLoop(g * x, fb * wF, bon));
+        return tape_.Playback(crush_.InvertBits(BbdOut(bbd_, bon, w)));
     }
 
     // The chain's input (after a pre EQ) through the input colors: tape (delay_tape_scope all: wow and flutter on a
     // short line, dropouts, saturation, HF loss, bump, hiss), bitcrush (delay_crush_scope all, with its bit inversion)
-    // and BBD (delay_bbd_scope all, crossfaded with the BBD stage); x exactly while all three are off. Once per sample,
-    // before Process, whatever the scopes: the wobble ramps count samples (an idle tape or crush runs no filters and
-    // starts them warm). Settings move on Process's control ticks.
+    // and BBD (delay_bbd_scope all, crossfaded with the BBD stage, through its de-emphasis); x exactly while all three
+    // are off. Once per sample, before Process, whatever the scopes: the wobble ramps count samples (an idle tape or
+    // crush runs no filters and starts them warm). Settings move on Process's control ticks.
     BT_ITCM float ColorInput(float x) {
         const float off = tapeIn_.ReadOffset();
         const float span = tapeIn_.WobbleSpan();
@@ -505,7 +510,8 @@ public:
         v = tapeIn_.Playback(tapeIn_.Record(v));
         const float c = crushIn_.InvertBits(crushIn_.Process(v));
         if (crushIn_.Active()) v = c;
-        return ThroughBbd(bbdIn_, bbdInLive_, bbdOn_.Value() * bbdScopeR_.Value(), v);
+        const float on = bbdOn_.Value() * bbdScopeR_.Value();
+        return BbdOut(bbdIn_, on, ThroughBbd(bbdIn_, bbdInLive_, on, v));
     }
 
 private:
@@ -542,12 +548,18 @@ private:
         return v;
     }
 
-    // The loop from its input in: tape record, DC blocker, crush, BBD, soft limiter, written to the line; returns the
-    // written sample. always_inline: the idle path stays the delay's own.
-    [[gnu::always_inline]] inline float WriteLoop(float in, float bsc) {
-        float v = crush_.Process(dc_.Process(tape_.Record(in)));
-        const float on = bbdOn_.Process(bbdOnT_) * (1.0f - bsc);
-        v = SoftLimit(ThroughBbd(bbd_, bbdLive_, on, v));
+    // v crossfaded by on into stage b's de-emphasis (its state is ThroughBbd's to reset).
+    BT_ITCM static float BbdOut(Bbd& b, float on, float v) {
+        return IsPositive(on) ? v + on * (b.Output(v) - v) : v;
+    }
+
+    // The loop from its input (in) and what it feeds back (fbv, with the BBD's share bon through its feedback path):
+    // tape record, DC blocker, crush, BBD, soft limiter, written to the line; returns the written sample.
+    // always_inline: the idle path stays the delay's own.
+    [[gnu::always_inline]] inline float WriteLoop(float in, float fbv, float bon) {
+        if (IsPositive(bon)) fbv += bon * (bbd_.Feedback(fbv) - fbv);
+        float v = crush_.Process(dc_.Process(tape_.Record(in + fbv)));
+        v = SoftLimit(ThroughBbd(bbd_, bbdLive_, bon, v));
         mem_[wpos_] = v;
         wpos_ = (wpos_ + 1) & kDelayMask;
         return v;
@@ -560,11 +572,11 @@ private:
     }
 
     // The rest of Process while SOS is live: gx the loop's input (g x), fb the feedback, wF the main forward read, w
-    // the main wet (ducked), bsc the BBD scope, moved and off the main head's wobble (tape wow and flutter, the BBD
-    // clock LFO), applied to a 501 head, r the direction ramp (0 forward .. 1 reverse): the SOS wet crossfades between
-    // its forward head and its reverse grains like the main head. Returns the wet. Per sample only the head, its read,
-    // three linear gain steps and, in reverse, the grains; the rest is SosTick's, on Process's control ticks.
-    [[gnu::noinline]] BT_ITCM float ProcessSos(float gx, float fb, float wF, float w, float bsc, bool moved,
+    // the main wet (ducked), bon the loop BBD's share, moved and off the main head's wobble (tape wow and flutter, the
+    // BBD clock LFO), applied to a 501 head, r the direction ramp (0 forward .. 1 reverse): the SOS wet crossfades
+    // between its forward head and its reverse grains like the main head. Returns the wet. Per sample only the head,
+    // its read, three linear gain steps and, in reverse, the grains; the rest is SosTick's, on Process's control ticks.
+    [[gnu::noinline]] BT_ITCM float ProcessSos(float gx, float fb, float wF, float w, float bon, bool moved,
                                                float off, float r) {
         if (ctl_ == kControlInterval) SosTick();  // Process ticked this sample
         const float gOut = sosOut_.Step(), gFb = sosFbIn_.Step(), gKeep = sosKeep_.Step();
@@ -591,9 +603,9 @@ private:
                 [&](float d) { return ReadSos(Min(wob ? Max(d + off, 2.0f) : d, sosMax_)); });
             heard = s + SmoothStep(r) * (sR - s);
         }
-        const float v = WriteLoop(gx + fb * (wF + gFb * s), bsc);  // 501: the forward head feeds the loop
+        const float v = WriteLoop(gx, fb * (wF + gFb * s), bon);  // 501: the forward head feeds the loop
         StoreSos(IsPositive(gKeep) ? SoftLimit(v + gKeep * s) : v);  // overdub: the line keeps its forward loop
-        return tape_.Playback(crush_.InvertBits(w + gOut * heard));
+        return tape_.Playback(crush_.InvertBits(BbdOut(bbd_, bon, w + gOut * heard)));
     }
 
     // Once per control tick while live: the on/off, mode and level ramps, the gains' next targets (reached linearly over
@@ -711,7 +723,8 @@ private:
     Ramp bbdOn_;                            // the BBD stage's crossfade in and out
     BbdLfo bbdLfo_;
     BbdModSettings bbdModT_;
-    Smoother bbdModS_;  // the LFO depth, target bbdOnT_ x depth, at the control rate
+    Smoother bbdModS_;   // the LFO depth, target bbdOnT_ x depth, at the control rate
+    Smoother bbdRateS_;  // the LFO rate, at the control rate (BbdLfo solves for one rate over the delay)
     float bbdOnT_ = 0.0f;
     bool bbdLive_ = false;
     Bbd bbdIn_;  // delay_bbd_scope all (ColorInput)

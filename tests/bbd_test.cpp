@@ -1,8 +1,9 @@
 // The BBD type (delay_type 0) through btdsp::Engine: at color 0 it already band-limits the repeats while a guitar-range
-// note keeps its level; color lowers the clock until the repeats alias; the noise rises with color and is exactly 0
-// once the repeats are gone; full color with feedback stays bounded; a time change glides like a BBD clock; the clock
-// LFO bends the pitch along a triangle, keeps the read speed bounded at its extremes and leaves tape and digital alone;
-// delay_bbd_scope all puts the BBD on the dry while the loop stays clean.
+// note keeps its level; each pass through the loop darkens the repeats; color lowers the clock until the repeats
+// alias, and the clock never falls below its floor at color 0; the noise rises with color and is exactly 0 once the
+// repeats are gone; full color with feedback stays bounded; a time change glides like a BBD clock; the clock LFO bends
+// the pitch along a triangle, not at all over a delay of whole cycles, keeps the read speed bounded at its
+// extremes and leaves tape and digital alone; delay_bbd_scope all puts the BBD on the dry while the loop stays clean.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -38,18 +39,48 @@ TEST(Bbd, ColorZeroBandLimitsAndKeepsLevel) {
     EXPECT_LE(wet(BbdRig(0.0f), 8000.0f), 0.05 * wet(DelayRig(), 8000.0f));  // 26 dB down at 8 kHz
 }
 
-// 600 ms: color 0 clocks at 16384 / (2 x 0.6 s) = 13.65 kHz, fully clockwise at a quarter of that, 3.41 kHz, where a
+// 300 ms: color 0 clocks at 8192 / (2 x 0.3 s) = 13.65 kHz, fully clockwise at a quarter of that, 3.41 kHz, where a
 // 2.5 kHz note folds down to 913 Hz.
 TEST(Bbd, ColorLowersTheClockUntilItAliases) {
     const size_t from = Samples(1.0), to = Samples(2.0);
     const auto alias = [&](float color) {
         BbdRig r(color);
-        r.Set(btparam::kDelayTime, 600.0f);
+        r.Set(btparam::kDelayTime, 300.0f);
         const std::vector<float> y = r.Render(Sine(to, 2500.0f, kAmp));
         return Amplitude(y, from, to, 3413.33 - 2500.0) / Amplitude(y, from, to, 2500.0);
     };
     EXPECT_LE(alias(0.0f), 1e-3);
     EXPECT_GE(alias(100.0f), 0.1);
+}
+
+// 2 s: 8192 stages alone would clock at 2.05 kHz, where a 1.5 kHz note folds down to 548 Hz; the floor holds the clock
+// at 8 kHz.
+TEST(Bbd, ClockStaysAboveItsFloorAtColorZero) {
+    const size_t from = Samples(3.0), to = Samples(4.0);
+    BbdRig r(0.0f);
+    r.Set(btparam::kDelayTime, 2000.0f);
+    const std::vector<float> y = r.Render(Sine(to, 1500.0f, kAmp));
+    ASSERT_GT(Amplitude(y, from, to, 1500.0), 0.01);
+    EXPECT_LE(Amplitude(y, from, to, 2048.0 - 1500.0), 1e-3 * Amplitude(y, from, to, 1500.0));
+}
+
+// A burst at 100 ms and 50 % feedback: the second repeat is the first through the loop once more. A 300 Hz burst comes
+// back at about half; a 2.5 kHz one loses 2 dB more (the feedback path takes 8 dB, the pre-emphasis gives 3.5 back,
+// and the expander doubles the filters' 1 dB lift on a lone note there).
+TEST(Bbd, EachPassDarkensTheRepeats) {
+    const size_t d = Samples(0.1), len = Samples(0.05);
+    const auto pass = [&](float hz) {
+        std::vector<float> in = Sine(len, hz, kAmp);
+        in.resize(Samples(0.4), 0.0f);
+        BbdRig r(0.0f);
+        r.Set(btparam::kDelayTime, 100.0f);
+        r.Set(btparam::kDelayFeedback, 50.0f);
+        const std::vector<float> out = r.Render(in);
+        return 20.0 * std::log10(Rms(out, 2 * d, 2 * d + len) / Rms(out, d, d + len));
+    };
+    const double low = pass(300.0f), high = pass(2500.0f);
+    EXPECT_NEAR(low, -6.0, 1.5);
+    EXPECT_LE(high, low - 2.0);
 }
 
 TEST(Bbd, NoiseRisesWithColorAndGatesToSilence) {
@@ -113,12 +144,13 @@ TEST(Bbd, TimeChangeGlides) {
     EXPECT_LT(f, 165.0);
 }
 
-// 500 ms at depth 2 %: the read speed is 1 -+ 4 rate/fs x d x 0.02 / (1 + 0.02 tri)^2, so 220 Hz plays at
-// 220 (1 +- 0.04 rate) within 4 %, constant over each half of the triangle; twice the rate, twice the bend.
+// 500 ms at depth 2 %: a repeat plays at the clock now over the clock when it went in, 1 +- 4 rate x 0.5 s x 0.02
+// while both lie on one slope of the triangle, so 220 Hz plays at 220 (1 +- 0.04 rate) within 4 %; twice the rate,
+// twice the bend.
 TEST(Bbd, ClockLfoBendsThePitchAlongATriangle) {
     const size_t sec = size_t(kFs), win = Samples(0.1), hop = Samples(0.05);
-    const std::vector<float> in = Sine(4 * sec, 220.0f, kAmp);
-    for (float rate : {1.0f, 2.0f}) {
+    const std::vector<float> in = Sine(6 * sec, 220.0f, kAmp);
+    for (float rate : {0.25f, 0.5f}) {
         SCOPED_TRACE(rate);
         BbdRig r(0.0f);
         r.Set(btparam::kDelayTime, 500.0f);
@@ -137,13 +169,25 @@ TEST(Bbd, ClockLfoBendsThePitchAlongATriangle) {
     }
 }
 
-// Depth 25 % at 10 Hz on 2 s would run the head backwards; the slew limit holds the read speed to
-// 1 +- kBbdModMaxRate, and reaches it.
+// 2 Hz at 500 ms: the clock is where it was when the repeat went in, so the pitch does not bend (the same depth bends
+// it by 4 % at 0.5 Hz).
+TEST(Bbd, ClockLfoDoesNotBendADelayOfWholeCycles) {
+    const size_t sec = size_t(kFs), win = Samples(0.1), hop = Samples(0.05);
+    BbdRig r(0.0f);
+    r.Set(btparam::kDelayTime, 500.0f);
+    r.Set(btparam::kDelayBbdModRate, 2.0f);
+    r.Set(btparam::kDelayBbdModDepth, 2.0f);
+    const std::vector<float> out = r.Render(Sine(4 * sec, 220.0f, kAmp));
+    for (size_t i = sec; i + win <= out.size(); i += hop) EXPECT_NEAR(Frequency(out, i, i + win), 220.0, 0.5);
+}
+
+// Depth 25 % at 10 Hz on 1.95 s (19.5 cycles: the clock swings the opposite way from when the repeat went in) asks
+// for read speeds from 0.6 to 1.67; the slew limit holds the read speed to 1 +- kBbdModMaxRate, and reaches it.
 TEST(Bbd, ExtremeClockLfoKeepsTheReadSpeedBounded) {
     const size_t sec = size_t(kFs);
     const std::vector<float> in = Sine(5 * sec, 220.0f, kAmp);
     BbdRig r(0.0f);
-    r.Set(btparam::kDelayTime, 2000.0f);
+    r.Set(btparam::kDelayTime, 1950.0f);
     r.Set(btparam::kDelayBbdModRate, 10.0f);
     r.Set(btparam::kDelayBbdModDepth, 25.0f);
     const std::vector<float> out = r.Render(in);
@@ -164,10 +208,11 @@ TEST(Bbd, ExtremeClockLfoKeepsTheReadSpeedBounded) {
             prev = i;
         }
     }
+    // Within 1.5 %: the compander's ripple moves a crossing by a few samples.
     const double fast = kFs / (220.0 * (1.0 + btdsp::kBbdModMaxRate));
     const double slow = kFs / (220.0 * (1.0 - btdsp::kBbdModMaxRate));
-    EXPECT_GE(shortest, fast - 2.0);
-    EXPECT_LE(longest, slow + 2.0);
+    EXPECT_GE(shortest, 0.985 * fast);
+    EXPECT_LE(longest, 1.015 * slow);
     EXPECT_LE(shortest, kFs / (220.0 * 1.2));  // the limit is reached
     EXPECT_GE(longest, kFs / (220.0 * 0.8));
 }

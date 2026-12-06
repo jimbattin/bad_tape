@@ -215,19 +215,21 @@ inline constexpr ParamDef kParams[] = {
 
     // delay_type: the delay's character (btctl::DelayType; factory SW2).
     {kDelayType,            "delay_type",             "0 bbd, 1 tape, 2 digital", 0, 2, 1,  E, 0,  S2, 23, De},
-    // The bucket brigade (delay_type BBD, knob 6, dsp/bbd.h): its clock is delay_bbd_stages / (2 x the delay time);
-    // knob 6 fully clockwise multiplies the clock by delay_bbd_clock, raises the drive by delay_bbd_drive and the noise
-    // to delay_bbd_noise (a tenth of it fully counter-clockwise). The filters stay at delay_bbd_tone.
-    {kDelayBbdStages,       "delay_bbd_stages",       "stages",        1024, 32768, 16384,  G, 20, N_, 0,  De},
+    // The bucket brigade (delay_type BBD, knob 6, dsp/bbd.h), after the Deluxe Memory Man: its clock is
+    // delay_bbd_stages / (2 x the delay time) and at least 8 kHz (a longer delay adds stages: 8192 reach it at
+    // 512 ms); knob 6 fully clockwise multiplies the clock by delay_bbd_clock, raises the drive by delay_bbd_drive and
+    // the noise to delay_bbd_noise (a tenth of it fully counter-clockwise). delay_bbd_tone sets the filters, and the
+    // emphasis and feedback corners in proportion (the Memory Man's at 4 kHz).
+    {kDelayBbdStages,       "delay_bbd_stages",       "stages",        1024, 32768, 8192,   G, 20, N_, 0,  De},
     {kDelayBbdTone,         "delay_bbd_tone",         "Hz",            1000, 12000, 4000,   G, 20, N_, 0,  De},
     {kDelayBbdDrive,        "delay_bbd_drive",        "dB",            0,    24,    12,     L, 20, N_, 0,  De},
     {kDelayBbdNoise,        "delay_bbd_noise",        "dBFS RMS",      -90,  -40,   -60,    L, 20, N_, 0,  De},
     {kDelayBbdClock,        "delay_bbd_clock",        "x clock",       0.05f, 1,    0.25f,  G, 20, N_, 0,  De},
     // The BBD's clock LFO (delay_type BBD, dsp/bbd.h BbdLfo), after the Deluxe Memory Man: a triangle at
-    // delay_bbd_mod_rate swings the clock by +-delay_bbd_mod_depth, so the delay by d / (1 +- depth) and the repeats
-    // bend sharp and flat. It doesn't depend on knob 6; the depth's 150 ms smoothing also fades it in and out on a
-    // delay_type change.
-    {kDelayBbdModRate,      "delay_bbd_mod_rate",     "Hz",            0.1f, 10,    0.2f,   G, 0,  N_, 0,  De},
+    // delay_bbd_mod_rate swings the clock by +-delay_bbd_mod_depth, so the repeats bend sharp and flat by the clock now
+    // over the clock when they went in. It doesn't depend on knob 6; the depth's 150 ms smoothing also fades it in and
+    // out on a delay_type change.
+    {kDelayBbdModRate,      "delay_bbd_mod_rate",     "Hz",            0.1f, 10,    0.2f,   G, 150, N_, 0,  De},
     {kDelayBbdModDepth,     "delay_bbd_mod_depth",    "% clock",       0,    25,    0.5f,   L, 150, N_, 0,  De},
 
     // The knob slots (param_store.h): what knob N drives without FS2 (primary) and with FS2 held (secondary). An

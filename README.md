@@ -6,7 +6,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 
 ## Features
 
-- **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (sample degradation), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
+- **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (after the Deluxe Memory Man, each repeat darker than the last; the knob degrades the samples), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
 - **EQ**, a five-band parametric (±12 dB, 40 Hz–16 kHz), before the delay or after the reverb; off by default.
@@ -27,7 +27,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 |Switch|Up|Middle|Down|
 |---|---|---|---|
 |SW1: delay direction|Forward|Off: no new input, repeats ring out|Reverse: every repeat plays backwards, and sound on sound too|
-|SW2: delay type|Digital: clean, knob 6 adds bitcrush|Tape: wow, flutter, saturation; knob 6 ages the tape|BBD: dark, clocked repeats; knob 6 degrades the samples|
+|SW2: delay type|Digital: clean, knob 6 adds bitcrush|Tape: wow, flutter, saturation; knob 6 ages the tape|BBD: repeats that darken with every pass; knob 6 lowers the clock (aliasing) and adds overload and noise|
 |SW3: reverb|Canyon: deep, modulated|Hall: large, smooth|Plate: bright, dense|
 
 A Terrarium's four switches are up or down, with no middle:

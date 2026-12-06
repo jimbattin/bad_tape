@@ -196,12 +196,12 @@ Ids are fixed (new parameters are appended). Smoothing is the one-pole time cons
 |98|`plate_space`|%|0|100|50|linear||20|0|plate|
 |99|`canyon_space`|%|0|100|50|linear||21|0|canyon|
 |100|`delay_type`|0 bbd, 1 tape, 2 digital|0|2|1|enum|SW2|23|0|delay|
-|101|`delay_bbd_stages`|stages|1024|32768|16384|log|||20|delay|
+|101|`delay_bbd_stages`|stages|1024|32768|8192|log|||20|delay|
 |102|`delay_bbd_tone`|Hz|1000|12000|4000|log|||20|delay|
 |103|`delay_bbd_drive`|dB|0|24|12|linear|||20|delay|
 |104|`delay_bbd_noise`|dBFS RMS|-90|-40|-60|linear|||20|delay|
 |105|`delay_bbd_clock`|x clock|0.05|1|0.25|log|||20|delay|
-|106|`delay_bbd_mod_rate`|Hz|0.1|10|0.2|log|||0|delay|
+|106|`delay_bbd_mod_rate`|Hz|0.1|10|0.2|log|||150|delay|
 |107|`delay_bbd_mod_depth`|% clock|0|25|0.5|linear|||150|delay|
 |108|`knob_1_primary`|param id (255 = none)|0|255|4|enum|||0|knobs|
 |109|`knob_2_primary`|param id (255 = none)|0|255|5|enum|||0|knobs|
