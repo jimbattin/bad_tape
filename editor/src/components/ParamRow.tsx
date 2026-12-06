@@ -49,7 +49,7 @@ const switchTitle = (t: number): string =>
 
 const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** One saveable parameter on one line: lamp, name, control, current, factory and saved values, memory buttons. */
+/** One saveable parameter on one line: edited lamp, name, control, current, factory and saved values, memory buttons. */
 export function ParamRow(p: ParamRowProps) {
   const { info, code, saved, enabled, control } = p;
   const badge =
@@ -64,6 +64,8 @@ export function ParamRow(p: ParamRowProps) {
             : null;
   const onControl = control !== undefined;
   const edited = code !== undefined && code !== p.powerUp;
+  // Amber only when the value differs from the power-up value; a control's parameter is the control's, never edited.
+  const showEdited = edited && !onControl;
   const text =
     p.format ??
     (p.mask
@@ -79,9 +81,10 @@ export function ParamRow(p: ParamRowProps) {
   const off = !enabled || code === undefined;
   return (
     <div class="row">
-      <Lamp color={onControl ? null : edited ? "amber" : "green"} />
+      <span>{showEdited && <Lamp color="amber" />}</span>
       <span class="row-label" title={info.name}>
         <span class="row-name">{p.label}</span>
+        {showEdited && <span class="visually-hidden"> (edited)</span>}
         {badge && (
           <span class="badge" title={badge.title}>
             {badge.text}

@@ -22,6 +22,7 @@ import {
   controlMark,
   controlsOf,
   FS2_ASSIGN,
+  placeLabel,
   SLOTS,
   SWITCHES,
   slotName,
@@ -244,8 +245,8 @@ export function App() {
         saved={s.saved.get(info.id)}
         enabled={ready}
         onEdit={(v) => onEdit(info.id, v)}
-        onSave={() => void saveIds([info.id], info.name)}
-        onClear={() => void clearIds([info.id], info.name)}
+        onSave={() => void saveIds([info.id], placeLabel(info.name))}
+        onClear={() => void clearIds([info.id], placeLabel(info.name))}
         onRecallSaved={() => recall(info.id, powerUp)}
         onRecallFactory={() => recall(info.id, info.defCode)}
       />
@@ -283,23 +284,6 @@ export function App() {
     if (info) onEdit(info.id, toCode(info, v));
   };
 
-  /** A tab's lamp: its section is in use on the pedal; undefined: no lamp. */
-  const tabLit = (id: TabId): boolean | undefined => {
-    if (!s.dumped) return undefined;
-    switch (id) {
-      case "delay":
-        return shownValue(s, "delay_mode", now) !== 1;
-      case "eq":
-        return shownValue(s, "eq_enable", now) === 1;
-      case "controls":
-      case "signal":
-      case "log":
-        return undefined;
-      case "reverb":
-        return (shownValue(s, "reverb_mix", now) ?? 0) > 0;
-    }
-  };
-  const tabs: NavTab<TabId>[] = TABS.map((t) => ({ id: t.id, label: t.label, lit: tabLit(t.id) }));
   const current = TABS.find((t) => t.id === tab);
   const subs = current?.subs;
   const running = subs && runningSub(subs);
@@ -333,7 +317,7 @@ export function App() {
       <div class="window-body">
         <FrontPanel s={s} now={now} controls={controls} enabled={ready} onEdit={onEdit} />
         <div class="workspace">
-          <TabNav tabs={tabs} active={tab} onSelect={setTab} label="Sections" prefix="tab" />
+          <TabNav tabs={TABS} active={tab} onSelect={setTab} label="Sections" prefix="tab" />
           <div class="tabpanel" role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`}>
             {tab === "log" ? (
               <LogView lines={s.log} />

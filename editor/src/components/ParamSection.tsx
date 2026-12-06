@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
 import { GroupBox } from "./GroupBox";
-import { Lamp } from "./Lamp";
 
 interface Props {
   title: string;
@@ -18,7 +17,6 @@ export function ParamSection({ title, active, id, children }: Props) {
       id={id}
       title={
         <>
-          {active !== undefined && <Lamp color={active ? "green" : null} />}
           {title}
           {active === false && (
             <>

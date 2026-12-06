@@ -144,14 +144,15 @@ const PLACE = new Map(
 /** Labels of the parameters with no layout row that a switch or FS2 can drive. */
 const FIXED_LABEL: Record<string, string> = { bypass: "Bypass", delay_sos: "Sound on sound" };
 
-/**
- * "None", "Space (active reverb)", else the row's place (layout.ts PAGES): "<section> · <row>" or
- * "<page> <section> · <row>"; bypass and delay_sos by name.
- */
+/** A parameter's place in the layout (layout.ts PAGES): "<section> · <row>" or "<page> <section> · <row>"; bypass
+ * and delay_sos by name; else its parameter name. */
+export const placeLabel = (name: string): string => PLACE.get(name) ?? FIXED_LABEL[name] ?? name;
+
+/** "None", "Space (active reverb)", else the parameter's place (placeLabel). */
 export function assignLabel(name: string): string {
   if (name === "") return "None";
   if (isSpace(name)) return "Space (active reverb)";
-  return PLACE.get(name) ?? FIXED_LABEL[name] ?? name;
+  return placeLabel(name);
 }
 
 export interface AssignGroup {
