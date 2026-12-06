@@ -17,3 +17,4 @@ __pycache__/
 /editor/dist/
 compile_commands.json
 .cache/
+CLAUDE.local.md

@@ -21,15 +21,15 @@ make midi-doc                      # regenerate docs/MIDI.md after any change to
 git submodule update --init --recursive && make -C daisy/libDaisy   # once
 make -C daisy -j                   # firmware (Arm GNU Toolchain 13.3.rel1 on PATH): daisy/build/hothouse/bad_tape.bin
 make -C daisy BOARD=burningbungalow -j   # BurningBungalow firmware: daisy/build/burningbungalow/bad_tape.bin
-BT_USB_PORT=3-3 daisy/tools/flash_when_ready.sh    # DFU flash; sends the running pedal the DFU SysEx first
-uv run daisy/tools/usb_log.py 30 --port 3-3        # the pedal's log for 30 s
+BT_USB_PORT=<path> daisy/tools/flash_when_ready.sh    # DFU flash; sends the running pedal the DFU SysEx first
+uv run daisy/tools/usb_log.py 30 --port <path>        # the pedal's log for 30 s
 make -C daisy APP=bench -j         # benchmark image (APP=latency: latency image)
 make -C editor test check          # editor tests, tsc, Biome
 ```
 
 The firmware is `APP_TYPE = BOOT_SRAM`: it runs from SRAM, is flashed to QSPI at 0x90040000 and needs the Daisy bootloader (`make -C daisy program-boot`, once per Seed). Pedal hosts are build targets (`BOARD=hothouse`, the default, or `BOARD=burningbungalow`; others are added in `daisy/Makefile` and `daisy/src/board.h`). `BOARD=burningbungalow BT_USB_PORT=<path> daisy/tools/flash_when_ready.sh` flashes the BurningBungalow build.
 
-Two Seeds can be attached to this machine, both `0483:5740` "Daisy Seed Built In": the pedal (a HotHouse, serial 386D32773831) and a Daisy Pod (Seed 1.2, serial 3268364A3133, other firmware: it answers no Identity Request and logs nothing). USB does not report a Seed's hardware revision or its enclosure; tell them apart by `--identity`, or by `/sys/bus/usb/devices/<path>/serial`. Select by USB path: `--port BUS-PORT` for `usb_log.py`, `BT_USB_PORT` for `flash_when_ready.sh` (both refuse to guess with more than one attached). Bad Tape answers `uv run daisy/tools/usb_log.py 3 --identity --port <path>` with `device 62 board 1` (HotHouse build) or `device 62 board 2` (BurningBungalow build): the board byte names the firmware running, not the enclosure. Ducky firmware answers `device 64` and ignores Bad Tape's DFU SysEx (restart it with `../ducky`'s `uv run tools/usb_log.py 3 --dfu --port <path>`). Confirm before every flash, never flash the Pod, and flash the build for the enclosure. In the editor, use the port that reads `LINKED`.
+More than one Seed can be attached, all `0483:5740` "Daisy Seed Built In" whatever their firmware. USB does not report a Seed's hardware revision or its enclosure; tell them apart by `--identity`, or by `/sys/bus/usb/devices/<path>/serial`. Select by USB path: `--port BUS-PORT` for `usb_log.py`, `BT_USB_PORT` for `flash_when_ready.sh` (both refuse to guess with more than one attached). Bad Tape answers `uv run daisy/tools/usb_log.py 3 --identity --port <path>` with `device 62 board 1` (HotHouse build) or `device 62 board 2` (BurningBungalow build): the board byte names the firmware running, not the enclosure. Other firmware ignores Bad Tape's DFU SysEx (`daisy/README.md` covers restarting it). Confirm before every flash and flash the build for the enclosure. In the editor, use the port that reads `LINKED`. A workstation's own Seeds (serials, USB paths, which to never flash) go in `CLAUDE.local.md` beside this file, gitignored.
 
 ## Hardware: HotHouse and BurningBungalow
 
