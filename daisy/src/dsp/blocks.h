@@ -135,7 +135,7 @@ struct Butterworth4 {
         s[0].Set(f, kButterworth4K[0]);
         s[1].Set(f, kButterworth4K[1]);
     }
-    // always_inline: GCC's inlining of it into the BBD and crush paths flips with unrelated code changes.
+    // always_inline: GCC's inlining of it into the crush path flips with unrelated code changes.
     [[gnu::always_inline]] inline float Process(float v) { return s[1].Process(s[0].Process(v)); }
     void Clear() {
         s[0].Clear();
