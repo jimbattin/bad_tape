@@ -257,10 +257,11 @@ export function App() {
       />
     );
   };
+  /** The section has a row on this pedal (none: e.g. the switch assignments on older firmware, OUT R on a Terrarium). */
+  const sectionShown = (sec: SectionDef): boolean =>
+    onBoard(sec.boards) && sec.rows.some((r) => infoByName.has(r.name) && onBoard(r.boards));
   const renderSection = (sec: SectionDef, page: PageId) => {
-    if (!onBoard(sec.boards)) return null;
-    // e.g. the switch assignments on older firmware
-    if (!sec.rows.some((r) => infoByName.has(r.name) && onBoard(r.boards))) return null;
+    if (!sectionShown(sec)) return null;
     const w = sec.activeWhen;
     const active = w ? shownValue(s, w.name, now) === w.value : undefined;
     return (
@@ -336,7 +337,9 @@ export function App() {
                 {tab === "controls" && (
                   <ControlsNote board={s.board} canReset={ready && layoutChanged} onFactoryLayout={onFactoryLayout} />
                 )}
-                <ParamRowsHead />
+                {(subs || (current && (others.has(current.id) || current.sections.some(sectionShown)))) && (
+                  <ParamRowsHead />
+                )}
                 {current && renderPage(current)}
                 {subs && sub && (
                   <div class="subtabs" id="subtabs">
