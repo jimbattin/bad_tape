@@ -30,7 +30,7 @@ The editor names the pedal's board when it is linked, and warns when a file is f
 
    <img src="firmware-file.png" width="640" alt="The dialog with a BurningBungalow firmware file chosen for a BurningBungalow">
 
-   A file for the other board, a benchmark or latency test image, or something that is not Bad Tape firmware gets a warning, and **Upload** stays disabled until you tick **Upload anyway**. Files that are not Daisy firmware at all are refused.
+   A file for another board, a benchmark or latency test image, or something that is not Bad Tape firmware gets a warning, and **Upload** stays disabled until you tick **Upload anyway**. Files that are not Daisy firmware at all are refused.
 
    <img src="firmware-mismatch.png" width="640" alt="The board-mismatch warning: a HotHouse file for a BurningBungalow">
 
@@ -74,4 +74,4 @@ Bad Tape runs from the Seed's RAM and is loaded by the **Daisy bootloader**, whi
 
 ## From a source checkout
 
-`daisy/tools/flash_when_ready.sh [FILE.bin]` (needs `dfu-util` and `uv`) restarts a running pedal into its bootloader over USB MIDI, then flashes the file with `dfu-util -a 0 -s 0x90040000:leave`. Without a file it flashes the build of `BOARD` (`hothouse` by default, or `burningbungalow`); with more than one Seed attached, `BT_USB_PORT=<bus-port>` picks the pedal. See [`daisy/README.md`](../daisy/README.md).
+`daisy/tools/flash_when_ready.sh [FILE.bin]` (needs `dfu-util` and `uv`) restarts a running pedal into its bootloader over USB MIDI, then flashes the file with `dfu-util -a 0 -s 0x90040000:leave`. Without a file it flashes the build of `BOARD` (`hothouse` by default, `burningbungalow` or `terrarium`); with more than one Seed attached, `BT_USB_PORT=<bus-port>` picks the pedal. See [`daisy/README.md`](../daisy/README.md).
