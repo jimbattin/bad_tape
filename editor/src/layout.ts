@@ -181,6 +181,17 @@ export const TABS: TabDef[] = [
                 { name: "delay_crush_mask", label: "Invert mask", mask: true },
               ],
             },
+            {
+              title: "Glitch (experimental)",
+              rows: [
+                row("delay_crush_glitch_rate", "Rate"),
+                row("delay_crush_glitch_min_time", "Shortest"),
+                row("delay_crush_glitch_max_time", "Longest"),
+                row("delay_crush_glitch_min_color", "Color from"),
+                row("delay_crush_glitch_max_color", "Color to"),
+                row("delay_crush_glitch_ramp", "Ramp"),
+              ],
+            },
           ],
         },
       ],

@@ -76,6 +76,8 @@ enum ParamId : uint8_t {
     kSw1Assign, kSw2Assign, kSw3Assign, kFs2Assign,
     kSw4Assign, kSw1Positions, kSw2Positions, kSw3Positions, kSw4Positions,
     kPreset, kPresetGlide,
+    kDelayCrushGlitchRate, kDelayCrushGlitchMinTime, kDelayCrushGlitchMaxTime, kDelayCrushGlitchMinColor,
+    kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -350,6 +352,17 @@ inline constexpr ParamDef kParams[] = {
     // How long a recall's continuous parameters glide to the preset's values; enums switch at once. Global: no preset
     // holds it.
     {kPresetGlide,          "preset_glide",           "ms",            0,    1000,  0,      L, 0,  N_, 0,  Gl},
+    // Glitches on the digital color (delay_type digital, dsp/crush.h Glitch; experimental, to be consolidated): at
+    // random, delay_crush_glitch_rate a minute on average, the crush amount crossfades from knob 6's to an amount drawn
+    // uniformly between delay_crush_glitch_min_color and _max_color, holds for a time drawn uniformly between
+    // delay_crush_glitch_min_time and _max_time, and crossfades back; each crossfade is linear over
+    // delay_crush_glitch_ramp (0: a jump). A bound pair may be given in either order. Rate 0 is off.
+    {kDelayCrushGlitchRate,     "delay_crush_glitch_rate",      "per minute", 0,  120,  0,    L, 0, N_, 0, De},
+    {kDelayCrushGlitchMinTime,  "delay_crush_glitch_min_time",  "ms",         10, 2000, 50,   G, 0, N_, 0, De},
+    {kDelayCrushGlitchMaxTime,  "delay_crush_glitch_max_time",  "ms",         10, 2000, 1000, G, 0, N_, 0, De},
+    {kDelayCrushGlitchMinColor, "delay_crush_glitch_min_color", "%",          0,  100,  60,   L, 0, N_, 0, De},
+    {kDelayCrushGlitchMaxColor, "delay_crush_glitch_max_color", "%",          0,  100,  100,  L, 0, N_, 0, De},
+    {kDelayCrushGlitchRamp,     "delay_crush_glitch_ramp",      "ms",         0,  50,   5,    L, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail

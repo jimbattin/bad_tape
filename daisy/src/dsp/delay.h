@@ -16,6 +16,7 @@
 // tape playback (LF bump, hiss), which never feed back. delay_crush_scope moves the crush: repeats keeps
 // it in the loop; all sets the loop crush's amount to 0 and gives the amount to a second crush on the chain's input
 // (ColorInput, with its own bit inversion); a scope change moves the amount from one to the other over its smoothing.
+// The digital type's glitches replace the crush amount on the control tick, before the scope splits it (crush.h Glitch).
 // delay_tape_scope and delay_bbd_scope move the tape color and the BBD stage onto the input the same way (a second
 // Tape and Bbd in ColorInput). Tape wow and flutter stay on the read head as well and also wobble the input (a short
 // line in ColorInput); the BBD's clock LFO stays on the read head only.
@@ -130,6 +131,8 @@ struct DelayTargets {
     CrushSettings crush;
     // delay_crush_scope, delay_tape_scope, delay_bbd_scope: 0 in the loop, 1 on the input (ColorInput).
     float crushScope = 0.0f, tapeScope = 0.0f, bbdScope = 0.0f;
+    // The digital color's glitches (crush.h Glitch); SetTargets zeroes perMin unless the type is digital.
+    GlitchSettings glitch;
     TapeSettings tape;
     BbdSettings bbd;
     BbdModSettings bbdMod;
@@ -296,6 +299,7 @@ public:
         dc_.Init(fs_);
         crush_.Init(fs_);
         crushIn_.Init(fs_);
+        glitch_.Init(fs_ / kControlInterval);
         bbd_.Init(fs_);
         bbdIn_.Init(fs_);
         bbdLfo_.Init(fs_);
@@ -335,6 +339,9 @@ public:
         crushT_ = t.crush;
         crushT_.amount = t.type == btctl::DelayType::kDigital ? t.color : 0.0f;
         crushT_.delayS = targetD_ / fs_;
+        GlitchSettings gs = t.glitch;
+        if (t.type != btctl::DelayType::kDigital) gs.perMin = 0.0f;
+        glitch_.Set(gs);
         crushScopeT_ = t.crushScope;
         tapeScopeT_ = t.tapeScope;
         bbdScopeT_ = t.bbdScope;
@@ -434,7 +441,9 @@ public:
         const float fb = fb_.Process(fbT_);
         if (--ctl_ == 0) {
             ctl_ = kControlInterval;
-            SetCrushes(StepSmoothers(crushS_, kCrushSmooth, crushT_), crushScopeS_.Process(crushScopeT_));
+            CrushSettings cs = StepSmoothers(crushS_, kCrushSmooth, crushT_);
+            cs.amount = glitch_.Apply(cs.amount);
+            SetCrushes(cs, crushScopeS_.Process(crushScopeT_));
             SetTapes(StepSmoothers(tapeS_, kTapeSmooth, tapeT_), tsc);
             tape_.Tick();
             tapeIn_.Tick();
@@ -711,6 +720,7 @@ private:
     DcBlocker dc_;
     Crush crush_;
     Crush crushIn_;  // delay_crush_scope all (ColorInput)
+    Glitch glitch_;  // the digital color's glitches (delay_crush_glitch_*)
     Tape tape_;
     Tape tapeIn_;                   // delay_tape_scope all (ColorInput)
     Ducker duck_;                   // the main wet's ducker (duck.h)

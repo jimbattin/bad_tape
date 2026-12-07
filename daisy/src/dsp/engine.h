@@ -215,6 +215,12 @@ private:
         dt.crush.bits = param_[kDelayCrushBits];
         dt.crush.mask = int(param_[kDelayCrushMask]);
         dt.crushScope = param_[kDelayCrushScope];
+        dt.glitch.perMin = param_[kDelayCrushGlitchRate];
+        dt.glitch.minMs = param_[kDelayCrushGlitchMinTime];
+        dt.glitch.maxMs = param_[kDelayCrushGlitchMaxTime];
+        dt.glitch.minAmount = param_[kDelayCrushGlitchMinColor] / 100.0f;
+        dt.glitch.maxAmount = param_[kDelayCrushGlitchMaxColor] / 100.0f;
+        dt.glitch.rampMs = param_[kDelayCrushGlitchRamp];
         dt.tapeScope = param_[kDelayTapeScope];
         dt.bbdScope = param_[kDelayBbdScope];
         dt.duck.on = param_[dt.type == btctl::DelayType::kBbd    ? kDelayBbdDuck

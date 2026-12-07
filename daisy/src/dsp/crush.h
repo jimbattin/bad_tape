@@ -25,7 +25,12 @@
 //   wet once the repeats are gone. A mask change crossfades over kCrushMaskFadeS.
 // At or below kCrushOff the stage passes its input bit-exactly and runs no filters; switching on starts both filters at
 // their steady state for the current input (it switches on at an amount near 0, where the cutoffs are near kMaxCutoff
-// and settle within a few samples), so it does not click. No libDaisy, no allocation.
+// and settle within a few samples), so it does not click.
+// Glitch (delay_crush_glitch_*): at random, perMin a minute on average (a fixed probability per control tick, like the
+// tape's dropouts), the amount crossfades from knob 6's to one drawn uniformly between minAmount and maxAmount, holds
+// for a time drawn uniformly between minMs and maxMs, and crossfades back; each crossfade is linear over rampMs (0: a
+// jump at the tick). A glitch starting while the last one fades glides to its new amount. Idle, the amount passes
+// bit-exactly, and with perMin 0 no random number is drawn. No libDaisy, no allocation.
 #pragma once
 
 #include <algorithm>
@@ -202,6 +207,66 @@ private:
     uint32_t mask_ = 0, prevMask_ = 0, maskT_ = 0;  // playing, fading out, wanted
     Crossfade fade_;                                // prevMask_ -> mask_
     int fadeLen_ = 1;
+};
+
+constexpr uint32_t kGlitchSeed = 0x3C6EF372u;
+
+// The digital color's glitches (delay_crush_glitch_*): ms and % already in engine units here (amounts 0..1).
+struct GlitchSettings {
+    float perMin = 0.0f;                       // average starts a minute; 0 off (also set to 0 off the digital type)
+    float minMs = 50.0f, maxMs = 1000.0f;      // duration, drawn uniformly between (either order)
+    float minAmount = 0.6f, maxAmount = 1.0f;  // the replacing amount, drawn uniformly between (either order)
+    float rampMs = 5.0f;                       // each crossfade, linear; 0 a jump at the tick
+};
+
+class Glitch {
+public:
+    void Init(float tickRate) {
+        tickRate_ = tickRate;
+        rng_ = XorShift32{kGlitchSeed};
+        s_ = GlitchSettings{};
+        p_ = w_ = level_ = levelT_ = 0.0f;
+        step_ = 1.0f;
+        left_ = 0;
+    }
+
+    // Once per engine block (Delay::SetTargets). Rate 0 ends a running glitch; its crossfade back still runs.
+    BT_ITCM void Set(const GlitchSettings& s) {
+        s_ = s;
+        p_ = std::max(0.0f, s.perMin) / 60.0f / tickRate_;
+        step_ = s.rampMs > 0.0f ? std::min(1.0f, 1000.0f / (s.rampMs * tickRate_)) : 1.0f;
+        if (!(p_ > 0.0f)) left_ = 0;
+    }
+
+    // Once per control tick: knob 6's (smoothed) amount, glitched.
+    BT_ITCM float Apply(float amount) {
+        if (left_ > 0) {
+            --left_;
+        } else if (p_ > 0.0f && rng_.Uniform() < p_) {
+            // Duration first, then amount: a fixed draw order.
+            left_ = std::max(1L, std::lround(Draw(s_.minMs, s_.maxMs) * 1e-3f * tickRate_));
+            levelT_ = std::clamp(Draw(s_.minAmount, s_.maxAmount), 0.0f, 1.0f);
+            if (IsZero(w_)) level_ = levelT_;  // idle: no glide needed
+        }
+        w_ = Toward(w_, left_ > 0 ? 1.0f : 0.0f);
+        level_ = Toward(level_, levelT_);
+        if (IsZero(w_)) return amount;
+        return amount + w_ * (level_ - amount);
+    }
+
+private:
+    BT_ITCM float Draw(float a, float b) { return a + (b - a) * rng_.Uniform(); }
+    // x moved toward t by step_, not past it.
+    BT_ITCM float Toward(float x, float t) const { return x < t ? std::min(t, x + step_) : std::max(t, x - step_); }
+
+    float tickRate_ = 3000.0f;
+    GlitchSettings s_;
+    float p_ = 0.0f;      // start probability per tick
+    float step_ = 1.0f;   // ramp step per tick, in weight (0..1) and in amount
+    float w_ = 0.0f;      // the glitch's weight against knob 6's amount
+    float level_ = 0.0f, levelT_ = 0.0f;  // the glitch amount now and drawn
+    long left_ = 0;       // ticks left in the running glitch; 0 none
+    XorShift32 rng_{kGlitchSeed};
 };
 
 }  // namespace btdsp
