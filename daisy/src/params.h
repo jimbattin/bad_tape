@@ -352,7 +352,7 @@ inline constexpr ParamDef kParams[] = {
     {kPreset,               "preset",                 "0 none, 1-10 preset", 0, 10, 0,     E, 0,  N_, 0,  Gl},
     // How long a recall's continuous parameters glide to the preset's values; enums switch at once. Global: no preset
     // holds it.
-    {kPresetGlide,          "preset_glide",           "ms",            0,    1000,  0,      L, 0,  N_, 0,  Gl},
+    {kPresetGlide,          "preset_glide",           "ms",            0,    1000,  50,     L, 0,  N_, 0,  Gl},
     // Glitches on the digital color (delay_type digital; dsp/glitch.h): bursts in which the crush amount crossfades
     // from knob 6's to one drawn uniformly between delay_crush_glitch_min_color and _max_color, holds, and crossfades
     // back, each crossfade linear over delay_crush_glitch_ramp (0: a jump). delay_crush_glitch_sync picks what starts

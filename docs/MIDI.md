@@ -282,7 +282,7 @@ Ids are fixed (new parameters are appended). Smoothing is the one-pole time cons
 |160|`sw3_positions`|0 first/last, 1 middle/last, 2 first/middle|0|2|0|enum|||0|knobs|
 |161|`sw4_positions`|0 first/last, 1 middle/last, 2 first/middle|0|2|2|enum|||0|knobs|
 |162|`preset`|0 none, 1-10 preset|0|10|0|enum|||0|global|
-|163|`preset_glide`|ms|0|1000|0|linear|||0|global|
+|163|`preset_glide`|ms|0|1000|50|linear|||0|global|
 |164|`delay_crush_glitch_rate`|per minute|0|120|0|linear|||0|delay|
 |165|`delay_crush_glitch_min_time`|ms|10|2000|50|log|||0|delay|
 |166|`delay_crush_glitch_max_time`|ms|10|2000|1000|log|||0|delay|
