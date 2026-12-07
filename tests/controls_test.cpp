@@ -1,4 +1,5 @@
-// daisy/src/controls.h: the toggle position mapping and hysteresis, the FS2 shift debounce.
+// daisy/src/controls.h: the toggle position mapping and hysteresis, the FS2 shift debounce, the FS1-under-FS2 preset
+// gestures and the LED cues.
 #include "controls.h"
 
 #include <gtest/gtest.h>
@@ -80,4 +81,83 @@ TEST(PedalTravel, DeadZonesAtHeelAndToe) {
     EXPECT_NEAR(PedalTravel(kPedalToe), 1.0f, 1e-6f);
     EXPECT_EQ(PedalTravel(1.0f), 1.0f);
     EXPECT_NEAR(PedalTravel(0.475f), 0.5f, 1e-6f);
+}
+
+TEST(Fs1Gesture, PressWithoutShiftIsBypass) {
+    Fs1Gesture g;
+    EXPECT_EQ(g.Process(true, true, false), Fs1Event::kBypass);
+    EXPECT_EQ(g.Process(false, true, false), Fs1Event::kNone);
+    EXPECT_EQ(g.Process(false, false, false), Fs1Event::kNone);
+}
+
+TEST(Fs1Gesture, ShiftedTapIsNext) {
+    Fs1Gesture g;
+    EXPECT_EQ(g.Process(true, true, true), Fs1Event::kShiftPress);
+    for (int b = 1; b < 10; ++b) EXPECT_EQ(g.Process(false, true, true), Fs1Event::kNone);
+    EXPECT_EQ(g.Process(false, false, true), Fs1Event::kNext);
+    EXPECT_EQ(g.Process(false, false, true), Fs1Event::kNone);
+}
+
+TEST(Fs1Gesture, ShiftedHoldSavesOnceWhileHeld) {
+    Fs1Gesture g;
+    EXPECT_EQ(g.Process(true, true, true), Fs1Event::kShiftPress);
+    for (int b = 1; b < kPresetSaveBlocks; ++b) ASSERT_EQ(g.Process(false, true, true), Fs1Event::kNone) << b;
+    EXPECT_EQ(g.Process(false, true, true), Fs1Event::kSave);
+    for (int b = 0; b < 100; ++b) EXPECT_EQ(g.Process(false, true, true), Fs1Event::kNone);
+    EXPECT_EQ(g.Process(false, false, true), Fs1Event::kNone);
+}
+
+TEST(Fs1Gesture, Fs2ReleasedMidHoldKeepsGesture) {
+    Fs1Gesture g;
+    EXPECT_EQ(g.Process(true, true, true), Fs1Event::kShiftPress);
+    for (int b = 0; b < 10; ++b) EXPECT_EQ(g.Process(false, true, false), Fs1Event::kNone);
+    EXPECT_EQ(g.Process(false, false, false), Fs1Event::kNext);
+}
+
+TEST(LedCue, RecallBlinksLed2CountTimes) {
+    LedCue c;
+    EXPECT_FALSE(c.Step().active);
+    c.Start(Cue::kRecall, 3);
+    for (int t = 0; t < 6 * kCueBlinkBlocks; ++t) {
+        const CueLeds l = c.Step();
+        ASSERT_TRUE(l.active) << t;
+        EXPECT_EQ(l.led1, -1);
+        EXPECT_EQ(l.led2, (t / kCueBlinkBlocks) % 2 == 0 ? 1 : 0) << t;
+    }
+    const CueLeds after = c.Step();
+    EXPECT_FALSE(after.active);
+    EXPECT_EQ(after.led1, -1);
+    EXPECT_EQ(after.led2, -1);
+}
+
+TEST(LedCue, RecallOfTenLastsItsTenBlinks) {
+    LedCue c;
+    c.Start(Cue::kRecall, 10);
+    for (int t = 0; t < 20 * kCueBlinkBlocks; ++t) ASSERT_TRUE(c.Step().active) << t;
+    EXPECT_FALSE(c.Step().active);
+}
+
+TEST(LedCue, SavedFlashesBothLeds) {
+    LedCue c;
+    c.Start(Cue::kSaved, 0);
+    for (int t = 0; t < 6 * kCueFlashBlocks; ++t) {
+        const CueLeds l = c.Step();
+        ASSERT_TRUE(l.active) << t;
+        const int on = (t / kCueFlashBlocks) % 2 == 0 ? 1 : 0;
+        EXPECT_EQ(l.led1, on) << t;
+        EXPECT_EQ(l.led2, on) << t;
+    }
+    EXPECT_FALSE(c.Step().active);
+}
+
+TEST(LedCue, FailedLightsLed2ForOneSecond) {
+    LedCue c;
+    c.Start(Cue::kFailed, 0);
+    for (int t = 0; t < kCueFailBlocks; ++t) {
+        const CueLeds l = c.Step();
+        ASSERT_TRUE(l.active) << t;
+        EXPECT_EQ(l.led1, -1);
+        EXPECT_EQ(l.led2, 1);
+    }
+    EXPECT_FALSE(c.Step().active);
 }

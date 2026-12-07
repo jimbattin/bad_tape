@@ -32,7 +32,8 @@ const HELLO_PERIOD_MS = 1000;
 const THROTTLE_MS = 20;
 const PACE_COUNT = 16;
 const PACE_MS = 20;
-const MAX_FRAME = 512;
+/** The longest frame kept: a PRESET DATA (link.h, about 1.4 KB) with room for a firmware with more parameters. */
+const MAX_FRAME = 4096;
 
 export class PedalLink {
   private access: MIDIAccess | null = null;

@@ -1,0 +1,21 @@
+// Test-only: the PRESET DATA vector tests/link_test.cpp (Presets.PresetDataBytes) builds: preset 2, stored, format 1,
+// named "A☃", delay_mix 50 % and delay_time 350 ms.
+
+/** The body: format 1, the name "A☃" (41 E2 98 83), then id 4 = 50.0f and id 6 = 350.0f. */
+export const SMALL_PRESET_BODY = [
+  0x00, 0x01, 0x04, 0x00, 0x41, 0x01, 0x62, 0x01, 0x18, 0x01, 0x03, 0x00, 0x04, 0x04, 0x12, 0x20, 0x00, 0x00, 0x00,
+  0x06, 0x04, 0x1d, 0x3c, 0x00, 0x00,
+];
+
+/** The PRESET DATA frame for slot 2, stored. */
+export const SMALL_PRESET_DATA = Uint8Array.from([
+  0xf0,
+  0x7d,
+  0x62,
+  0x02,
+  0x1b,
+  0x02,
+  0x01,
+  ...SMALL_PRESET_BODY,
+  0xf7,
+]);

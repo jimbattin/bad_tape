@@ -161,6 +161,15 @@ TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_FALSE(IsSaveable(kBypass));
     EXPECT_FALSE(IsSaveable(kDelaySos));
     EXPECT_FALSE(IsAssignable(kDelayType));
+    EXPECT_FALSE(IsSaveable(kPreset));
+    EXPECT_TRUE(IsSaveable(kPresetGlide));
+    EXPECT_FALSE(IsPresetParam(kPresetGlide));
+    EXPECT_TRUE(IsPresetParam(kKnob1Primary));
+    EXPECT_TRUE(IsPresetParam(kMidiInChannel));
+    EXPECT_FALSE(IsAssignable(kPreset));
+    EXPECT_TRUE(IsEnumAssignable(kPreset, kFs2MaxValues));
+    EXPECT_FALSE(IsEnumAssignable(kPreset, kSwitchMaxValues));
+    EXPECT_EQ(ResolveEnum(float(kPreset), kFs2MaxValues), kPreset);
     EXPECT_EQ(SwitchValue(kParams[kEqEnable], 0), 0.0f);
     EXPECT_EQ(SwitchValue(kParams[kEqEnable], 1), 0.0f);
     EXPECT_EQ(SwitchValue(kParams[kEqEnable], 2), 1.0f);

@@ -140,3 +140,12 @@ test("a Terrarium's SW4 resolves sw4_assign, never a positions parameter, and ha
   expect(switchParams(table, codes(9), 4)[3]).toBeUndefined(); // a 3-value enum, but a switch setting
   expect(switchParams(small, codes(7), 4)[3]).toBeUndefined(); // no sw4_assign: no factory SW4 to fall back to
 });
+
+test("preset goes on the FS2 tap only", () => {
+  const all = [...params, enumOf(params.length, "preset", GROUP.global, 0, 10)];
+  const labels = (kind: "knob" | "switch" | "fs2") =>
+    assignGroups(all, kind).flatMap((g) => g.options.map((o) => `${g.label}:${o.label}`));
+  expect(labels("fs2")).toContain("Other:Preset (next stored)");
+  expect(labels("knob").some((l) => l.includes("Preset (next stored)"))).toBe(false);
+  expect(labels("switch").some((l) => l.includes("Preset (next stored)"))).toBe(false);
+});

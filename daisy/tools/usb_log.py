@@ -17,7 +17,7 @@ re-enumerates each time) for as long as it is asked to run.
 
 Usage:
     uv run daisy/tools/usb_log.py [SECONDS] [--port BUS-PORT] [--dfu] [--identity]
-        [--dump] [--get NAME]... [--set NAME=VALUE]... [--save NAME]... [--check-params]
+        [--dump] [--get NAME]... [--set NAME=VALUE]... [--save NAME]... [--check-params] [--export-presets FILE]
 
 --port picks the Seed by its USB path (BUS-PORT, as in
 /sys/bus/usb/devices and dfu-util's -p); it is required when more than one
@@ -52,6 +52,13 @@ and --dfu); the script then exits, with SECONDS as the overall deadline:
                          or `-- check-params FAIL F/N` (exit 1)
 Each reply has a 1 s timeout (`-- timeout waiting for ...`, exit 1). An
 unknown NAME or a VALUE outside the parameter's range exits 2.
+
+--export-presets FILE reads every stored preset (PRESETS?, then PRESET GET
+per stored slot; read-only) and writes them to FILE as the editor's preset
+file: the PRESET WRITE frames (`.syx`), each to the slot it came from. It
+prints `-- exported preset N 'NAME'` per preset and `-- K presets to FILE`;
+firmware without preset export times out (exit 1).
+
 Requires `pyusb` (in the repo's uv environment: `uv sync` at the repo root)
 and a working libusb backend.
 """
@@ -71,7 +78,10 @@ import usb.util
 CIN_SIZE = (3, 3, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1)
 PEDAL_HEADER = bytes([0xF0, 0x7D, 0x62, 0x02])
 LOG, VALUE, PARAM, DUMP_END, SAVED, STORE = 0x12, 0x13, 0x14, 0x15, 0x16, 0x17  # pedal -> host
+PRESET, PRESETS_END, PRESET_DATA = 0x19, 0x1A, 0x1B  # pedal -> host
 GET, SET, DUMP, DFU, SAVE = 0x02, 0x03, 0x04, 0x06, 0x07  # host -> pedal
+PRESETS_QUERY, PRESET_GET, PRESET_WRITE = 0x0A, 0x0E, 0x0F  # host -> pedal
+PRESET_READABLE = (1, 2)  # PRESET status: stored, older format
 IDENTITY_REQUEST = bytes([0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7])
 IDENTITY_REPLY_HEADER = bytes([0xF0, 0x7E, 0x7F, 0x06, 0x02, 0x7D])
 REPLY_TIMEOUT = 1.0
@@ -314,7 +324,10 @@ def save(s: Session, ps: list[Param], by_id: dict[int, Param]) -> int:
 
 def check_params(s: Session, table: list[Param]) -> int:
     ok = 0
-    for p in table:
+    tested = [p for p in table if p.name != 'preset']
+    if len(tested) < len(table):
+        print('-- preset skipped (a SET recalls presets, changing other parameters)', flush=True)
+    for p in tested:
         failures = 0
         for code in p.test_codes():
             got = set_code(s, p, code)
@@ -327,10 +340,10 @@ def check_params(s: Session, table: list[Param]) -> int:
                 failures += 1
         set_code(s, p, p.cur_code)
         ok += failures == 0
-    if ok == len(table):
-        print(f'-- check-params {ok}/{len(table)} ok', flush=True)
+    if ok == len(tested):
+        print(f'-- check-params {ok}/{len(tested)} ok', flush=True)
         return 0
-    print(f'-- check-params FAIL {len(table) - ok}/{len(table)}', flush=True)
+    print(f'-- check-params FAIL {len(tested) - ok}/{len(tested)}', flush=True)
     return 1
 
 
@@ -347,6 +360,9 @@ def run_params(s: Session, args) -> int:
     for name in args.save:
         if by_name[name].control != 0:
             print(f'-- {name} is on a switch or footswitch: not saveable', flush=True)
+            return 2
+        if name == 'preset':
+            print('-- preset is not saveable', flush=True)
             return 2
     sets = []
     for kv in args.set:
@@ -379,6 +395,36 @@ def run_params(s: Session, args) -> int:
     return check_params(s, table) if args.check_params else 0
 
 
+def export_presets(s: Session, path: str) -> int:
+    """PRESETS?, then PRESET GET per stored preset; writes their PRESET WRITE frames to path (the editor's preset
+    file). Read-only on the pedal."""
+    s.send(pedal_msg(PRESETS_QUERY))
+    names: dict[int, str] = {}
+    for m in s.messages(s.reply_deadline()):
+        if m[4] == PRESET and len(m) >= 10 and m[6] in PRESET_READABLE:
+            name = bytes(m[i] << 7 | m[i + 1] for i in range(9, len(m) - 2, 2))
+            names[m[5]] = name.decode('utf-8', errors='replace')
+        elif m[4] == PRESETS_END:
+            break
+    else:
+        raise Timeout('-- timeout waiting for PRESETS END')
+    frames = bytearray()
+    for slot in sorted(names):
+        s.send(pedal_msg(PRESET_GET, bytes([slot])))
+        m = next((m for m in s.messages(s.reply_deadline()) if m[4] == PRESET_DATA and m[5] == slot), None)
+        if m is None:
+            raise Timeout(f'-- timeout waiting for PRESET DATA {slot} (firmware without preset export?)')
+        if m[6] not in PRESET_READABLE:
+            print(f'-- preset {slot} is no longer stored', flush=True)
+            continue
+        frames += pedal_msg(PRESET_WRITE, bytes([slot]) + m[7:-1])
+        print(f'-- exported preset {slot} {names[slot]!r}', flush=True)
+    with open(path, 'wb') as f:
+        f.write(frames)
+    print(f'-- {len(names)} presets to {path}', flush=True)
+    return 0
+
+
 def read_midi(d, cfg, ms_if, end: float, pending: list[tuple[bytes, str]], args):
     """`pending` holds (USB-MIDI packets, description) still to send (sent once, then removed). With parameter flags
     in args, runs them and returns the exit code; otherwise reads the log until `end` and returns None."""
@@ -392,9 +438,9 @@ def read_midi(d, cfg, ms_if, end: float, pending: list[tuple[bytes, str]], args)
             packets, text = pending.pop(0)
             s.ep_out.write(packets, timeout=1000)
             emit(s.t0, f'-- sent {text}')
-        if args.dump or args.get or args.set or args.save or args.check_params:
+        if args.dump or args.get or args.set or args.save or args.check_params or args.export_presets:
             try:
-                return run_params(s, args)
+                return export_presets(s, args.export_presets) if args.export_presets else run_params(s, args)
             except Timeout as e:
                 print(e, flush=True)
                 return 1
@@ -428,6 +474,8 @@ def main() -> None:
     ap.add_argument('--save', action='append', default=[], metavar='NAME',
                     help="save a parameter's current value (after any --set) as its power-up value (repeatable)")
     ap.add_argument('--check-params', action='store_true', help='SET/GET round trip of every parameter')
+    ap.add_argument('--export-presets', metavar='FILE',
+                    help="write every stored preset to FILE as the editor's preset file (.syx; read-only)")
     args = ap.parse_args()
     for kv in args.set:
         if '=' not in kv:
@@ -463,7 +511,7 @@ def main() -> None:
         except usb.core.USBError as e:
             print(f'-- usb: {e}', flush=True)
             time.sleep(0.5)
-    if args.dump or args.get or args.set or args.save or args.check_params:
+    if args.dump or args.get or args.set or args.save or args.check_params or args.export_presets:
         print('-- no pedal answered before the deadline', flush=True)
         sys.exit(1)
 

@@ -493,6 +493,51 @@ TEST(Store, Fs2RemapKeepsValueUntilTap) {
     EXPECT_EQ(r.s.Value(kEqEnable), 0.0f);
 }
 
+TEST(Store, Fs2TapOnPresetLeavesValueToHost) {
+    Rig r;
+    r.s.SetFromMidi(kFs2Assign, kPreset, r.knobs);
+    r.Update();
+    Tap(r);
+    EXPECT_EQ(r.s.Tapped(), kPreset);
+    EXPECT_EQ(r.s.Value(kPreset), 0.0f);
+}
+
+TEST(Store, CancelTapDuringHoldDropsTap) {
+    Rig r;
+    r.s.SetFromMidi(kFs2Assign, kOutR, r.knobs);
+    r.shift = true;
+    r.Update();
+    r.s.CancelTap();
+    r.Update();
+    r.shift = false;
+    r.Update();
+    EXPECT_EQ(r.s.Tapped(), kNoParam);
+    EXPECT_EQ(r.s.Value(kOutR), 0.0f);
+    Tap(r);  // the next hold taps again
+    EXPECT_EQ(r.s.Tapped(), kOutR);
+}
+
+TEST(Store, CancelTapWithPressEdgeDropsTap) {
+    Rig r;
+    r.s.SetFromMidi(kFs2Assign, kOutR, r.knobs);
+    r.shift = true;
+    r.s.CancelTap();
+    r.Update();
+    r.shift = false;
+    r.Update();
+    EXPECT_EQ(r.s.Tapped(), kNoParam);
+    EXPECT_EQ(r.s.Value(kOutR), 0.0f);
+}
+
+TEST(Store, SetGlideKeepsSlotHeld) {
+    Rig r;
+    r.s.SetFromMidi(kDelayTime, 400.0f, r.knobs);
+    r.s.SetGlide(kDelayTime, 500.0f);
+    r.knobs[3] = 0.52f;
+    EXPECT_EQ(r.Update(), 0);
+    EXPECT_EQ(r.s.Value(kDelayTime), 500.0f);
+}
+
 namespace {
 
 // The pedal assigned to hall_predelay (on no knob slot) and taken at 0.6.

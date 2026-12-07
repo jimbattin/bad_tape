@@ -5,7 +5,7 @@
 // "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
-export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "log";
+export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "presets" | "log";
 /** The Delay tab's sub-tabs, one per delay type. */
 export type DelayTypeId = "bbd" | "tape" | "digital";
 /** The Reverb tab's sub-tabs, one per algorithm. */
@@ -367,6 +367,7 @@ export const TABS: TabDef[] = [
       },
     ],
   },
+  { id: "presets", label: "Presets", sections: [{ title: "Recall", rows: [row("preset_glide", "Glide")] }] },
   { id: "log", label: "Log", sections: [] },
 ];
 

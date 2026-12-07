@@ -5,7 +5,7 @@ There are two ways to put a new Bad Tape firmware on the pedal:
 - **[The editor](#with-the-editor)** (`editor.html`, from v1.5.0): one click, no buttons on the Seed. Works on a pedal that already runs Bad Tape, any version.
 - **[The Daisy web programmer](#with-the-daisy-web-programmer)** (https://flash.daisy.audio/): for a new Seed, a Seed without the Daisy bootloader, or a pedal that does not answer over USB.
 
-Both keep the saved power-up values: they live in flash past the firmware and are never erased. Both need Google Chrome (or another Chromium browser) on a desktop computer, and a USB cable to the Seed.
+Both keep the saved power-up values and the presets: they live in flash past the firmware and are never erased. Both need Google Chrome (or another Chromium browser) on a desktop computer, and a USB cable to the Seed.
 
 ## Which file
 
@@ -44,7 +44,7 @@ The editor names the pedal's board when it is linked, and warns when a file is f
 
    <img src="firmware-writing.png" width="640" alt="Writing the firmware, with a progress bar">
 
-6. The pedal restarts into the new firmware, and the dialog reports the build it now runs. The editor links again by itself, with your saved values unchanged.
+6. The pedal restarts into the new firmware, and the dialog reports the build it now runs. The editor links again by itself, with your saved values and presets unchanged.
 
    <img src="firmware-done.png" width="640" alt="Uploaded. The pedal runs build 0d91ec2 (BurningBungalow).">
 

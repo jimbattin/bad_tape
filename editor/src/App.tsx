@@ -8,6 +8,7 @@ import { FrontPanel } from "./components/FrontPanel";
 import { LogView } from "./components/LogView";
 import { ParamRow, type ParamRowProps, ParamRowsHead } from "./components/ParamRow";
 import { ParamSection } from "./components/ParamSection";
+import { PresetsView } from "./components/PresetsView";
 import { SignalFlow } from "./components/SignalFlow";
 import { errorText, NO_STATUS, type Status, StatusLine } from "./components/StatusLine";
 import { type NavTab, TabNav } from "./components/TabNav";
@@ -43,7 +44,21 @@ import {
   type TabId,
   unplacedRows,
 } from "./layout";
-import { clear, isTerrarium, type ParamInfo, save, set } from "./protocol";
+import { importPlan, isReadable, parsePresetFile, presetFile, presetFileName, presetLabel } from "./presets";
+import {
+  clear,
+  isTerrarium,
+  type ParamInfo,
+  PRESET_PARAM,
+  PRESET_STATUS,
+  PRESETS,
+  presetClear,
+  presetName,
+  presetSave,
+  presetWrite,
+  save,
+  set,
+} from "./protocol";
 import type { Jump } from "./signalFlow";
 import { effectiveSaved, isEdited, shownCode, shownValue } from "./state";
 import { usePedal } from "./usePedal";
@@ -51,8 +66,18 @@ import { enumCode, enumIndex, fromCode, isSaveable, paramNamed, toCode } from ".
 
 const valueCount = (n: number): string => `${n} value${n === 1 ? "" : "s"}`;
 
+/** Saves bytes as a download named name. */
+function download(name: string, bytes: Uint8Array<ArrayBuffer>): void {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function App() {
-  const { s, link, dispatch, store } = usePedal();
+  const { s, link, dispatch, store, presetData } = usePedal();
   const [tab, setTab] = useState<TabId>("delay");
   // The sub-tab picked on each tab with sub-tabs; absent or null follows its enum's value.
   const [subPick, setSubPick] = useState<Partial<Record<TabId, SubId | null>>>({});
@@ -156,6 +181,62 @@ export function App() {
     for (const x of targets) dispatch({ type: "local", id: x.id, code: x.code, now: t });
     link.sendPaced(targets.map((x) => ({ key: `p${x.id}`, bytes: set(x.id, x.code) })));
   };
+
+  const presetInfo = paramNamed(s.params, PRESET_PARAM);
+  const onPresetRecall = (slot: number) => {
+    if (presetInfo) recall(presetInfo.id, toCode(presetInfo, slot));
+  };
+  const onPresetSave = (slot: number, name: string) =>
+    void act("SAVING PRESET…", async () => {
+      await store(presetSave(slot, name));
+      return `Saved preset ${slot}`;
+    });
+  const onPresetRename = (slot: number, name: string) =>
+    void act("RENAMING PRESET…", async () => {
+      await store(presetName(slot, name));
+      return `Renamed preset ${slot}`;
+    });
+  const onPresetClear = (slot: number) =>
+    void act("CLEARING PRESET…", async () => {
+      await store(presetClear(slot));
+      return `Cleared preset ${slot}`;
+    });
+  /** The slots' contents from the pedal, in slot order; throws for one that holds no preset. */
+  const readPresets = async (slots: number[]) => {
+    const out = [];
+    for (const slot of slots) {
+      const d = await presetData(slot);
+      if (d.status !== PRESET_STATUS.stored && d.status !== PRESET_STATUS.older)
+        throw new Error(`Preset ${slot} holds no preset to export`);
+      out.push(d);
+    }
+    return out;
+  };
+  const onPresetExport = (slot: number) =>
+    void act("EXPORTING PRESET…", async () => {
+      download(presetFileName(slot, s.presets.get(slot)?.name ?? ""), presetFile(await readPresets([slot])));
+      return `Exported preset ${slot}`;
+    });
+  const onPresetExportAll = () =>
+    void act("EXPORTING PRESETS…", async () => {
+      const slots = Array.from({ length: PRESETS }, (_, i) => i + 1).filter((n) => isReadable(s.presets.get(n)));
+      if (slots.length === 0) throw new Error("No stored presets to export");
+      download(presetFileName(null, ""), presetFile(await readPresets(slots)));
+      return `Exported ${slots.length} preset${slots.length === 1 ? "" : "s"}`;
+    });
+  /** Writes a preset file's presets: to their own slots (slot null) or its only preset to slot. */
+  const onPresetImport = (file: File, slot: number | null) =>
+    void act("IMPORTING PRESETS…", async () => {
+      const plan = importPlan(parsePresetFile(new Uint8Array(await file.arrayBuffer())), slot);
+      const taken = plan.filter((w) => (s.presets.get(w.slot)?.status ?? PRESET_STATUS.empty) !== PRESET_STATUS.empty);
+      const overwritten = taken.map((w) => `preset ${w.slot} (“${presetLabel(w.slot, s.presets.get(w.slot))}”)`);
+      if (taken.length > 0 && !window.confirm(`Overwrite ${overwritten.join(", ")}?`)) return "Import cancelled";
+      for (const w of plan) await store(presetWrite(w.slot, w.entry.body));
+      const first = plan[0]!;
+      return plan.length === 1
+        ? `Imported “${first.entry.name || `Preset ${first.slot}`}” to preset ${first.slot}`
+        : `Imported ${plan.length} presets`;
+    });
 
   const onSaveAll = () =>
     void saveIds(
@@ -336,6 +417,20 @@ export function App() {
                 {tab === "signal" && <SignalFlow s={s} now={now} mono={isTerrarium(s.board)} onJump={goTo} />}
                 {tab === "controls" && (
                   <ControlsNote board={s.board} canReset={ready && layoutChanged} onFactoryLayout={onFactoryLayout} />
+                )}
+                {tab === "presets" && (
+                  <PresetsView
+                    s={s}
+                    now={now}
+                    enabled={ready}
+                    onRecall={onPresetRecall}
+                    onSave={onPresetSave}
+                    onRename={onPresetRename}
+                    onClear={onPresetClear}
+                    onExport={onPresetExport}
+                    onExportAll={onPresetExportAll}
+                    onImport={onPresetImport}
+                  />
                 )}
                 {(subs || (current && (others.has(current.id) || current.sections.some(sectionShown)))) && (
                   <ParamRowsHead />

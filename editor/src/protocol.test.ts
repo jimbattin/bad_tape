@@ -10,12 +10,18 @@ import {
   type ParamInfo,
   parseLoad,
   parseMessage,
+  presetClear,
+  presetGet,
+  presetSave,
+  presetsQuery,
+  presetWrite,
   save,
   savedQuery,
   set,
   storeText,
   watch,
 } from "./protocol";
+import { SMALL_PRESET_BODY, SMALL_PRESET_DATA } from "./testing/presetData";
 
 const HEAD = [0xf0, 0x7d, 0x62, 0x02];
 const frame = (cmd: number, ...payload: number[]) => Uint8Array.from([...HEAD, cmd, ...payload, 0xf7]);
@@ -110,4 +116,43 @@ test("boot line and store text", () => {
   expect(isBootLine("bad_tape hothouse sysclk 480 MHz abc1234")).toBe(true);
   expect(isBootLine("load avg 1 max 1 permille underruns 0 ")).toBe(false);
   expect([0, 1, 2, 9].map(storeText)).toEqual(["OK", "FLASH WRITE FAILED", "BAD REQUEST", "ERROR 9"]);
+});
+
+test("preset encoders send the name as two 7-bit bytes per UTF-8 byte", () => {
+  expect(presetSave(3, "A☃")).toEqual([...HEAD, 0x0b, 0x03, 0x00, 0x41, 0x01, 0x62, 0x01, 0x18, 0x01, 0x03, 0xf7]);
+  expect(presetClear(10)).toEqual([...HEAD, 0x0d, 0x0a, 0xf7]);
+  expect(presetsQuery()).toEqual([...HEAD, 0x0a, 0xf7]);
+});
+
+test("PRESET and PRESETS END (the vector link_test.cpp frames)", () => {
+  const m = Uint8Array.from([
+    0xf0, 0x7d, 0x62, 0x02, 0x19, 0x03, 0x01, 0x00, 0x01, 0x00, 0x41, 0x01, 0x62, 0x01, 0x18, 0x01, 0x03, 0xf7,
+  ]);
+  expect(parseMessage(m)).toEqual({ kind: "preset", slot: 3, status: 1, version: 1, name: "A☃" });
+  expect(parseMessage(frame(0x19, 0x01, 0x04, 0x00, 0x00))).toBeNull(); // status above 3
+  expect(parseMessage(frame(0x19, 0x01, 0x00, 0x00, 0x00, 0x00))).toBeNull(); // odd name
+  expect(parseMessage(frame(0x1a, 0x00, 0x0a))).toEqual({ kind: "presetsEnd", count: 10 });
+});
+
+test("PRESET GET and PRESET WRITE", () => {
+  expect(presetGet(7)).toEqual([...HEAD, 0x0e, 0x07, 0xf7]);
+  expect(presetWrite(4, Uint8Array.from(SMALL_PRESET_BODY))).toEqual([...HEAD, 0x0f, 0x04, ...SMALL_PRESET_BODY, 0xf7]);
+});
+
+test("PRESET DATA (the vector link_test.cpp frames)", () => {
+  expect(parseMessage(SMALL_PRESET_DATA)).toEqual({
+    kind: "presetData",
+    slot: 2,
+    status: 1,
+    body: Uint8Array.from(SMALL_PRESET_BODY),
+  });
+  expect(parseMessage(frame(0x1b, 0x05, 0x00))).toEqual({
+    kind: "presetData",
+    slot: 5,
+    status: 0,
+    body: new Uint8Array(),
+  });
+  expect(parseMessage(frame(0x1b, 0x05, 0x00, 0x00))).toBeNull(); // a body for an empty slot
+  expect(parseMessage(frame(0x1b, 0x05, 0x01, 0x00))).toBeNull(); // a stored preset's body too short
+  expect(parseMessage(frame(0x1b, 0x05, 0x04))).toBeNull(); // status above 3
 });

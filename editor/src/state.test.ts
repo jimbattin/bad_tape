@@ -149,3 +149,16 @@ describe("a dump from an older firmware (fewer parameters)", () => {
     expect([...s.current.keys()].sort()).toEqual([0, 1, 2]);
   });
 });
+
+test("PRESET and PRESETS END fill the slot list, and losing the link clears it", () => {
+  const preset = { kind: "preset", slot: 3, status: 1, version: 1, name: "A☃" } as const;
+  let s = reducer(initial, { type: "link", snap: linked });
+  s = reducer(s, { type: "msg", msg: preset, now: 0 });
+  expect(s.presets.get(3)).toEqual({ status: 1, version: 1, name: "A☃" });
+  expect(s.presetsDone).toBe(false);
+  s = reducer(s, { type: "msg", msg: { kind: "presetsEnd", count: 10 }, now: 0 });
+  expect(s.presetsDone).toBe(true);
+  const lost = reducer(s, { type: "link", snap: { ...linked, linked: false } });
+  expect(lost.presets.size).toBe(0);
+  expect(lost.presetsDone).toBe(false);
+});

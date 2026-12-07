@@ -1,5 +1,5 @@
-// daisy/src/midi.h: CC extraction from a raw MIDI stream (running status, other messages, realtime, SysEx) and NRPN
-// decoding.
+// daisy/src/midi.h: CC and Program Change extraction from a raw MIDI stream (running status, other messages, realtime,
+// SysEx) and NRPN decoding.
 #include "midi.h"
 
 #include <gtest/gtest.h>
@@ -13,15 +13,29 @@ using namespace btmidi;
 namespace {
 
 using CcT = std::tuple<int, int, int>;  // channel, number, value
+using ProgramT = std::pair<int, int>;   // channel, number
 
-std::vector<CcT> Parse(std::initializer_list<uint8_t> bytes) {
-    CcParser p;
-    std::vector<CcT> out;
+struct Out {
+    std::vector<CcT> ccs;
+    std::vector<ProgramT> programs;
+};
+
+Out ParseAll(std::initializer_list<uint8_t> bytes) {
+    ChannelParser p;
+    Out out;
     Cc c;
-    for (uint8_t b : bytes)
-        if (p.Feed(b, c)) out.emplace_back(c.channel, c.number, c.value);
+    Program pc;
+    for (uint8_t b : bytes) {
+        switch (p.Feed(b, c, pc)) {
+            case Parsed::kCc: out.ccs.emplace_back(c.channel, c.number, c.value); break;
+            case Parsed::kProgram: out.programs.emplace_back(pc.channel, pc.number); break;
+            case Parsed::kNone: break;
+        }
+    }
     return out;
 }
+
+std::vector<CcT> Parse(std::initializer_list<uint8_t> bytes) { return ParseAll(bytes).ccs; }
 
 // Feeds CCs (channel, number, value) to d; returns the (number, code) pairs it emits.
 std::vector<std::pair<int, int>> Nrpn(NrpnDecoder& d, std::initializer_list<CcT> ccs) {
@@ -36,26 +50,43 @@ std::vector<std::pair<int, int>> Nrpn(NrpnDecoder& d, std::initializer_list<CcT>
 
 }  // namespace
 
-TEST(CcParser, RunningStatus) {
+TEST(ChannelParser, RunningStatus) {
     EXPECT_EQ(Parse({0xB2, 0x07, 0x64, 0x07, 0x65}), (std::vector<CcT>{{2, 7, 100}, {2, 7, 101}}));
 }
 
-TEST(CcParser, NoteDataIsNotCc) {
-    EXPECT_EQ(Parse({0x90, 0x3C, 0x64, 0xB0, 0x0E, 0x40}), (std::vector<CcT>{{0, 14, 64}}));
+TEST(ChannelParser, NoteDataIsNotCc) {
+    const Out o = ParseAll({0x90, 0x3C, 0x64, 0xB0, 0x0E, 0x40});
+    EXPECT_EQ(o.ccs, (std::vector<CcT>{{0, 14, 64}}));
+    EXPECT_TRUE(o.programs.empty());
 }
 
-TEST(CcParser, ProgramChangeTakesOneByte) {
-    EXPECT_EQ(Parse({0xC0, 0x05, 0xB0, 0x0E, 0x40}), (std::vector<CcT>{{0, 14, 64}}));
-    EXPECT_TRUE(Parse({0xC0, 0x05, 0x0E, 0x40}).empty());  // running status of a program change
+TEST(ChannelParser, ProgramChangeTakesOneByte) {
+    const Out o = ParseAll({0xC0, 0x05, 0xB0, 0x0E, 0x40});
+    EXPECT_EQ(o.programs, (std::vector<ProgramT>{{0, 5}}));
+    EXPECT_EQ(o.ccs, (std::vector<CcT>{{0, 14, 64}}));
 }
 
-TEST(CcParser, RealtimeInsideMessage) { EXPECT_EQ(Parse({0xB0, 0xF8, 0x0E, 0x40}), (std::vector<CcT>{{0, 14, 64}})); }
+TEST(ChannelParser, ProgramChangeRunningStatus) {
+    const Out o = ParseAll({0xC3, 0x05, 0x0E, 0x40});
+    EXPECT_EQ(o.programs, (std::vector<ProgramT>{{3, 5}, {3, 14}, {3, 64}}));
+    EXPECT_TRUE(o.ccs.empty());
+}
 
-TEST(CcParser, SysExEndsRunningStatus) {
+TEST(ChannelParser, ChannelPressureIsNotProgram) {
+    const Out o = ParseAll({0xD0, 0x05, 0x0E});
+    EXPECT_TRUE(o.programs.empty());
+    EXPECT_TRUE(o.ccs.empty());
+}
+
+TEST(ChannelParser, RealtimeInsideMessage) {
+    EXPECT_EQ(Parse({0xB0, 0xF8, 0x0E, 0x40}), (std::vector<CcT>{{0, 14, 64}}));
+}
+
+TEST(ChannelParser, SysExEndsRunningStatus) {
     EXPECT_EQ(Parse({0xB0, 0x0E, 0x40, 0xF0, 0x7D, 0x0E, 0x40, 0xF7, 0x0E, 0x40}), (std::vector<CcT>{{0, 14, 64}}));
 }
 
-TEST(CcParser, SystemCommonSwallowsItsData) {
+TEST(ChannelParser, SystemCommonSwallowsItsData) {
     EXPECT_TRUE(Parse({0xB0, 0xF2, 0x0E, 0x40, 0x0E, 0x40}).empty());   // song position: 2 bytes, then no status
     EXPECT_TRUE(Parse({0xB0, 0xF3, 0x0E, 0x0E, 0x40}).empty());
 }
