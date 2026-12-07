@@ -1,5 +1,6 @@
 // btmidi::ClockTracker: the beat from 24 clock intervals, across the microsecond counter's wrap; the first port owns
-// the clock until it falls silent, and the last tempo is kept after it stops.
+// the clock until it falls silent, and the last tempo is kept after it stops; the beats counted from the first tick or
+// from Start, paused by Stop and resumed by Continue, and the other port's transport ignored.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -51,4 +52,65 @@ TEST(ClockTracker, OwnerIgnoresOtherPortAndHandsOverAfterSilence) {
     Ticks(c, 1, t, 25000, 1);
     EXPECT_NEAR(c.BeatMs(), 600.0, 0.01);
     EXPECT_EQ(c.Owner(), 1);
+}
+
+// Every 24th tick from the first is a beat; Start makes the next tick beat 0 (Beats() - 1 - Origin() == 0).
+TEST(ClockTracker, CountsBeatsFromTheFirstTickAndFromStart) {
+    ClockTracker c;
+    uint32_t t = Ticks(c, 0, 1000, 20833, 1);
+    EXPECT_EQ(c.Beats(), 1u);
+    EXPECT_EQ(c.Origin(), 0u);
+    t = Ticks(c, 0, t, 20833, 23);
+    EXPECT_EQ(c.Beats(), 1u);
+    t = Ticks(c, 0, t, 20833, 1);
+    EXPECT_EQ(c.Beats(), 2u);
+    t = Ticks(c, 0, t, 20833, 5);  // mid-beat
+    c.Byte(0, btmidi::kStartByte, t);
+    EXPECT_EQ(c.Origin(), 2u);
+    c.Byte(0, btmidi::kClockByte, t);
+    EXPECT_EQ(c.Beats() - 1 - c.Origin(), 0u);
+    t = Ticks(c, 0, t + 20833, 20833, 23);
+    EXPECT_EQ(c.Beats(), 3u);
+    Ticks(c, 0, t, 20833, 1);
+    EXPECT_EQ(c.Beats() - 1 - c.Origin(), 1u);
+}
+
+// Stop holds the count where it is in the beat; Continue resumes from there. A port taking the clock over after
+// silence starts the count again, running, whatever the last transport byte was.
+TEST(ClockTracker, StopPausesContinueResumesTakeoverRestarts) {
+    ClockTracker c;
+    uint32_t t = Ticks(c, 0, 1000, 20833, 30);  // beats at ticks 0 and 24; 6 into the third
+    EXPECT_EQ(c.Beats(), 2u);
+    c.Byte(0, btmidi::kStopByte, t);
+    EXPECT_FALSE(c.Running());
+    t = Ticks(c, 0, t, 20833, 50);
+    EXPECT_EQ(c.Beats(), 2u);
+    c.Byte(0, btmidi::kContinueByte, t);
+    EXPECT_TRUE(c.Running());
+    t = Ticks(c, 0, t, 20833, 18);
+    EXPECT_EQ(c.Beats(), 2u);
+    t = Ticks(c, 0, t, 20833, 1);
+    EXPECT_EQ(c.Beats(), 3u);
+    c.Byte(0, btmidi::kStopByte, t);
+    c.Poll(t + 500001);
+    EXPECT_EQ(c.Owner(), -1);
+    Ticks(c, 1, t + 500001, 25000, 1);
+    EXPECT_EQ(c.Owner(), 1);
+    EXPECT_TRUE(c.Running());
+    EXPECT_EQ(c.Beats(), 4u);
+    EXPECT_EQ(c.Beats() - 1 - c.Origin(), 0u);
+}
+
+// While port 0 owns the clock, port 1's Start, Stop and Continue do nothing.
+TEST(ClockTracker, OtherPortTransportIgnored) {
+    ClockTracker c;
+    const uint32_t t = Ticks(c, 0, 1000, 20833, 30);
+    c.Byte(1, btmidi::kStopByte, t);
+    EXPECT_TRUE(c.Running());
+    c.Byte(1, btmidi::kStartByte, t);
+    EXPECT_EQ(c.Origin(), 0u);
+    Ticks(c, 0, t, 20833, 18);
+    EXPECT_EQ(c.Beats(), 2u);
+    c.Byte(0, btmidi::kClockByte, t + 18 * 20833);
+    EXPECT_EQ(c.Beats(), 3u);
 }

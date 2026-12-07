@@ -131,7 +131,7 @@ struct DelayTargets {
     CrushSettings crush;
     // delay_crush_scope, delay_tape_scope, delay_bbd_scope: 0 in the loop, 1 on the input (ColorInput).
     float crushScope = 0.0f, tapeScope = 0.0f, bbdScope = 0.0f;
-    // The digital color's glitches (crush.h Glitch); SetTargets zeroes perMin unless the type is digital.
+    // The digital color's glitches (crush.h Glitch); SetTargets zeroes perMin and everyBeats unless the type is digital.
     GlitchSettings glitch;
     TapeSettings tape;
     BbdSettings bbd;
@@ -340,7 +340,10 @@ public:
         crushT_.amount = t.type == btctl::DelayType::kDigital ? t.color : 0.0f;
         crushT_.delayS = targetD_ / fs_;
         GlitchSettings gs = t.glitch;
-        if (t.type != btctl::DelayType::kDigital) gs.perMin = 0.0f;
+        if (t.type != btctl::DelayType::kDigital) {
+            gs.perMin = 0.0f;
+            gs.everyBeats = 0;
+        }
         glitch_.Set(gs);
         crushScopeT_ = t.crushScope;
         tapeScopeT_ = t.tapeScope;
@@ -379,6 +382,10 @@ public:
         if (!sosLive_) SnapSosHeads();  // idle: nothing has moved them since
         sosLive_ = sosLive_ || sosOnT_ > 0.0f;
     }
+
+    // The MIDI clock played beat n of the song (0 its first): delay_crush_glitch_sync beats (crush.h Glitch::Beat).
+    // After SetTargets.
+    BT_ITCM void GlitchBeat(uint32_t n) { glitch_.Beat(n); }
 
     // Jumps every smoothed value to its target.
     void Snap() {

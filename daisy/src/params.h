@@ -77,7 +77,7 @@ enum ParamId : uint8_t {
     kSw4Assign, kSw1Positions, kSw2Positions, kSw3Positions, kSw4Positions,
     kPreset, kPresetGlide,
     kDelayCrushGlitchRate, kDelayCrushGlitchMinTime, kDelayCrushGlitchMaxTime, kDelayCrushGlitchMinColor,
-    kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp,
+    kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp, kDelayCrushGlitchSync, kDelayCrushGlitchBeats,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -363,6 +363,12 @@ inline constexpr ParamDef kParams[] = {
     {kDelayCrushGlitchMinColor, "delay_crush_glitch_min_color", "%",          0,  100,  60,   L, 0, N_, 0, De},
     {kDelayCrushGlitchMaxColor, "delay_crush_glitch_max_color", "%",          0,  100,  100,  L, 0, N_, 0, De},
     {kDelayCrushGlitchRamp,     "delay_crush_glitch_ramp",      "ms",         0,  50,   5,    L, 0, N_, 0, De},
+    // What starts the glitches: time, at random at delay_crush_glitch_rate; beats, on every delay_crush_glitch_beats-th
+    // beat of the MIDI clock (USB or MIDI IN, 24 ticks a beat) counted from its Start (beat 0, the first tick after it;
+    // with no Start, the first tick), the rate ignored; with no clock running, none. Stop pauses the count, Continue
+    // resumes it; a glitch still running when the next one starts is replaced.
+    {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats", 0, 1, 0,   E, 0, N_, 0, De},
+    {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats", 0, 64, 4, E, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail

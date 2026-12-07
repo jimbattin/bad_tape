@@ -14,9 +14,10 @@
 // - callback -> main loop: gKnob, gPedal, gToggle, gFs1Presses, gFs1ShiftPresses, gPresetNext, gPresetSave,
 //   gUnderruns, gPeak, gLoadAvg, gLoadMax (relaxed) and gFsHeld (release: the main loop reads it (acquire) before
 //   gFs1ShiftPresses, so an FS2 release it sees comes with every shifted FS1 press made during that hold);
-// - main loop -> callback: gPeakReset, gLoadReset, gClockBeatMs, gCue, gParam (relaxed) and gParamGen, incremented
-//   (release) after a publish that stored a value; the callback scans gParam only when gParamGen moved (acquire), so
-//   it misses no update and skips the kParamCount-entry scan otherwise.
+// - main loop -> callback: gPeakReset, gLoadReset, gClockBeatMs, gClockOrigin, gCue, gParam (relaxed), gClockBeats
+//   (release, stored after gClockOrigin: the callback reads it (acquire) first, so a new beat comes with its start)
+//   and gParamGen, incremented (release) after a publish that stored a value; the callback scans gParam only when
+//   gParamGen moved (acquire), so it misses no update and skips the kParamCount-entry scan otherwise.
 // Memory (memory.h; the map is in daisy/README.md): AudioCallback and the DSP's per-sample and per-tick functions run
 // from ITCM; the engine and the callback's own state live in DTCM; the delay line, the SOS line and the reverb pool's
 // slow region in SDRAM, the pool's fast region in D2 SRAM. FPSCR.FZ is on (denormals flush to zero).
@@ -71,7 +72,7 @@ btparam::Store gStore;
 uint32_t gFs1Seen = 0;  // FS1 presses applied to gStore
 uint32_t gFs1ShiftSeen = 0, gPresetNextSeen = 0, gPresetSaveSeen = 0;  // shifted FS1 events handled
 uint32_t gCueSeq = 0;  // the last gCue sequence number
-btmidi::ClockTracker gClock;  // MIDI clock from USB and MIDI IN: reverb_gate_sync's beat
+btmidi::ClockTracker gClock;  // MIDI clock from USB and MIDI IN: reverb_gate_sync's beat, the glitches' beats
 int gClockLoggedOwner = -1;   // the clock's port and tempo (bpm) as last logged; -1 none running
 float gClockLoggedBpm = 0.0f;
 
@@ -112,6 +113,7 @@ std::atomic<float> gLoadAvg{0.0f}, gLoadMax{0.0f};  // gLoad's, published every 
 std::atomic<bool> gPeakReset{false};  // restart gPeakAcc
 std::atomic<bool> gLoadReset{false};  // restart gLoad
 std::atomic<float> gClockBeatMs{0.0f};  // gClock's beat (ms), 0 until one has been measured
+std::atomic<uint32_t> gClockBeats{0}, gClockOrigin{0};  // gClock's Beats() and Origin()
 std::atomic<uint32_t> gCue{0};  // a preset LED cue: sequence << 8 | btctl::Cue << 4 | count (cue())
 // The parameter values (gStore's), written by the main loop only, and gParamGen, incremented after every publish that
 // stored a value.
@@ -233,6 +235,8 @@ BT_ITCM void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffe
     float peak = 0.0f;
     for (size_t i = 0; i < size; i++) peak = std::fmax(peak, std::fabs(in[0][i]));
     gEngine.SetClockBeatMs(gClockBeatMs.load(std::memory_order_relaxed));
+    const uint32_t beats = gClockBeats.load(std::memory_order_acquire);
+    gEngine.SetClockBeats(beats, gClockOrigin.load(std::memory_order_relaxed));
     gEngine.Process(in[0], out[0], out[1], size);
 
     if (gPeakReset.exchange(false, std::memory_order_relaxed)) gPeakAcc = 0.0f;
@@ -367,18 +371,20 @@ int main() {
         btusb::Poll();
         uint8_t rx;
         while (btusb::ReadByte(rx)) {
-            if (rx == btmidi::kClockByte) gClock.Tick(btmidi::kClockUsb, System::GetUs());
+            if (rx >= btmidi::kClockByte) gClock.Byte(btmidi::kClockUsb, rx, System::GetUs());
             bthost::Feed(rx);
         }
         if constexpr (btboard::kHasMidiIn) {
             btmidiin::Poll();
             while (btmidiin::ReadByte(rx)) {
-                if (rx == btmidi::kClockByte) gClock.Tick(btmidi::kClockMidiIn, System::GetUs());
+                if (rx >= btmidi::kClockByte) gClock.Byte(btmidi::kClockMidiIn, rx, System::GetUs());
                 bthost::FeedMidiIn(rx);
             }
         }
         gClock.Poll(System::GetUs());
         gClockBeatMs.store(gClock.BeatMs(), std::memory_order_relaxed);
+        gClockOrigin.store(gClock.Origin(), std::memory_order_relaxed);
+        gClockBeats.store(gClock.Beats(), std::memory_order_release);
         const uint32_t now = System::GetNow();
         if (now - audioStart >= kControlSettleMs) updateControls();
         bthost::StepGlide(now);

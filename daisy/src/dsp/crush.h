@@ -27,10 +27,12 @@
 // their steady state for the current input (it switches on at an amount near 0, where the cutoffs are near kMaxCutoff
 // and settle within a few samples), so it does not click.
 // Glitch (delay_crush_glitch_*): at random, perMin a minute on average (a fixed probability per control tick, like the
-// tape's dropouts), the amount crossfades from knob 6's to one drawn uniformly between minAmount and maxAmount, holds
-// for a time drawn uniformly between minMs and maxMs, and crossfades back; each crossfade is linear over rampMs (0: a
-// jump at the tick). A glitch starting while the last one fades glides to its new amount. Idle, the amount passes
-// bit-exactly, and with perMin 0 no random number is drawn. No libDaisy, no allocation.
+// tape's dropouts), or (beats) on every everyBeats-th beat of the MIDI clock (Beat), the amount crossfades from knob
+// 6's to one drawn uniformly between minAmount and maxAmount, holds for a time drawn uniformly between minMs and maxMs,
+// and crossfades back; each crossfade is linear over rampMs (0: a jump at the tick). A beat glitch starts at the next
+// tick and replaces a running one. A glitch starting while the last one fades or runs glides to its new amount. Idle,
+// the amount passes bit-exactly, and with perMin 0 and no beat glitch no random number is drawn. No libDaisy, no
+// allocation.
 #pragma once
 
 #include <algorithm>
@@ -217,6 +219,8 @@ struct GlitchSettings {
     float minMs = 50.0f, maxMs = 1000.0f;      // duration, drawn uniformly between (either order)
     float minAmount = 0.6f, maxAmount = 1.0f;  // the replacing amount, drawn uniformly between (either order)
     float rampMs = 5.0f;                       // each crossfade, linear; 0 a jump at the tick
+    bool beats = false;  // the clock's beats start the glitches instead of perMin
+    int everyBeats = 0;  // beats: a glitch on every beat whose number is a multiple; 0 off (also 0 off digital)
 };
 
 class Glitch {
@@ -228,25 +232,36 @@ public:
         p_ = w_ = level_ = levelT_ = 0.0f;
         step_ = 1.0f;
         left_ = 0;
+        beat_ = false;
     }
 
-    // Once per engine block (Delay::SetTargets). Rate 0 ends a running glitch; its crossfade back still runs.
+    // Once per engine block (Delay::SetTargets). With nothing left to start glitches (time at rate 0, beats at 0) a
+    // running glitch ends; its crossfade back still runs.
     BT_ITCM void Set(const GlitchSettings& s) {
         s_ = s;
-        p_ = std::max(0.0f, s.perMin) / 60.0f / tickRate_;
+        p_ = s.beats ? 0.0f : std::max(0.0f, s.perMin) / 60.0f / tickRate_;
         step_ = s.rampMs > 0.0f ? std::min(1.0f, 1000.0f / (s.rampMs * tickRate_)) : 1.0f;
-        if (!(p_ > 0.0f)) left_ = 0;
+        if (!(p_ > 0.0f) && !(s.beats && s.everyBeats > 0)) {
+            left_ = 0;
+            beat_ = false;
+        }
+    }
+
+    // The MIDI clock played beat n of the song (0 its first): with beats on, a multiple of everyBeats starts a glitch
+    // at the next tick. After Set, at most once per engine block.
+    BT_ITCM void Beat(uint32_t n) {
+        if (s_.beats && s_.everyBeats > 0 && n % uint32_t(s_.everyBeats) == 0) beat_ = true;
     }
 
     // Once per control tick: knob 6's (smoothed) amount, glitched.
     BT_ITCM float Apply(float amount) {
-        if (left_ > 0) {
+        if (beat_) {
+            beat_ = false;
+            Start();
+        } else if (left_ > 0) {
             --left_;
         } else if (p_ > 0.0f && rng_.Uniform() < p_) {
-            // Duration first, then amount: a fixed draw order.
-            left_ = std::max(1L, std::lround(Draw(s_.minMs, s_.maxMs) * 1e-3f * tickRate_));
-            levelT_ = std::clamp(Draw(s_.minAmount, s_.maxAmount), 0.0f, 1.0f);
-            if (IsZero(w_)) level_ = levelT_;  // idle: no glide needed
+            Start();
         }
         w_ = Toward(w_, left_ > 0 ? 1.0f : 0.0f);
         level_ = Toward(level_, levelT_);
@@ -255,6 +270,12 @@ public:
     }
 
 private:
+    // A glitch from this tick on. Duration first, then amount: a fixed draw order.
+    BT_ITCM void Start() {
+        left_ = std::max(1L, std::lround(Draw(s_.minMs, s_.maxMs) * 1e-3f * tickRate_));
+        levelT_ = std::clamp(Draw(s_.minAmount, s_.maxAmount), 0.0f, 1.0f);
+        if (IsZero(w_)) level_ = levelT_;  // idle: no glide needed
+    }
     BT_ITCM float Draw(float a, float b) { return a + (b - a) * rng_.Uniform(); }
     // x moved toward t by step_, not past it.
     BT_ITCM float Toward(float x, float t) const { return x < t ? std::min(t, x + step_) : std::max(t, x - step_); }
@@ -266,6 +287,7 @@ private:
     float w_ = 0.0f;      // the glitch's weight against knob 6's amount
     float level_ = 0.0f, levelT_ = 0.0f;  // the glitch amount now and drawn
     long left_ = 0;       // ticks left in the running glitch; 0 none
+    bool beat_ = false;   // a beat glitch starts at the next tick
     XorShift32 rng_{kGlitchSeed};
 };
 

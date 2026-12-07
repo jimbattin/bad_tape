@@ -76,6 +76,9 @@ const GATE_SYNC_OPTIONS = [
   ...Array.from({ length: 32 }, (_, i) => `${i + 1}/16 (${(i + 1) / 4} beat${i + 1 === 4 ? "" : "s"})`),
 ];
 
+/** delay_crush_glitch_beats' options: 0 off, 1-64 beats of the MIDI clock between glitches. */
+const GLITCH_BEATS_OPTIONS = ["Off", ...Array.from({ length: 64 }, (_, i) => `Every ${i + 1} beat${i ? "s" : ""}`)];
+
 /** The algorithm sub-tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
 export const ALGO_TABS = ["plate", "hall", "canyon"] as const satisfies readonly AlgoId[];
 
@@ -184,7 +187,9 @@ export const TABS: TabDef[] = [
             {
               title: "Glitch (experimental)",
               rows: [
+                row("delay_crush_glitch_sync", "Starts on"),
                 row("delay_crush_glitch_rate", "Rate"),
+                { name: "delay_crush_glitch_beats", label: "Beats", options: GLITCH_BEATS_OPTIONS },
                 row("delay_crush_glitch_min_time", "Shortest"),
                 row("delay_crush_glitch_max_time", "Longest"),
                 row("delay_crush_glitch_min_color", "Color from"),
