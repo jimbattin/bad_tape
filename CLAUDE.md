@@ -75,6 +75,8 @@ Sound on sound (`delay_sos_mode`: off, 301 (the default), 501, overdub; `delay_s
 
 Ducking (`duck.h`, off by default): one switch per type (`delay_bbd_duck`, `delay_tape_duck`, `delay_crush_duck`; the one `delay_type` selects applies) turns the main head's wet down by `delay_duck_depth` (−18 dB) while the raw input is above `delay_duck_threshold` (−30 dBFS), recovering over `delay_duck_release` (100 ms). The loop and the SOS head are never ducked.
 
+Glitches (`glitch.h`, off by default; digital type only): bursts in which the crush amount crossfades from knob 6's to one drawn between `delay_crush_glitch_min_color` and `_max_color` (60–100 %) and back, each crossfade linear over `delay_crush_glitch_ramp` (5 ms). `delay_crush_glitch_sync` picks what starts them: time, at random `delay_crush_glitch_rate` a minute on average (0 off, the default); beats, every `delay_crush_glitch_beats` (4) beats of the MIDI clock from its Start, none without a clock. `delay_crush_glitch_length`: 0 a time drawn between `delay_crush_glitch_min_time` and `_max_time` (50–1000 ms), 1–8 beats of the clock's tempo. They act on the amount before `delay_crush_scope` splits it, so they follow the crush to the repeats or to the whole signal; a glitch still running when the next starts is replaced.
+
 ## Reverb
 
 There are three native C++ algorithms. Each aims at the character of its source, and none emulates it: no ROM code, microcode, or ROM-derived tables or data. Every algorithm parameter is a firmware parameter, even though only Space is on a knob.

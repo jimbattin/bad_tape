@@ -353,28 +353,26 @@ inline constexpr ParamDef kParams[] = {
     // How long a recall's continuous parameters glide to the preset's values; enums switch at once. Global: no preset
     // holds it.
     {kPresetGlide,          "preset_glide",           "ms",            0,    1000,  0,      L, 0,  N_, 0,  Gl},
-    // Glitches on the digital color (delay_type digital, dsp/crush.h Glitch; experimental, to be consolidated): at
-    // random, delay_crush_glitch_rate a minute on average, the crush amount crossfades from knob 6's to an amount drawn
-    // uniformly between delay_crush_glitch_min_color and _max_color, holds for a time drawn uniformly between
-    // delay_crush_glitch_min_time and _max_time, and crossfades back; each crossfade is linear over
-    // delay_crush_glitch_ramp (0: a jump). A bound pair may be given in either order. Rate 0 is off.
+    // Glitches on the digital color (delay_type digital; dsp/glitch.h): bursts in which the crush amount crossfades
+    // from knob 6's to one drawn uniformly between delay_crush_glitch_min_color and _max_color, holds, and crossfades
+    // back, each crossfade linear over delay_crush_glitch_ramp (0: a jump). delay_crush_glitch_sync picks what starts
+    // them: time, at random, delay_crush_glitch_rate a minute on average (0 off); beats, on every
+    // delay_crush_glitch_beats-th beat of the MIDI clock (USB or MIDI IN, 24 ticks a beat; 0 off), counted from its
+    // Start (beat 0, the first tick after it; with no Start, the first tick), paused by Stop and resumed by Continue,
+    // none with no clock running, the rate ignored. delay_crush_glitch_length sets how long each lasts: 0, a time drawn
+    // uniformly between delay_crush_glitch_min_time and _max_time; 1-8 beats of the clock's last measured tempo (with
+    // none measured since power-up, the ms range; a glitch on a fresh clock's first beat, before its 25th tick measures
+    // the tempo, is stretched to the beats once it is). A glitch still running when the next one starts is replaced.
+    // A bound pair may be given in either order.
     {kDelayCrushGlitchRate,     "delay_crush_glitch_rate",      "per minute", 0,  120,  0,    L, 0, N_, 0, De},
     {kDelayCrushGlitchMinTime,  "delay_crush_glitch_min_time",  "ms",         10, 2000, 50,   G, 0, N_, 0, De},
     {kDelayCrushGlitchMaxTime,  "delay_crush_glitch_max_time",  "ms",         10, 2000, 1000, G, 0, N_, 0, De},
     {kDelayCrushGlitchMinColor, "delay_crush_glitch_min_color", "%",          0,  100,  60,   L, 0, N_, 0, De},
     {kDelayCrushGlitchMaxColor, "delay_crush_glitch_max_color", "%",          0,  100,  100,  L, 0, N_, 0, De},
     {kDelayCrushGlitchRamp,     "delay_crush_glitch_ramp",      "ms",         0,  50,   5,    L, 0, N_, 0, De},
-    // What starts the glitches: time, at random at delay_crush_glitch_rate; beats, on every delay_crush_glitch_beats-th
-    // beat of the MIDI clock (USB or MIDI IN, 24 ticks a beat) counted from its Start (beat 0, the first tick after it;
-    // with no Start, the first tick), the rate ignored; with no clock running, none. Stop pauses the count, Continue
-    // resumes it; a glitch still running when the next one starts is replaced.
-    {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats", 0, 1, 0,   E, 0, N_, 0, De},
-    {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats", 0, 64, 4, E, 0, N_, 0, De},
-    // How long each glitch lasts: 0, a time drawn between delay_crush_glitch_min_time and _max_time; 1-8 beats of the
-    // MIDI clock's tempo (its last measured beat, kept after it stops), with either delay_crush_glitch_sync. With no
-    // tempo measured since power-up, the ms range; a glitch that starts on a fresh clock's first beat, before its tempo
-    // is measured (25 ticks), is stretched to the beats once it is.
-    {kDelayCrushGlitchLength,   "delay_crush_glitch_length",    "0 ms range, 1-8 beats", 0, 8, 0, E, 0, N_, 0, De},
+    {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats",       0, 1,  0, E, 0, N_, 0, De},
+    {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats",     0, 64, 4, E, 0, N_, 0, De},
+    {kDelayCrushGlitchLength,   "delay_crush_glitch_length",    "0 ms range, 1-8 beats", 0, 8,  0, E, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail

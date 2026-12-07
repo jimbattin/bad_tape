@@ -191,7 +191,7 @@ export const TABS: TabDef[] = [
               ],
             },
             {
-              title: "Glitch (experimental)",
+              title: "Glitch",
               rows: [
                 row("delay_crush_glitch_sync", "Starts on"),
                 row("delay_crush_glitch_rate", "Rate"),

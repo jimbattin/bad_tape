@@ -1,4 +1,4 @@
-// MIDI clock for reverb_gate_sync (dsp/gate.h) and delay_crush_glitch_sync beats (dsp/crush.h Glitch). The main loop
+// MIDI clock for reverb_gate_sync (dsp/gate.h) and delay_crush_glitch_sync beats (dsp/glitch.h). The main loop
 // timestamps every clock byte from USB and MIDI IN (bad_tape.cpp) and hands the beat and the beat count to the engine.
 // Host-portable: no libDaisy, no allocation.
 #pragma once
@@ -24,7 +24,10 @@ public:
 
     // Any realtime byte (0xF8 and up) from port at nowUs; the ones not handled here are ignored.
     void Byte(uint8_t port, uint8_t b, uint32_t nowUs) {
-        if (b == kClockByte) return Tick(port, nowUs);
+        if (b == kClockByte) {
+            Tick(port, nowUs);
+            return;
+        }
         Poll(nowUs);
         if (owner_ >= 0 && port != owner_) return;
         if (b == kStartByte) {
@@ -61,11 +64,11 @@ public:
     void Poll(uint32_t nowUs) {
         if (owner_ >= 0 && nowUs - last_ > kClockTimeoutUs) owner_ = -1;
     }
-    int Owner() const { return owner_; }        // the running clock's port, -1 none
-    float BeatMs() const { return beatMs_; }    // 0 until one has been measured since boot
-    uint32_t Beats() const { return beats_; }   // beats played since boot (wrapping)
-    uint32_t Origin() const { return origin_; } // Beats() at the last start: the next beat is beat 0
-    bool Running() const { return running_; }   // the transport: false between Stop and Start or Continue
+    int Owner() const { return owner_; }         // the running clock's port, -1 none
+    float BeatMs() const { return beatMs_; }     // 0 until one has been measured since boot
+    uint32_t Beats() const { return beats_; }    // beats played since boot (wrapping)
+    uint32_t Origin() const { return origin_; }  // Beats() at the last start: the next beat is beat 0
+    bool Running() const { return running_; }    // the transport: false between Stop and Start or Continue
 
 private:
     // The next tick is beat 0.

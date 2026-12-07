@@ -16,7 +16,7 @@
 // tape playback (LF bump, hiss), which never feed back. delay_crush_scope moves the crush: repeats keeps
 // it in the loop; all sets the loop crush's amount to 0 and gives the amount to a second crush on the chain's input
 // (ColorInput, with its own bit inversion); a scope change moves the amount from one to the other over its smoothing.
-// The digital type's glitches replace the crush amount on the control tick, before the scope splits it (crush.h Glitch).
+// The digital type's glitches (glitch.h) replace the crush amount on the control tick, before the scope splits it.
 // delay_tape_scope and delay_bbd_scope move the tape color and the BBD stage onto the input the same way (a second
 // Tape and Bbd in ColorInput). Tape wow and flutter stay on the read head as well and also wobble the input (a short
 // line in ColorInput); the BBD's clock LFO stays on the read head only.
@@ -57,6 +57,7 @@
 #include "blocks.h"
 #include "crush.h"
 #include "duck.h"
+#include "glitch.h"
 #include "tape.h"
 
 namespace btdsp {
@@ -131,7 +132,7 @@ struct DelayTargets {
     CrushSettings crush;
     // delay_crush_scope, delay_tape_scope, delay_bbd_scope: 0 in the loop, 1 on the input (ColorInput).
     float crushScope = 0.0f, tapeScope = 0.0f, bbdScope = 0.0f;
-    // The digital color's glitches (crush.h Glitch); SetTargets zeroes perMin and everyBeats unless the type is digital.
+    // The digital color's glitches (glitch.h); SetTargets zeroes perMin and everyBeats unless the type is digital.
     GlitchSettings glitch;
     TapeSettings tape;
     BbdSettings bbd;
@@ -383,7 +384,7 @@ public:
         sosLive_ = sosLive_ || sosOnT_ > 0.0f;
     }
 
-    // The MIDI clock played beat n of the song (0 its first): delay_crush_glitch_sync beats (crush.h Glitch::Beat).
+    // The MIDI clock played beat n of the song (0 its first): delay_crush_glitch_sync beats (glitch.h Glitch::Beat).
     // After SetTargets.
     BT_ITCM void GlitchBeat(uint32_t n) { glitch_.Beat(n); }
 
