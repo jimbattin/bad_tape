@@ -78,6 +78,7 @@ enum ParamId : uint8_t {
     kPreset, kPresetGlide,
     kDelayCrushGlitchRate, kDelayCrushGlitchMinTime, kDelayCrushGlitchMaxTime, kDelayCrushGlitchMinColor,
     kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp, kDelayCrushGlitchSync, kDelayCrushGlitchBeats,
+    kDelayCrushGlitchLength,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -369,6 +370,11 @@ inline constexpr ParamDef kParams[] = {
     // resumes it; a glitch still running when the next one starts is replaced.
     {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats", 0, 1, 0,   E, 0, N_, 0, De},
     {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats", 0, 64, 4, E, 0, N_, 0, De},
+    // How long each glitch lasts: 0, a time drawn between delay_crush_glitch_min_time and _max_time; 1-8 beats of the
+    // MIDI clock's tempo (its last measured beat, kept after it stops), with either delay_crush_glitch_sync. With no
+    // tempo measured since power-up, the ms range; a glitch that starts on a fresh clock's first beat, before its tempo
+    // is measured (25 ticks), is stretched to the beats once it is.
+    {kDelayCrushGlitchLength,   "delay_crush_glitch_length",    "0 ms range, 1-8 beats", 0, 8, 0, E, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail

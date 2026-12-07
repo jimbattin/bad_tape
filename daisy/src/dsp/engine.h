@@ -232,6 +232,8 @@ private:
         dt.glitch.rampMs = param_[kDelayCrushGlitchRamp];
         dt.glitch.beats = param_[kDelayCrushGlitchSync] > 0.5f;
         dt.glitch.everyBeats = int(param_[kDelayCrushGlitchBeats]);
+        dt.glitch.lengthBeats = int(param_[kDelayCrushGlitchLength]);
+        dt.glitch.beatMs = clockBeatMs_;
         dt.tapeScope = param_[kDelayTapeScope];
         dt.bbdScope = param_[kDelayBbdScope];
         dt.duck.on = param_[dt.type == btctl::DelayType::kBbd    ? kDelayBbdDuck

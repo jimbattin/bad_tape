@@ -2,7 +2,8 @@
 // staircase with the open option off and on, open letting the hold alias, clock following the delay time, bit inversion
 // without DC falling silent with the repeats, wrap folding an overload to the other rail, the bit depth's hysteresis,
 // and delay_crush_scope all crushing the dry and the reverb's input while the loop stays clean; the glitches
-// (delay_crush_glitch_*) replacing knob 6's amount at random, following the scope, and on the MIDI clock's beats.
+// (delay_crush_glitch_*) replacing knob 6's amount at random, following the scope, on the MIDI clock's beats, and
+// lasting a number of its beats.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -351,4 +352,55 @@ TEST(Crush, GlitchesOnTheClocksBeats) {
     EXPECT_EQ(std::memcmp(noClock.data(), clean.data(), in.size() * sizeof(float)), 0);
     const std::vector<float> timeMode = render(0.0f, 0.0f, true);
     EXPECT_EQ(std::memcmp(timeMode.data(), clean.data(), in.size() * sizeof(float)), 0);
+}
+
+// Length in beats: glitches on every 4th beat of a 500 ms clock (beats k = 1, 5, 9, 13 from 0.5 s), each 3 beats long
+// (1.5 s: 150 windows, 151 as the input crush takes its amount one sample after the tick), not the 200 ms of the ms
+// range. A fresh clock measures its tempo over its first 25 ticks, after its first beat: a glitch started then is
+// stretched to the 3 beats, the output the same as with the tempo known from the start. With no tempo, time mode keeps
+// the ms range: the output the same as with Length at 0.
+TEST(Crush, GlitchLengthInBeats) {
+    const std::vector<float> in = Sine(Samples(8.5), 220.0f, kAmp);
+    const size_t beat = Samples(0.5);
+    constexpr size_t kNever = ~size_t(0);
+    // tempoFrom: the first sample index the engine is told the 500 ms beat.
+    const auto render = [&](float sync, float rate, float lengthBeats, bool clock, size_t tempoFrom) {
+        CrushRig r(0.0f);
+        r.Set(btparam::kDelayCrushScope, 1.0f);
+        r.Set(btparam::kDelayMix, 0.0f);
+        r.Set(btparam::kDelayCrushGlitchSync, sync);
+        r.Set(btparam::kDelayCrushGlitchBeats, 4.0f);
+        r.Set(btparam::kDelayCrushGlitchLength, lengthBeats);
+        r.Set(btparam::kDelayCrushGlitchRate, rate);
+        r.Set(btparam::kDelayCrushGlitchMinTime, 200.0f);
+        r.Set(btparam::kDelayCrushGlitchMaxTime, 200.0f);
+        r.Set(btparam::kDelayCrushGlitchMinColor, 100.0f);
+        r.Set(btparam::kDelayCrushGlitchMaxColor, 100.0f);
+        r.Set(btparam::kDelayCrushGlitchRamp, 0.0f);
+        std::vector<float> out(in.size());
+        uint32_t beats = 0;
+        for (size_t i = 0; i < in.size(); i += kBlock) {
+            if (i == tempoFrom) r.e.SetClockBeatMs(500.0f);
+            if (clock && i > 0 && i % beat == 0) r.e.SetClockBeats(++beats, 0);
+            r.Process(in.data() + i, out.data() + i, std::min(kBlock, in.size() - i));
+        }
+        return out;
+    };
+    const std::vector<float> clean = render(0.0f, 0.0f, 0.0f, false, kNever);
+    const std::vector<float> known = render(1.0f, 0.0f, 3.0f, true, 0);
+    const auto runs = DiffRuns(known, clean);
+    const size_t perBeat = beat / GlitchWindow();
+    const size_t expected[] = {1, 5, 9, 13};
+    ASSERT_EQ(runs.size(), std::size(expected));
+    for (size_t k = 0; k < runs.size(); ++k) {
+        EXPECT_EQ(runs[k].first, expected[k] * perBeat) << "glitch " << k;
+        EXPECT_GE(runs[k].second, 3 * perBeat) << "glitch " << k;
+        EXPECT_LE(runs[k].second, 3 * perBeat + 1) << "glitch " << k;
+    }
+    const std::vector<float> late = render(1.0f, 0.0f, 3.0f, true, beat + kBlock);
+    EXPECT_EQ(std::memcmp(late.data(), known.data(), in.size() * sizeof(float)), 0);
+    const std::vector<float> noTempo = render(0.0f, 30.0f, 3.0f, false, kNever);
+    const std::vector<float> msRange = render(0.0f, 30.0f, 0.0f, false, kNever);
+    EXPECT_NE(std::memcmp(msRange.data(), clean.data(), in.size() * sizeof(float)), 0);
+    EXPECT_EQ(std::memcmp(noTempo.data(), msRange.data(), in.size() * sizeof(float)), 0);
 }
