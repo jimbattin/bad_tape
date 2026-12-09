@@ -1,7 +1,8 @@
 // The tape type (delay_type 1) through btdsp::Engine: age 0 is clean, wow and flutter stay within their depths, a time
 // change glides at any age, maximum age with feedback stays bounded, the hiss level and gate, dropouts only at high
 // age, and delay_tape_scope all coloring and wobbling the dry while the loop stays clean, the saturation symmetric and
-// audible from noon.
+// audible from noon; the playback heads (delay_tape_heads, delay_tape_spacing) at their ratios, after a time change and
+// a spacing change, summed into the feedback, and silent with none.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -24,7 +25,174 @@ struct TapeRig : DelayRig {
     }
 };
 
+// The largest |y| in [c - w, c + w] and where.
+std::pair<size_t, float> PeakNear(const std::vector<float>& y, size_t c, size_t w) {
+    size_t p = c - w;
+    for (size_t i = c - w; i <= c + w; ++i)
+        if (std::fabs(y[i]) > std::fabs(y[p])) p = i;
+    return {p, std::fabs(y[p])};
+}
+
+// A clean tape (age 0: no wobble, no filters) at 100 % wet with heads at spacing, time ms and feedback %.
+struct HeadsRig : TapeRig {
+    HeadsRig(float heads, float spacing, float time, float feedback = 0.0f) : TapeRig(0.0f) {
+        Set(btparam::kDelayTapeHeads, heads);
+        Set(btparam::kDelayTapeSpacing, spacing);
+        Set(btparam::kDelayTime, time);
+        Set(btparam::kDelayFeedback, feedback);
+    }
+};
+
+// Head k's delay in samples at spacing s for head 1 at ms.
+double HeadSamples(int s, int k, double ms) { return double(btdsp::kTapeHeadRatio[s][k]) * ms * 1e-3 * kFs; }
+
 }  // namespace
+
+// Each active head plays the impulse once at unity, at its ratio x the delay time; an inactive head is silent.
+TEST(Tape, HeadsPlayAtTheirSpacing) {
+    const size_t imp = Samples(0.05), w = Samples(0.002);
+    std::vector<float> x(imp + Samples(1.7), 0.0f);
+    x[imp] = kAmp;
+    for (int s : {0, 1}) {
+        for (int heads : {7, 5, 6}) {
+            SCOPED_TRACE(testing::Message() << "spacing " << s << " heads " << heads);
+            HeadsRig r(float(heads), float(s), 300.0f);
+            const std::vector<float> y = r.Render(x);
+            for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+                const auto [p, a] = PeakNear(y, imp + size_t(std::lround(HeadSamples(s, k, 300.0))), w);
+                if ((heads >> k) & 1) {
+                    EXPECT_NEAR(double(p), double(imp) + HeadSamples(s, k, 300.0), 1.0) << "head " << k + 1;
+                    EXPECT_NEAR(a, kAmp, 0.05f * kAmp) << "head " << k + 1;
+                } else {
+                    EXPECT_LT(a, 1e-6f) << "head " << k + 1;
+                }
+            }
+        }
+    }
+}
+
+// After a time change every head glides to its ratio x the new time.
+TEST(Tape, HeadsFollowATimeChange) {
+    const size_t change = Samples(0.1), imp = change + 5 * size_t(kFs), w = Samples(0.01);
+    std::vector<float> x(imp + Samples(1.65), 0.0f), y(x.size());
+    x[imp] = kAmp;
+    HeadsRig r(7.0f, 1.0f, 100.0f);
+    r.Feed(x, y, 0, change);
+    r.Set(btparam::kDelayTime, 300.0f);
+    r.Feed(x, y, change, x.size());
+    for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+        const auto [p, a] = PeakNear(y, imp + size_t(std::lround(HeadSamples(1, k, 300.0))), w);
+        EXPECT_NEAR(double(p), double(imp) + HeadSamples(1, k, 300.0), 2.0) << "head " << k + 1;
+        EXPECT_GT(a, 0.9f * kAmp) << "head " << k + 1;
+    }
+}
+
+// A spacing change moves heads 2 and 3 to the new spacing's places.
+TEST(Tape, SpacingChangeMovesHeads) {
+    const size_t change = Samples(0.1), imp = Samples(0.5), w = Samples(0.01);
+    std::vector<float> x(imp + Samples(1.65), 0.0f), y(x.size());
+    x[imp] = kAmp;
+    HeadsRig r(7.0f, 0.0f, 300.0f);
+    r.Feed(x, y, 0, change);
+    r.Set(btparam::kDelayTapeSpacing, 1.0f);
+    r.Feed(x, y, change, x.size());
+    for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+        const auto [p, a] = PeakNear(y, imp + size_t(std::lround(HeadSamples(1, k, 300.0))), w);
+        EXPECT_NEAR(double(p), double(imp) + HeadSamples(1, k, 300.0), 1.0) << "head " << k + 1;
+        EXPECT_NEAR(a, kAmp, 0.05f * kAmp) << "head " << k + 1;
+    }
+    EXPECT_LT(PeakNear(y, imp + size_t(std::lround(HeadSamples(0, 2, 300.0))), w).second, 1e-6f);
+}
+
+// The active heads sum into the feedback: heads 1 and 2 at RE-301 spacing (head 2 at exactly twice head 1) and 50 %
+// feedback put head 2's first pass and head 1's second on the same sample, 1.5 x the impulse.
+TEST(Tape, HeadsSumIntoTheFeedback) {
+    const size_t imp = Samples(0.05), d = Samples(0.1), w = Samples(0.002);
+    std::vector<float> x(imp + 3 * d, 0.0f);
+    x[imp] = kAmp;
+    HeadsRig r(3.0f, 1.0f, 100.0f, 50.0f);
+    const std::vector<float> y = r.Render(x);
+    EXPECT_NEAR(PeakNear(y, imp + d, w).second, kAmp, 0.02f * kAmp);
+    EXPECT_NEAR(PeakNear(y, imp + 2 * d, w).second, 1.5f * kAmp, 0.03f * kAmp);
+}
+
+// With no head the delay is silent, whatever the feedback.
+TEST(Tape, NoHeadsNoRepeats) {
+    std::vector<float> x = Sine(Samples(0.5), 220.0f, kAmp);
+    x.resize(Samples(2.0), 0.0f);
+    HeadsRig r(0.0f, 0.0f, 100.0f, 90.0f);
+    const std::vector<float> y = r.Render(x);
+    float peak = 0.0f;
+    for (float v : y) peak = std::max(peak, std::fabs(v));
+    EXPECT_EQ(peak, 0.0f);
+}
+
+// Back to head 1 alone (feedback 0, so the line holds only the input): once heads 2 and 3 have faded out, the output is
+// bit-identical to a delay that only ever played head 1.
+TEST(Tape, HeadOneAloneAgainIsExact) {
+    const std::vector<float> x = Noise(Samples(1.5), kAmp, 21);
+    const size_t sw = Samples(0.5);
+    HeadsRig ref(1.0f, 0.0f, 100.0f);
+    const std::vector<float> a = ref.Render(x);
+    HeadsRig r(7.0f, 0.0f, 100.0f);
+    std::vector<float> b(x.size());
+    r.Feed(x, b, 0, sw);
+    r.Set(btparam::kDelayTapeHeads, 1.0f);
+    r.Feed(x, b, sw, x.size());
+    const size_t from = sw + Samples(0.03);  // the 20 ms fade and a control tick
+    EXPECT_EQ(std::memcmp(a.data() + from, b.data() + from, (x.size() - from) * sizeof(float)), 0);
+}
+
+// Reverse with all three heads, head 2 switched off at offsets that catch its grains mid-crossfade: the other heads'
+// grains keep launching, so an impulse after the switch comes back reversed within two windows (a stopped head's
+// crossfade must not hold their launches; it used to, and their grains ran on through the whole line).
+TEST(Tape, ReverseHeadsSurviveAHeadSwitchedOff) {
+    const size_t hop = Samples(0.1), sw = Samples(0.5), imp = sw + Samples(0.5);
+    std::vector<float> x(imp + Samples(0.3), 0.0f);
+    x[imp] = kAmp;
+    for (size_t o = 0; o < hop; o += Samples(0.004)) {
+        SCOPED_TRACE(o);
+        HeadsRig r(7.0f, 0.0f, 100.0f);
+        r.Set(btparam::kDelayMode, 0.0f);
+        std::vector<float> y(x.size());
+        r.Feed(x, y, 0, sw + o);
+        r.Set(btparam::kDelayTapeHeads, 5.0f);
+        r.Feed(x, y, sw + o, x.size());
+        float peak = 0.0f;
+        for (size_t i = imp; i < imp + 2 * hop + Samples(0.06); ++i) peak = std::max(peak, std::fabs(y[i]));
+        EXPECT_GT(peak, 0.5f * kAmp);
+    }
+}
+
+// Reverse heads across a type change racing a time change, at color 0 (no wobble clamp): heads 2 and 3 never read
+// ahead of head 1 or the slot being written. Digital to tape during a digital time crossfade (head 1 still at the
+// old time when heads 2 and 3 switch on), and tape heads to digital with a longer time in the same block (the heads
+// still fading out when the crossfade lands). The line is full first (22 s of noise), so a read ahead of the write
+// slot finds old samples, not zeros.
+TEST(Tape, ReverseHeadsBoundedAcrossTypeAndTimeChanges) {
+    const size_t at = Samples(22.0);
+    const std::vector<float> x = Noise(at + Samples(2.0), kAmp, 22);
+    for (int toTape : {1, 0}) {
+        SCOPED_TRACE(toTape);
+        HeadsRig r(7.0f, 0.0f, 100.0f);
+        r.Set(btparam::kDelayMode, 0.0f);
+        if (toTape) r.Set(btparam::kDelayType, 2.0f);
+        std::vector<float> y(x.size());
+        r.Feed(x, y, 0, at);
+        r.Set(btparam::kDelayTime, 1500.0f);
+        if (toTape) {
+            r.Feed(x, y, at, at + Samples(0.01));  // half way through the digital crossfade
+            r.Set(btparam::kDelayType, 1.0f);
+            r.Feed(x, y, at + Samples(0.01), x.size());
+        } else {
+            r.Set(btparam::kDelayType, 2.0f);
+            r.Feed(x, y, at, x.size());
+        }
+        float peak = 0.0f;
+        for (float v : y) peak = std::max(peak, std::fabs(v));
+        EXPECT_LE(peak, 2.0f);
+    }
+}
 
 TEST(Tape, AgeZeroIsCleanFullAgeColors) {
     const std::vector<float> in = Sine(size_t(kFs), 220.0f, kAmp);

@@ -20,8 +20,6 @@ export interface RowDef {
   label: string;
   /** The reverb's Space macro (a `*_space` parameter) that writes this one when Space changes. */
   link?: string;
-  /** An 8-bit mask: one toggle button per bit (BitMask). */
-  mask?: boolean;
   /** A MIDI channel, 0 omni or 1-16: ChannelSelect. */
   channel?: boolean;
   /** An enum shown as a menu (ParamRow menu): its labels are too long for choice buttons. */
@@ -168,6 +166,10 @@ export const TABS: TabDef[] = [
                 row("delay_tape_dropouts", "Dropouts"),
               ],
             },
+            {
+              title: "Heads",
+              rows: [row("delay_tape_heads", "Playback heads"), row("delay_tape_spacing", "Spacing")],
+            },
           ],
         },
         {
@@ -187,7 +189,7 @@ export const TABS: TabDef[] = [
                 row("delay_crush_clock", "Clock follows time"),
                 row("delay_crush_wrap", "Wrap"),
                 row("delay_crush_bits", "Bit invert"),
-                { name: "delay_crush_mask", label: "Invert mask", mask: true },
+                row("delay_crush_mask", "Invert mask"),
               ],
             },
             {

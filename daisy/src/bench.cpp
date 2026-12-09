@@ -181,8 +181,9 @@ BT_ITCM void blockEngineEqSweep(int k, const float* in) {
 }
 
 // The delay alone at 2000 ms, 110 % feedback, type at full color (knob 6 fully clockwise; digital: every crush
-// option on). all: every scope all, the input colors timed too (forward only).
-void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all = false) {
+// option on). all: every scope all, the input colors timed too (forward only). heads: the tape's three heads at RE-301
+// spacing (head 3 at 10.7 s).
+void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all = false, bool heads = false) {
     using btparam::kParams;
     btdsp::DelayTargets t;
     t.timeMs = 2000.0f;
@@ -197,6 +198,10 @@ void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all 
     t.crush.mask = int(kParams[btparam::kDelayCrushMask].def);
     t.reverse = reverse;
     if (all) t.crushScope = t.tapeScope = t.bbdScope = 1.0f;
+    if (heads) {
+        t.tapeHeads = 7;
+        t.tapeSpacing = 1;
+    }
     // 501 at ratio 4 behind the 2 s head: one more far SDRAM read stream, fed back.
     t.sosMode = btctl::SosMode::k501;
     t.sosOn = true;
@@ -238,6 +243,15 @@ void initEngine(int mode, int algo) {
     gEngine.SetParam(btparam::kReverbAlgo, float(algo));
 }
 
+// initEngine with the tape at full color and its three heads at RE-301 spacing (head 3 at 10.7 s), ducking on.
+void initEngineHeads(int mode, int algo) {
+    initEngine(mode, algo);
+    gEngine.SetParam(btparam::kDelayType, 1.0f);
+    gEngine.SetParam(btparam::kDelayTapeDuck, 1.0f);
+    gEngine.SetParam(btparam::kDelayTapeHeads, 7.0f);
+    gEngine.SetParam(btparam::kDelayTapeSpacing, 1.0f);
+}
+
 // The whole chain, untimed, for blocks.
 void preRoll(int blocks) {
     for (int k = 0; k < blocks; ++k)
@@ -261,6 +275,8 @@ void runPass(unsigned pass) {
         snprintf(name, sizeof name, "delay fwd %s all", btctl::Name(type));
         stageDelay(name, false, type, true);
     }
+    stageDelay("delay fwd tape heads", false, btctl::DelayType::kTape, false, true);
+    stageDelay("delay rev tape heads", true, btctl::DelayType::kTape, false, true);
 
     stageReverb("plate default", gPlate, false, gReverbFast);
     stageReverb("plate worst", gPlate, true, gReverbFast);
@@ -306,6 +322,14 @@ void runPass(unsigned pass) {
     initEngine(0, 0);
     preRoll(kLaunchPreBlocks);
     timeStage("engine eq sweep rev plate launch", blockEngineEqSweep);
+    // The tape's three heads in the worst rows (kWorst but the tape type, its ducker on).
+    initEngineHeads(0, 0);
+    timeStage("engine rev plate tape heads", blockEngine);
+    initEngineHeads(0, 0);
+    timeStage("engine eq sweep rev plate tape heads", blockEngineEqSweep);
+    initEngineHeads(0, 0);
+    preRoll(kLaunchPreBlocks);
+    timeStage("engine eq sweep rev plate tape heads launch", blockEngineEqSweep);
 
     btusb::Log("bench pass %u done", pass);
     btusb::ServeHelloDfuFor(kPassGapMs, logBoot);

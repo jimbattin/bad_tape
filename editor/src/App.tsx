@@ -323,7 +323,6 @@ export function App() {
         info={info}
         label={c.label}
         {...rowExtras(c, info, code, `${sectionTitle} ${c.label}`)}
-        mask={c.mask}
         menu={c.menu}
         options={c.options}
         code={code}

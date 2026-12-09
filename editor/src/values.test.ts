@@ -53,3 +53,13 @@ test("formatValue", () => {
   expect(formatValue(param("delay_mode", "0 reverse, 1 off, 2 forward", 0, 2, 2), 2)).toBe("forward");
   expect(formatValue(param("canyon_rate_1", "", 0, 100), 6)).toBe("6.00");
 });
+
+// Masks read as their bits wherever a value shows (rows, knobs, FS2), never as an enum label.
+test("formatValue masks", () => {
+  const heads = param("delay_tape_heads", "bit mask (bit 0 = head 1)", 0, 7, 2);
+  expect(formatValue(heads, 5)).toBe("1+3");
+  expect(formatValue(heads, 7)).toBe("1+2+3");
+  expect(formatValue(heads, 0)).toBe("none");
+  expect(formatValue(param("delay_crush_mask", "bit mask (bit 7 = MSB)", 0, 255, 2), 12)).toBe("0000 1100");
+  expect(enumLabels(heads)).toBeNull();
+});

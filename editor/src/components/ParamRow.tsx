@@ -2,8 +2,8 @@ import type { ComponentChildren } from "preact";
 import type { ControlMark } from "../controls";
 import type { ParamInfo } from "../protocol";
 import type { SavedEntry } from "../state";
-import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, normToCode } from "../values";
-import { BitMask, maskText } from "./BitMask";
+import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, maskShape, normToCode } from "../values";
+import { BitMask } from "./BitMask";
 import { Lamp } from "./Lamp";
 import { Segmented } from "./Segmented";
 import { Slider } from "./Slider";
@@ -17,8 +17,6 @@ export interface ParamRowProps {
   widget?: ComponentChildren;
   /** Replaces formatCode for the current, factory and saved values. */
   format?: (code: number) => string;
-  /** An 8-bit mask: one toggle per bit (BitMask), values shown as bits. */
-  mask?: boolean;
   /** An enum as a menu instead of choice buttons, for labels too long for the buttons. */
   menu?: boolean;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
@@ -68,11 +66,10 @@ export function ParamRow(p: ParamRowProps) {
   const showEdited = edited && !onControl;
   const text =
     p.format ??
-    (p.mask
-      ? (c: number) => maskText(enumIndex(info, c))
-      : p.options
-        ? (c: number) => p.options?.[enumIndex(info, c)] ?? formatCode(info, c)
-        : (c: number) => formatCode(info, c));
+    (p.options
+      ? (c: number) => p.options?.[enumIndex(info, c)] ?? formatCode(info, c)
+      : (c: number) => formatCode(info, c));
+  const mask = maskShape(info);
   const labels = p.options ?? enumLabels(info);
   const index = code === undefined ? -1 : enumIndex(info, code);
   const readout = code === undefined ? "—" : text(code);
@@ -93,8 +90,14 @@ export function ParamRow(p: ParamRowProps) {
       </span>
       <span class="row-control">
         {p.widget ??
-          (p.mask ? (
-            <BitMask label={p.label} value={index} disabled={off} onChange={(m) => p.onEdit(enumCode(info, m))} />
+          (mask ? (
+            <BitMask
+              label={p.label}
+              shape={mask}
+              value={index}
+              disabled={off}
+              onChange={(m) => p.onEdit(enumCode(info, m))}
+            />
           ) : labels && (p.menu || p.options) ? (
             <select
               aria-label={p.label}

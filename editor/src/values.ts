@@ -45,12 +45,48 @@ export const enumCode = (p: ParamInfo, index: number): number => toCode(p, p.min
 export const isSaveable = (p: ParamInfo, hasSwitchAssign: boolean): boolean =>
   p.name !== PRESET_PARAM && (p.control === CONTROL.none || (hasSwitchAssign && p.control <= CONTROL.sw3));
 
+/** How a mask parameter shows: its bits left to right, each toggle's text and tooltip, and the value as text. */
+export interface MaskShape {
+  /** The bit numbers (0 = the LSB), left to right. */
+  bits: readonly number[];
+  button: (bit: number) => string;
+  title: (bit: number) => string;
+  text: (mask: number) => string;
+}
+
+/** An 8-bit mask (delay_crush_mask): bit 7 (the MSB) first, numbered 8..1, shown as `0000 1100`. */
+export const BYTE_MASK: MaskShape = {
+  bits: [7, 6, 5, 4, 3, 2, 1, 0],
+  button: (b) => String(b + 1),
+  title: (b) => `Bit ${b + 1}${b === 7 ? " (MSB)" : ""}`,
+  text: (mask) => {
+    const b = mask.toString(2).padStart(8, "0");
+    return `${b.slice(0, 4)} ${b.slice(4)}`;
+  },
+};
+
+/** The tape's playback heads (delay_tape_heads): bit k is head k + 1, heads 1..3 left to right, shown as `1+3`. */
+export const HEADS_MASK: MaskShape = {
+  bits: [0, 1, 2],
+  button: (b) => String(b + 1),
+  title: (b) => `Playback head ${b + 1}`,
+  text: (mask) => {
+    const on = HEADS_MASK.bits.filter((b) => (mask & (1 << b)) !== 0).map((b) => b + 1);
+    return on.length > 0 ? on.join("+") : "none";
+  },
+};
+
+const MASKS: Readonly<Record<string, MaskShape>> = { delay_crush_mask: BYTE_MASK, delay_tape_heads: HEADS_MASK };
+
+/** The mask shape of a mask parameter (its unit "bit mask …"), else undefined. */
+export const maskShape = (p: ParamInfo): MaskShape | undefined => MASKS[p.name];
+
 /**
  * An enum's value names in value order (index = value − min), parsed from its unit "0 reverse, 1 off, …"; else
- * null.
+ * null (also for a mask, whose values are bits, not names).
  */
 export function enumLabels(p: ParamInfo): string[] | null {
-  if (p.taper !== 2) return null;
+  if (p.taper !== 2 || maskShape(p)) return null;
   return p.unit.split(",").map((s) => s.trim().replace(/^-?\d+\s+/, ""));
 }
 
@@ -60,8 +96,10 @@ function fmtNumber(v: number): string {
   return v.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : 2);
 }
 
-/** v as the editor shows it: "350 ms", "2.00 s", "5.50 kHz", "+3.0 dB", "off", an enum's label. */
+/** v as the editor shows it: "350 ms", "2.00 s", "5.50 kHz", "+3.0 dB", "off", an enum's label, a mask's bits. */
 export function formatValue(p: ParamInfo, v: number): string {
+  const mask = maskShape(p);
+  if (mask) return mask.text(Math.round(v));
   const labels = enumLabels(p);
   if (labels) return labels[Math.round(v - p.min)] ?? String(v);
   if (p.unit.includes("= off") && v <= p.min) return "off";
