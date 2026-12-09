@@ -75,6 +75,10 @@ enum ParamId : uint8_t {
     kPlateGate, kHallGate, kCanyonGate, kReverbGateThreshold, kReverbGateHold, kReverbGateRelease, kReverbGateSync,
     kSw1Assign, kSw2Assign, kSw3Assign, kFs2Assign,
     kSw4Assign, kSw1Positions, kSw2Positions, kSw3Positions, kSw4Positions,
+    kPreset, kPresetGlide,
+    kDelayCrushGlitchRate, kDelayCrushGlitchMinTime, kDelayCrushGlitchMaxTime, kDelayCrushGlitchMinColor,
+    kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp, kDelayCrushGlitchSync, kDelayCrushGlitchBeats,
+    kDelayCrushGlitchLength,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -341,6 +345,34 @@ inline constexpr ParamDef kParams[] = {
     {kSw2Positions,         "sw2_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 1, E, 0, N_, 0, Kn},
     {kSw3Positions,         "sw3_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 0, E, 0, N_, 0, Kn},
     {kSw4Positions,         "sw4_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 2, E, 0, N_, 0, Kn},
+    // The selected preset (preset_store.h, host_session.cpp): 1-10 a slot, 0 none (power-up). Selecting a stored preset
+    // recalls it (a MIDI write of each of its parameters); an empty slot is only selected (the on-pedal save writes
+    // there). Program Change 0-9 selects 1-10. Not saveable; on no knob or switch; FS2's tap steps to the next stored
+    // preset.
+    {kPreset,               "preset",                 "0 none, 1-10 preset", 0, 10, 0,     E, 0,  N_, 0,  Gl},
+    // How long a recall's continuous parameters glide to the preset's values; enums switch at once. Global: no preset
+    // holds it.
+    {kPresetGlide,          "preset_glide",           "ms",            0,    1000,  50,     L, 0,  N_, 0,  Gl},
+    // Glitches on the digital color (delay_type digital; dsp/glitch.h): bursts in which the crush amount crossfades
+    // from knob 6's to one drawn uniformly between delay_crush_glitch_min_color and _max_color, holds, and crossfades
+    // back, each crossfade linear over delay_crush_glitch_ramp (0: a jump). delay_crush_glitch_sync picks what starts
+    // them: time, at random, delay_crush_glitch_rate a minute on average (0 off); beats, on every
+    // delay_crush_glitch_beats-th beat of the MIDI clock (USB or MIDI IN, 24 ticks a beat; 0 off), counted from its
+    // Start (beat 0, the first tick after it; with no Start, the first tick), paused by Stop and resumed by Continue,
+    // none with no clock running, the rate ignored. delay_crush_glitch_length sets how long each lasts: 0, a time drawn
+    // uniformly between delay_crush_glitch_min_time and _max_time; 1-8 beats of the clock's last measured tempo (with
+    // none measured since power-up, the ms range; a glitch on a fresh clock's first beat, before its 25th tick measures
+    // the tempo, is stretched to the beats once it is). A glitch still running when the next one starts is replaced.
+    // A bound pair may be given in either order.
+    {kDelayCrushGlitchRate,     "delay_crush_glitch_rate",      "per minute", 0,  120,  0,    L, 0, N_, 0, De},
+    {kDelayCrushGlitchMinTime,  "delay_crush_glitch_min_time",  "ms",         10, 2000, 50,   G, 0, N_, 0, De},
+    {kDelayCrushGlitchMaxTime,  "delay_crush_glitch_max_time",  "ms",         10, 2000, 1000, G, 0, N_, 0, De},
+    {kDelayCrushGlitchMinColor, "delay_crush_glitch_min_color", "%",          0,  100,  60,   L, 0, N_, 0, De},
+    {kDelayCrushGlitchMaxColor, "delay_crush_glitch_max_color", "%",          0,  100,  100,  L, 0, N_, 0, De},
+    {kDelayCrushGlitchRamp,     "delay_crush_glitch_ramp",      "ms",         0,  50,   5,    L, 0, N_, 0, De},
+    {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats",       0, 1,  0, E, 0, N_, 0, De},
+    {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats",     0, 64, 4, E, 0, N_, 0, De},
+    {kDelayCrushGlitchLength,   "delay_crush_glitch_length",    "0 ms range, 1-8 beats", 0, 8,  0, E, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail
@@ -413,8 +445,10 @@ constexpr uint8_t SwitchPositionsId(int t) { return uint8_t(kSw1Positions + t); 
 // An enum's number of values (max - min + 1); 0 for other tapers.
 constexpr int EnumValues(const ParamDef& d) { return d.taper == Taper::kEnum ? int(d.max - d.min) + 1 : 0; }
 // A switch can drive an enum with 2-3 values (kSwitchMaxValues), FS2's tap one with 2-5 (kFs2MaxValues); never an
-// assignment or positions parameter (Group::kKnobs).
+// assignment or positions parameter (Group::kKnobs). preset (11 values) is FS2's alone: its tap steps to the next stored
+// preset instead of cycling the value.
 constexpr bool IsEnumAssignable(uint8_t id, int maxValues) {
+    if (id == kPreset) return maxValues == kFs2MaxValues;  // FS2 only: a tap steps to the next stored preset
     return id < kParamCount && kParams[id].group != Group::kKnobs && EnumValues(kParams[id]) >= 2 &&
            EnumValues(kParams[id]) <= maxValues;
 }
@@ -467,9 +501,13 @@ inline bool IsSpace(uint8_t id) { return id == kHallSpace || id == kPlateSpace |
 inline uint8_t SpaceParam(btctl::Algo a) {
     return a == btctl::Algo::kPlate ? kPlateSpace : a == btctl::Algo::kCanyon ? kCanyonSpace : kHallSpace;
 }
-// Saveable (saved_store.h): every parameter but bypass and delay_sos, live on/off states that must power up off. A
-// switch's parameter is saveable; the switch replaces its value at power-up.
-constexpr bool IsSaveable(uint8_t id) { return id < kParamCount && id != kBypass && id != kDelaySos; }
+// Saveable (saved_store.h): every parameter but bypass and delay_sos, live on/off states that must power up off, and
+// preset, which powers up as none. A switch's parameter is saveable; the switch replaces its value at power-up.
+constexpr bool IsSaveable(uint8_t id) {
+    return id < kParamCount && id != kBypass && id != kDelaySos && id != kPreset;
+}
+// A preset holds it (preset_store.h): every saveable parameter, the control layout included, but preset_glide (global).
+constexpr bool IsPresetParam(uint8_t id) { return IsSaveable(id) && id != kPresetGlide; }
 // The number of saveable parameters (SAVED END's count; the longest SAVE).
 constexpr int kSaveableCount = [] {
     int n = 0;
@@ -480,7 +518,7 @@ constexpr int kSaveableCount = [] {
 // delay_sos would step through modes; those belong on the switches and the FS2 tap), not an assignment, not MIDI setup.
 constexpr bool IsAssignable(uint8_t id) {
     return id < kParamCount && kParams[id].control == Control::kNone && kParams[id].group != Group::kKnobs &&
-           kParams[id].group != Group::kMidi;
+           kParams[id].group != Group::kMidi && id != kPreset;
 }
 // The parameter an assignment value drives while `active` is the reverb algorithm, or kNoParam.
 inline uint8_t ResolveSlot(float assignment, btctl::Algo active) {

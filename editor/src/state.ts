@@ -23,6 +23,12 @@ export interface SavedEntry {
   code: number;
 }
 
+export interface PresetEntry {
+  status: number;
+  version: number;
+  name: string;
+}
+
 export interface State {
   link: LinkSnapshot;
   /** The pedal's parameter table, as the DUMP delivered it. */
@@ -50,6 +56,10 @@ export interface State {
   /** A dropout total grew at the last status line. */
   xrun: boolean;
   log: LogLine[];
+  /** The PRESET answers per slot 1-10. */
+  presets: ReadonlyMap<number, PresetEntry>;
+  /** The PRESETS? answer is complete. */
+  presetsDone: boolean;
 }
 
 export type Action =
@@ -72,6 +82,8 @@ export const initial: State = {
   load: null,
   xrun: false,
   log: [],
+  presets: new Map(),
+  presetsDone: false,
 };
 
 /**
@@ -143,6 +155,15 @@ function applyMessage(s: State, m: DeviceMessage, now: number): State {
     }
     case "identity":
       return { ...s, board: m.board, build: m.build };
+    case "preset":
+      return {
+        ...s,
+        presets: new Map(s.presets).set(m.slot, { status: m.status, version: m.version, name: m.name }),
+      };
+    case "presetsEnd":
+      return { ...s, presetsDone: true };
+    case "presetData":
+      return s; // usePedal's presetData awaits it
   }
 }
 
@@ -161,6 +182,8 @@ export function reducer(s: State, a: Action): State {
             overrides: new Map(),
             board: null,
             build: null,
+            presets: new Map(),
+            presetsDone: false,
           };
     case "msg":
       return applyMessage(s, a.msg, a.now);

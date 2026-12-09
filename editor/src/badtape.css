@@ -878,3 +878,26 @@ select {
 .fw-dialog progress::-webkit-progress-value {
   background: var(--rh-accent-fill);
 }
+
+/* Presets tab: one row per slot. */
+.preset-row {
+  display: grid;
+  grid-template-columns: 1rem 2rem minmax(10rem, 1fr) minmax(12rem, 16rem) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+
+.preset-name {
+  width: 100%;
+}
+
+.preset-error {
+  color: var(--rh-error);
+}
+
+.preset-buttons,
+.preset-files {
+  display: flex;
+  gap: 0.25rem;
+}

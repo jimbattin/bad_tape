@@ -7,10 +7,12 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 ## Features
 
 - **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (after the Deluxe Memory Man, each repeat darker than the last; the knob degrades the samples), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
+- **Glitches** on the digital delay: short bursts of heavier bitcrush, at random a set number of times a minute or every few beats of the MIDI clock, lasting a set time or a number of beats.
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
 - **EQ**, a five-band parametric (±12 dB, 40 Hz–16 kHz), before the delay or after the reverb; off by default.
 - **Two outputs**: OUT L carries the pedal; OUT R copies it, or carries only the reverb, only the delay or the dry input, for wet/dry rigs. A Terrarium has one output jack: mono in, mono out.
+- **Presets**: 10 named presets with the whole setup (the control layout included), recalled from the editor, Program Change 0–9 or the footswitches, with an optional glide between them; export and import them as `.syx` files.
 - **USB MIDI** (CC, NRPN, SysEx) for every parameter, a browser editor, saved power-up values, and firmware updates with no button presses. A BurningBungalow adds an expression pedal and MIDI IN.
 
 ## Controls
@@ -43,17 +45,23 @@ A Terrarium's four switches are up or down, with no middle:
 
 |Footswitch|Tap|Hold|Light|
 |---|---|---|---|
-|FS1|Bypass on/off; delay and reverb tails ring out|—|LED1 lit: effect on|
+|FS1|Bypass on/off; delay and reverb tails ring out. With FS2 held: recall the next stored preset|With FS2 held, 1.5 s: save the current settings to the selected preset (none selected: the first empty one)|LED1 lit: effect on|
 |FS2|Sound on sound on/off|Turn a knob to set its FS2 parameter (knob 4: the SOS length, 10–120 s)|LED2 blinks while sound on sound is on; otherwise it shows the input level|
+
+Recalling preset N blinks LED2 N times; a save flashes both LEDs three times.
 
 A release of FS2 after turning a knob or flipping a switch is not a tap. If you want a different layout, the editor's Controls tab can reassign the knobs, the switches and the FS2 tap.
 
 ## Editor
 
-`editor.html` (Google Chrome) edits every parameter live over USB, saves values as the power-up defaults and recalls the factory ones.
+`editor.html` (Google Chrome) edits every parameter live over USB, saves values as the power-up defaults, recalls the factory ones, and stores, recalls, exports and imports presets.
 
 ### Delay
 ![Delay tab](docs/delay.png)
+
+The Digital sub-tab's Glitch section:
+
+![Glitch section](docs/glitch.png)
 
 ### Reverb
 ![Reverb tab](docs/reverb.png)
@@ -64,11 +72,18 @@ A release of FS2 after turning a knob or flipping a switch is not a tap. If you 
 ### Controls
 ![Controls tab](docs/controls.png)
 
+### Presets
+![Presets tab](docs/presets.png)
+
+Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… (a file's preset into that slot). Export all saves every stored preset to one file; Import all puts each preset of such a file back in its own slot. The files are plain SysEx, so a SysEx librarian can send them to the pedal too. Importing asks before it overwrites a stored preset.
+
+[`factory-presets.syx`](factory-presets.syx) holds nine presets for slots 1–9 (Noodle Canyon, Deep Plate, Hot Plate, Deluxe Forgetory Man, Digital Decay Hall, Ugly Ducking, No Haire Tonight, Glitch Witch, Slappy Hall): load them with Import all.
+
 ## Firmware
 
 Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_tape_hothouse.bin` for a HotHouse, `bad_tape_burningbungalow.bin` for a BurningBungalow or `bad_tape_terrarium.bin` for a Terrarium, and that release's `editor.html`.
 
-- **Pedal already running Bad Tape**: in the editor, click **Upload firmware…**, choose the file and click **Upload**. Saved values stay.
+- **Pedal already running Bad Tape**: in the editor, click **Upload firmware…**, choose the file and click **Upload**. Saved values and presets stay.
 - **New Seed, or one without the Daisy bootloader**: use Daisy's web programmer, https://flash.daisy.audio/ (the bootloader once, then the firmware).
 
 [docs/FIRMWARE.md](docs/FIRMWARE.md) walks through both, with screenshots.

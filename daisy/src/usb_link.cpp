@@ -17,7 +17,9 @@ MidiUsbTransport gMidi;
 UsbHandle* gUsb = nullptr;
 btlink::TxBuffer gTx[2];  // gTx[gFill] fills while the other may be in flight
 int gFill = 0;
-SpscRing<uint8_t, 512> gRx;  // USB IRQ -> main loop: incoming MIDI bytes (dropped when full)
+// USB IRQ -> main loop: incoming MIDI bytes (dropped when full). It holds a SysEx librarian's whole bank of ten PRESET
+// WRITEs (link.h, about 1.4 KB each) sent without pauses, while the main loop is busy writing the first to flash.
+SpscRing<uint8_t, 16384> gRx;
 btlink::SysExAssembler<64> gHostIn;  // ServeHelloDfu's host messages
 
 // USB IRQ: every incoming MIDI byte goes to the main loop.

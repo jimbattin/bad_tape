@@ -8,9 +8,11 @@
 // - FS2 (shift, btctl::ShiftFilter): while it is held a knob drives only its secondary, once the knob has moved more
 //   than kPickup from where it was at the press. A knob moved more than kPickup while FS2 was held keeps its primary
 //   until it moves more than kPickup from where it was at the release. Releasing FS2 is a tap when no knob moved more
-//   than kPickup while it was held (with or without a secondary) and no switch changed position (MIDI writes during
-//   the hold don't cancel it): fs2_assign's parameter (an enum with 2-5 values) steps to its next value, wrapping
-//   from the last to the first; a tap on delay_sos does nothing while delay_sos_mode is off.
+//   than kPickup while it was held (with or without a secondary), no switch changed position and FS1 was not pressed
+//   (CancelTap: FS1 under FS2 recalls or saves presets; MIDI writes during the hold don't cancel it): fs2_assign's
+//   parameter (an enum with 2-5 values) steps to its next value, wrapping from the last to the first; a tap on
+//   delay_sos does nothing while delay_sos_mode is off; a tap on preset leaves its value alone and the host steps to
+//   the next stored preset.
 // - A parameter on more than one slot follows the knob that moved last: a slot writing it holds the others.
 // - A newly assigned parameter keeps its value until its knob moves more than kPickup. At the first Update the
 //   primaries take their knobs' positions (a saved value of a parameter on a primary is replaced).
@@ -74,6 +76,7 @@ public:
         for (uint8_t& t : lastToggle_) t = 0xFF;
         for (uint8_t& p : switchParam_) p = kNoParam;
         tapped_ = kNoParam;
+        cancelTap_ = false;
         active_ = btctl::ToAlgo(uint8_t(value_[kReverbAlgo]));
     }
 
@@ -161,8 +164,10 @@ public:
         for (int i = 0; i < nLanded; ++i) pendingHold_[landed[i]] = false;
         started_ = true;
 
+        const bool cancel = cancelTap_;
+        cancelTap_ = false;
         if (shift && !shift_) {
-            shiftToggled_ = false;
+            shiftToggled_ = cancel;
             for (int k = 0; k < kKnobs; ++k) {
                 shiftAnchor_[k] = controls[k];
                 shiftMoved_[k] = false;
@@ -170,13 +175,15 @@ public:
                 HoldSlot(kKnobs + k, controls);
             }
         } else if (!shift && shift_) {
-            bool moved = shiftToggled_;
+            bool moved = shiftToggled_ || cancel;
             for (int k = 0; k < kKnobs; ++k) moved = moved || shiftMoved_[k];
             for (int k = 0; k < kKnobs; ++k) {
                 if (!shiftMoved_[k] || slot_[k] == kNoParam) continue;
                 HoldSlot(k, controls);
             }
             if (!moved) Tap(controls);
+        } else if (shift && cancel) {
+            shiftToggled_ = true;
         }
         shift_ = shift;
 
@@ -195,6 +202,16 @@ public:
 
     // FS1 press.
     void ToggleBypass() { value_[kBypass] = value_[kBypass] > 0.5f ? 0.0f : 1.0f; }
+
+    // An FS1 press while FS2 is held (bad_tape.cpp presets): the FS2 release ending this hold is not a tap; the next
+    // Update takes it.
+    void CancelTap() { cancelTap_ = true; }
+
+    // A preset glide's step (preset_store.h Glide): the value only, Clamp()ed; holds and links stay as the recall left
+    // them.
+    void SetGlide(uint8_t id, float v) {
+        if (id < kParamCount) value_[id] = Clamp(kParams[id], v);
+    }
 
 private:
     // The value the two-way switches on id give it: the highest-numbered one that is up gives its up value; with all
@@ -253,6 +270,10 @@ private:
     void Tap(const float controls[kControls]) {
         const uint8_t id = ResolveEnum(value_[kFs2Assign], kFs2MaxValues);
         if (id == kNoParam) return;
+        if (id == kPreset) {  // the host steps to the next stored preset (bthost::NextPreset)
+            tapped_ = id;
+            return;
+        }
         if (id == kDelaySos && btctl::ToSosMode(uint8_t(value_[kDelaySosMode])) == btctl::SosMode::kOff) return;
         value_[id] = CycleValue(kParams[id], value_[id]);
         HoldSlots(id, controls);
@@ -307,6 +328,7 @@ private:
     uint8_t lastToggle_[kSwitches];
     uint8_t switchParam_[kSwitches];  // each switch's resolved parameter as of the last Update (kNoParam = none)
     uint8_t tapped_;                  // the parameter the last Update's FS2 tap stepped, or kNoParam
+    bool cancelTap_;                  // CancelTap since the last Update
     btctl::Algo active_;
 };
 

@@ -5,7 +5,7 @@
 // "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
 
-export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "log";
+export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "presets" | "log";
 /** The Delay tab's sub-tabs, one per delay type. */
 export type DelayTypeId = "bbd" | "tape" | "digital";
 /** The Reverb tab's sub-tabs, one per algorithm. */
@@ -74,6 +74,15 @@ const EQ_ON = { name: "eq_enable", value: 1 };
 const GATE_SYNC_OPTIONS = [
   "Off (ms hold)",
   ...Array.from({ length: 32 }, (_, i) => `${i + 1}/16 (${(i + 1) / 4} beat${i + 1 === 4 ? "" : "s"})`),
+];
+
+/** delay_crush_glitch_beats' options: 0 off, 1-64 beats of the MIDI clock between glitches. */
+const GLITCH_BEATS_OPTIONS = ["Off", ...Array.from({ length: 64 }, (_, i) => `Every ${i + 1} beat${i ? "s" : ""}`)];
+
+/** delay_crush_glitch_length's options: 0 the Shortest-Longest ms range, 1-8 beats of the MIDI clock. */
+const GLITCH_LENGTH_OPTIONS = [
+  "Shortest–Longest",
+  ...Array.from({ length: 8 }, (_, i) => `${i + 1} beat${i ? "s" : ""}`),
 ];
 
 /** The algorithm sub-tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
@@ -179,6 +188,20 @@ export const TABS: TabDef[] = [
                 row("delay_crush_wrap", "Wrap"),
                 row("delay_crush_bits", "Bit invert"),
                 { name: "delay_crush_mask", label: "Invert mask", mask: true },
+              ],
+            },
+            {
+              title: "Glitch",
+              rows: [
+                row("delay_crush_glitch_sync", "Starts on"),
+                row("delay_crush_glitch_rate", "Rate"),
+                { name: "delay_crush_glitch_beats", label: "Beats", options: GLITCH_BEATS_OPTIONS },
+                { name: "delay_crush_glitch_length", label: "Length", options: GLITCH_LENGTH_OPTIONS },
+                row("delay_crush_glitch_min_time", "Shortest"),
+                row("delay_crush_glitch_max_time", "Longest"),
+                row("delay_crush_glitch_min_color", "Color from"),
+                row("delay_crush_glitch_max_color", "Color to"),
+                row("delay_crush_glitch_ramp", "Ramp"),
               ],
             },
           ],
@@ -367,6 +390,7 @@ export const TABS: TabDef[] = [
       },
     ],
   },
+  { id: "presets", label: "Presets", sections: [{ title: "Recall", rows: [row("preset_glide", "Glide")] }] },
   { id: "log", label: "Log", sections: [] },
 ];
 

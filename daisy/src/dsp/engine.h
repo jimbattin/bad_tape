@@ -10,17 +10,18 @@
 // it: BBD (bbd.h, after the Deluxe Memory Man: compander with pre- and de-emphasis, clocked sample-and-hold with
 // transfer loss, filters, a feedback path that darkens every repeat, overload, noise; its base character stays at 0;
 // and a triangle clock LFO (delay_bbd_mod_rate, delay_bbd_mod_depth) that bends the pitch regardless of color), tape
-// (tape.h: wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts) or digital (crush.h: bitcrush). Each
-// color sits in the feedback loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats
-// (the default), or on the chain's input after a pre EQ with all (Delay::ColorInput), where the dry, the delay and
-// every reverb input take it; tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the
-// pitch on a time change; digital crossfades. delay_mode reverse plays every repeat backwards in windows as long as
-// the delay time, and the SOS head backwards (delay.h); forward and reverse crossfade at a switch. delay_mode off stops
-// recording new input while the repeats ring out in the last direction (the reverb keeps its input). Sound on sound
-// (delay_sos_mode, delay_sos) adds one more head on a long second line (delay.h) into the delay's wet. Ducking
-// (delay_bbd_duck, delay_tape_duck, delay_crush_duck for the delay type; delay_duck_threshold, _depth, _release) turns
-// the delay's wet down while the raw input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the
-// reverb's input and bypass tails all take the ducked wet.
+// (tape.h: wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts) or digital (crush.h: bitcrush, with
+// glitch.h's glitches replacing its amount at random or on the MIDI clock's beats). Each color sits in the feedback
+// loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats (the default), or on the
+// chain's input after a pre EQ with all (Delay::ColorInput), where the dry, the delay and every reverb input take it;
+// tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the pitch on a time change;
+// digital crossfades. delay_mode reverse plays every repeat backwards in windows as long as the delay time, and the SOS
+// head backwards (delay.h); forward and reverse crossfade at a switch. delay_mode off stops recording new input while
+// the repeats ring out in the last direction (the reverb keeps its input). Sound on sound (delay_sos_mode, delay_sos)
+// adds one more head on a long second line (delay.h) into the delay's wet. Ducking (delay_bbd_duck, delay_tape_duck,
+// delay_crush_duck for the delay type; delay_duck_threshold, _depth, _release) turns the delay's wet down while the raw
+// input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the reverb's input and bypass tails all take
+// the ducked wet.
 //
 // Mixes: the delay mixed by delay_mix, then the reverb reverb_algo selects (plate.h, hall.h or canyon.h) mixed by
 // reverb_mix. Both are equal-power: sqrt(1 - t) dry + sqrt(t) wet, t = delay_mix for knob 1 and t = reverb_mix ^
@@ -102,6 +103,7 @@ public:
         reverse_ = false;
         gate_.Init(sampleRate);
         clockBeatMs_ = 0.0f;
+        clockBeats_ = clockOrigin_ = beatsSeen_ = 0;
     }
     // btparam::Clamp()ed; ids >= kParamCount are ignored.
     void SetParam(uint8_t id, float v) {
@@ -117,6 +119,13 @@ public:
     float Param(uint8_t id) const { return id < btparam::kParamCount ? param_[id] : 0.0f; }
     // The MIDI clock's quarter note (ms), 0 none: reverb_gate_sync's beat. Any time; applies at the next Process.
     void SetClockBeatMs(float ms) { clockBeatMs_ = ms; }
+    // The MIDI clock's beats (midi_clock.h ClockTracker): beats, every beat played since boot; origin, beats at its
+    // last start, so the next beat is the song's beat 0. Any time; a new beats count is a beat for
+    // delay_crush_glitch_sync beats at the next Process.
+    void SetClockBeats(uint32_t beats, uint32_t origin) {
+        clockBeats_ = beats;
+        clockOrigin_ = origin;
+    }
 
     // Any n. outR: OUT R per out_r, or nullptr for the left only (host render, tests); in may equal outL or outR (it
     // is copied into xs per chunk before any write).
@@ -215,6 +224,16 @@ private:
         dt.crush.bits = param_[kDelayCrushBits];
         dt.crush.mask = int(param_[kDelayCrushMask]);
         dt.crushScope = param_[kDelayCrushScope];
+        dt.glitch.perMin = param_[kDelayCrushGlitchRate];
+        dt.glitch.minMs = param_[kDelayCrushGlitchMinTime];
+        dt.glitch.maxMs = param_[kDelayCrushGlitchMaxTime];
+        dt.glitch.minAmount = param_[kDelayCrushGlitchMinColor] / 100.0f;
+        dt.glitch.maxAmount = param_[kDelayCrushGlitchMaxColor] / 100.0f;
+        dt.glitch.rampMs = param_[kDelayCrushGlitchRamp];
+        dt.glitch.beats = param_[kDelayCrushGlitchSync] > 0.5f;
+        dt.glitch.everyBeats = int(param_[kDelayCrushGlitchBeats]);
+        dt.glitch.lengthBeats = int(param_[kDelayCrushGlitchLength]);
+        dt.glitch.beatMs = clockBeatMs_;
         dt.tapeScope = param_[kDelayTapeScope];
         dt.bbdScope = param_[kDelayBbdScope];
         dt.duck.on = param_[dt.type == btctl::DelayType::kBbd    ? kDelayBbdDuck
@@ -246,6 +265,10 @@ private:
         dt.sosFeedback = param_[kDelaySosFeedback] / 100.0f;
         dt.sosLevel = param_[kDelaySosLevel] / 100.0f;
         delay_.SetTargets(dt);
+        if (clockBeats_ != beatsSeen_) {  // a beat since the last Process: its number in the song
+            beatsSeen_ = clockBeats_;
+            delay_.GlitchBeat(clockBeats_ - 1u - clockOrigin_);
+        }
         delayMix_.SetTarget(param_[kDelayMix] / 100.0f);
         reverbMix_.SetTarget(std::pow(param_[kReverbMix] / 100.0f, kReverbMixExp));
         byT_ = bypass ? 1.0f : 0.0f;
@@ -362,6 +385,8 @@ private:
     Ramp by_;                     // bypass
     ReverbGate gate_;             // the reverb wet's gate
     float clockBeatMs_ = 0.0f;    // the MIDI clock's quarter note (ms), 0 when there is none
+    uint32_t clockBeats_ = 0, clockOrigin_ = 0;  // SetClockBeats
+    uint32_t beatsSeen_ = 0;                     // clockBeats_ as of the last Process
 };
 
 }  // namespace btdsp

@@ -6,6 +6,7 @@
 #include "dsp/engine.h"
 #include "param_store.h"
 #include "params.h"
+#include "preset_store.h"
 
 namespace {
 
@@ -38,14 +39,15 @@ int main() {
     std::printf("# Bad Tape: MIDI implementation\n\n");
     std::printf("Every parameter of the pedal can be set over the Seed's USB MIDI port: Control Change for the "
                 "parameters with a CC (the factory knob, switch and footswitch functions), 14-bit NRPN and SysEx "
-                "for all %d of them. A BurningBungalow's MIDI IN jack takes the same CC and NRPN (not SysEx). The "
-                "parameter table `daisy/src/params.h` is the single source of truth; this file is generated from "
-                "it.\n\n",
+                "for all %d of them, and Program Change recalls presets. A BurningBungalow's MIDI IN jack takes the "
+                "same CC, NRPN and Program Change (not SysEx). The parameter table `daisy/src/params.h` is the single "
+                "source of truth; this file is generated from it.\n\n",
                 int(kParamCount));
 
     std::printf("## Channels\n\n");
-    std::printf("USB MIDI receives on all channels (omni). A BurningBungalow's MIDI IN (TRS type A) takes CC and NRPN "
-                "on `midi_in_channel` (0 = all channels, the default; 1-16 one channel) and never SysEx: the SysEx "
+    std::printf("USB MIDI receives on all channels (omni). A BurningBungalow's MIDI IN (TRS type A) takes CC, NRPN and "
+                "Program Change on `midi_in_channel` (0 = all channels, the default; 1-16 one channel) and never SysEx: "
+                "the SysEx "
                 "link is USB only. A HotHouse or Terrarium has no MIDI IN. The pedal never sends CC or NRPN: a MIDI "
                 "change is "
                 "applied silently (the log line `midi NAME = VALUE UNIT` reports the stored value). Changes made on "
@@ -74,6 +76,13 @@ int main() {
     std::printf("- Data entry is ignored until both CC 99 and CC 98 have been received on that channel. CC 101/100 "
                 "(RPN select) and the null NRPN (99 = 127, 98 = 127) deselect; CC 96/97 (increment/decrement) are "
                 "ignored. Each channel keeps its own selection, and USB and MIDI IN keep theirs apart.\n\n");
+
+    std::printf("## Program Change\n\n");
+    std::printf("Program Change 0-%d selects preset 1-%d (the `preset` parameter: a stored preset is recalled, an "
+                "empty one only selected; see Presets). Programs %d-127 are ignored and logged as "
+                "`midi program P ignored`. USB takes it on any channel, a BurningBungalow's MIDI IN on "
+                "`midi_in_channel`. Bank Select is not read.\n\n",
+                btpreset::kPresets - 1, btpreset::kPresets, btpreset::kPresets);
 
     std::printf("## Clock\n\n");
     std::printf("The pedal reads MIDI timing clock (`F8`, 24 per quarter note) on USB and on a BurningBungalow's MIDI "
@@ -113,6 +122,22 @@ int main() {
                 "same replies as SAVE; with nothing to change there is no flash write and the status is 0|\n");
     std::printf("|host to pedal|`09` SAVED?|none|answered by SAVED for every saveable id in id order, then SAVED "
                 "END|\n");
+    std::printf("|host to pedal|`0A` PRESETS?|none|answered by PRESET for presets 1-%d, then PRESETS END|\n",
+                btpreset::kPresets);
+    std::printf("|host to pedal|`0B` PRESET SAVE|`<slot> <name>`|stores every preset parameter's current value and "
+                "the name in preset slot 1-%d and selects it (no recall); name: two 7-bit bytes per UTF-8 byte, at "
+                "most %d code points in %d bytes, no control characters. Answered by PRESET (on success), then "
+                "STORE|\n",
+                btpreset::kPresets, int(btpreset::kNameChars), int(btpreset::kNameBytes));
+    std::printf("|host to pedal|`0C` PRESET NAME|`<slot> <name>`|renames a stored (or older-format) preset, rewriting "
+                "it in the current format; same replies|\n");
+    std::printf("|host to pedal|`0D` PRESET CLEAR|`<slot>`|erases the preset; same replies; already empty: no write, "
+                "status 0|\n");
+    std::printf("|host to pedal|`0E` PRESET GET|`<slot>`|answered by PRESET DATA (no STORE)|\n");
+    std::printf("|host to pedal|`0F` PRESET WRITE|`<slot> <body>`|stores the preset body (as PRESET DATA carries it) "
+                "in preset slot 1-%d; neither selects nor recalls it. Answered by PRESET (on success), then STORE. "
+                "The editor's preset files (`.syx`) are these frames|\n",
+                btpreset::kPresets);
     std::printf("|pedal to host|`13` VALUE|`<id hi> <id lo> <hi> <lo>`|the parameter's current code|\n");
     std::printf("|pedal to host|`14` PARAM|`<id hi> <id lo> <taper> <control> <cc> <group> <def hi> <def lo> <cur hi> "
                 "<cur lo> <text>`|one table entry; text is ASCII `name\\|unit\\|min\\|max` (min/max as `%%g`)|\n");
@@ -123,14 +148,35 @@ int main() {
     std::printf("|pedal to host|`17` STORE|`<status>`|0 ok, 1 the flash write failed (nothing changed), 2 bad "
                 "request (no write)|\n");
     std::printf("|pedal to host|`18` SAVED END|`<count hi> <count lo>`|the SAVED? answer is complete; count = %d "
-                "saveable parameters|\n\n",
+                "saveable parameters|\n",
                 kSaveableCount);
+    std::printf("|pedal to host|`19` PRESET|`<slot> <status> <ver hi> <ver lo> <name>`|status 0 empty, 1 stored, 2 "
+                "older format (recalled through a migration; SAVE or NAME rewrites it), 3 unreadable (another format: "
+                "never recalled; SAVE or CLEAR overwrite it); ver: the slot's format version (0 when empty); name: two "
+                "7-bit bytes per UTF-8 byte, empty unless status 1 or 2. A save on the pedal also sends one, "
+                "unasked|\n");
+    std::printf("|pedal to host|`1A` PRESETS END|`<count hi> <count lo>`|the PRESETS? answer is complete; count = "
+                "%d|\n",
+                btpreset::kPresets);
+    std::printf("|pedal to host|`1B` PRESET DATA|`<slot> <status> <body>`|the preset's contents; status as PRESET; "
+                "the body only for status 1 or 2: `<fmt hi> <fmt lo> <name len> <name> <entry> ...`, fmt the preset "
+                "format its values follow (this firmware: %u; an older-format preset is sent migrated), name len its "
+                "bytes (at most %d), the name as two 7-bit bytes per UTF-8 byte, then per stored parameter in id "
+                "order an entry `<id hi> <id lo> <v0> <v1> <v2> <v3> <v4>`: the value in the parameter's unit as "
+                "float32 bits, most significant first (4, 7, 7, 7, 7 bits), so it is exact|\n\n",
+                unsigned(btpreset::kFormatVersion), int(btpreset::kNameBytes));
     std::printf("Saved values: SAVE persists a parameter's current value to flash (QSPI 0x903FE000, two 4 KB slots) "
-                "as its power-up value; `bypass` and `delay_sos` (factory FS1 and FS2) are not saveable. A SAVE/CLEAR "
-                "with no id, an odd payload, an id >= %d or `bypass`/`delay_sos` logs "
-                "`link: bad save message CC` and answers STORE 2. A WATCH with a wrong length or on > 1 logs "
-                "`link: bad watch message`.\n\n",
-                int(kParamCount));
+                "as its power-up value; `bypass` and `delay_sos` (factory FS1 and FS2) and `preset` (none at power-up) "
+                "are not saveable. A SAVE/CLEAR with no id, an odd payload, an id >= %d or `bypass`/`delay_sos`/"
+                "`preset` logs `link: bad save message CC` and answers STORE 2, as does a SAVE/CLEAR with more ids "
+                "than there are saveable parameters. A PRESET SAVE/NAME/CLEAR/WRITE with a slot outside 1-%d, a wrong "
+                "length, an invalid name, a NAME of an empty or unreadable preset, or a WRITE body with a format "
+                "outside 1-%u, a value byte above 0F or lengths that do not add up logs "
+                "`link: bad preset message CC` and answers STORE 2 (a bad PRESET GET gets no reply). A WRITE skips "
+                "entries for ids this firmware has no preset parameter for and non-finite values, clamps values to "
+                "their range, and a preset parameter without an entry recalls its default. A WATCH with a wrong "
+                "length or on > 1 logs `link: bad watch message`.\n\n",
+                int(kParamCount), btpreset::kPresets, unsigned(btpreset::kFormatVersion));
     std::printf("A GET/SET with an id >= %d or a wrong length, or a DUMP with a payload, logs "
                 "`link: bad param message CC` and gets no reply. Enum bytes in PARAM: taper 0 linear, 1 log, 2 enum, "
                 "3 audio; "
@@ -159,8 +205,9 @@ int main() {
         anySecondary = true;
     }
     std::printf("%s. Parameters with a factory switch or footswitch (the Factory control column), the assignments "
-                "and switch positions themselves and `midi_in_channel` cannot be assigned (they mean none); a knob "
-                "would step through the modes those switch. Any `*_space` id means the active algorithm's Space macro.\n",
+                "and switch positions themselves, `midi_in_channel` and `preset` cannot be assigned (they mean none); "
+                "a knob would step through the modes those switch. Any `*_space` id means the active algorithm's "
+                "Space macro.\n",
                 anySecondary ? " (the others none)" : " none");
     std::printf("- Expression pedal (a BurningBungalow only; a HotHouse or Terrarium ignores `pedal_assign`): "
                 "`pedal_assign` "
@@ -194,9 +241,10 @@ int main() {
     std::printf(" FS2 `%s`. A switch takes any enum parameter with 2 or %d values: with 3, down, middle and up give "
                 "its first, second and third value; with 2, up gives the second (on) and middle and down the first "
                 "(off). FS2 takes any enum parameter with 2-%d values: a tap steps it to its next value, from the last "
-                "back to the first. Anything else means none. A newly assigned parameter keeps its value until its "
-                "switch next changes position (FS2: the next tap); at power-up every switch sets its parameter. The "
-                "pedal logs a tap as `fs2 NAME = VALUE`.\n",
+                "back to the first; FS2 also takes `preset` (a tap recalls the next stored preset, see Presets). "
+                "Anything else means none. A newly assigned parameter keeps its value until its switch next changes "
+                "position (FS2: the next tap); at power-up every switch sets its parameter. The pedal logs a tap as "
+                "`fs2 NAME = VALUE`.\n",
                 kParams[int(kParams[kFs2Assign].def)].name, kSwitchMaxValues, kFs2MaxValues);
     static const char* const kPositions[] = {"first/last", "middle/last", "first/middle"};
     std::printf("- Terrarium switches (up or down, no middle): on a 2-value enum up gives the second value and down "
@@ -210,8 +258,9 @@ int main() {
                 "OUT R: `out_r` is ignored there, and both outputs carry OUT L.\n");
     std::printf("- A switch that changes position always sets its parameter; a switch that has not moved leaves a "
                 "MIDI value alone. A switch or FS2 write to a parameter on a knob slot holds it like a MIDI write. "
-                "FS1 toggles bypass. Releasing FS2 is a tap when no knob moved more than %d %% while FS2 was held and "
-                "no switch changed position; a tap on `delay_sos` does nothing while `delay_sos_mode` is off.\n",
+                "FS1 toggles bypass, except while FS2 is held (Presets). Releasing FS2 is a tap when no knob moved "
+                "more than %d %% while FS2 was held, no switch changed position and FS1 was not pressed; a tap on "
+                "`delay_sos` does nothing while `delay_sos_mode` is off.\n",
                 pickup);
     std::printf("- A Space slot drives the active reverb algorithm's macro (`reverb_algo`, factory SW3): `%s` "
                 "(plate), `%s` (hall) or `%s` (canyon). The others keep their last value. A held Space parameter stays "
@@ -234,6 +283,56 @@ int main() {
         std::printf("%s `%s` writes `%s` = %s", i ? ";" : "", kParams[kLinks[i].source].name,
                     kParams[kLinks[i].target].name, kLinks[i].law);
     std::printf(".\n\n");
+
+    std::printf("## Presets\n\n");
+    std::printf("- Slots: %d presets in QSPI flash at 0x%08lX, each two %u KB copies (a write goes to the copy not "
+                "holding the newest, so a failed write leaves the previous preset readable). A firmware update "
+                "erases only the image's sectors and leaves them alone. Each copy carries its format version (this "
+                "firmware writes %lu): a preset in an older format is recalled through a migration (status older; a "
+                "save or rename rewrites it), one in a format this firmware does not know is unreadable (never "
+                "recalled; a save or clear overwrites it).\n",
+                btpreset::kPresets, (unsigned long)(btsave::kQspiBase + btpreset::kBase),
+                unsigned(btpreset::kSlotBytes / 1024), (unsigned long)btpreset::kFormatVersion);
+    std::printf("- Contents: every saveable parameter, the control layout included (knob, switch, FS2 and pedal "
+                "assignments, switch positions, `midi_in_channel`), and a name of at most %d characters (UTF-8, no "
+                "control characters). Never `bypass`, `delay_sos`, `preset` or `preset_glide`.\n",
+                int(btpreset::kNameChars));
+    std::printf("- Recall: `preset` (0 none, the power-up value; 1-%d a slot) set over SysEx or NRPN, Program Change "
+                "0-%d, the FS2 tap with `fs2_assign` = `preset`, or FS2 + FS1. Selecting a stored preset recalls it: a "
+                "MIDI write of each of its parameters (see Arbitration: a parameter on a knob holds until the knob "
+                "moves more than %d %%, a switch that changes position wins), the Space macros first, then the others "
+                "in id order, so a link target the preset holds keeps its value. A parameter the preset lacks (added "
+                "to the firmware after the save) recalls its default. Selecting an empty slot only selects it, for "
+                "the on-pedal save; selecting an unreadable one only selects it.\n",
+                btpreset::kPresets, btpreset::kPresets - 1, pickup);
+    std::printf("- Glide: with `preset_glide` above 0 ms (global, saveable, up to %g ms) a recall moves every "
+                "continuous parameter it changes from its current value to the preset's, linearly along its taper, "
+                "over that time; enum parameters and assignments switch at once. A parameter written meanwhile (knob, "
+                "switch, MIDI, another recall) leaves the glide; a recall during a glide starts from the values "
+                "reached.\n",
+                double(kParams[kPresetGlide].max));
+    std::printf("- On the pedal: hold FS2 and tap FS1 to recall the next stored preset after the selected one "
+                "(wrapping; empty and unreadable slots skipped). Hold FS2 and hold FS1 for %d ms to save the current "
+                "settings, while FS1 is still held, to the selected preset (none selected: the first empty slot; none "
+                "empty: nothing written); the slot keeps its name. Neither toggles bypass, and the FS2 release after "
+                "them is no tap. With `fs2_assign` = `preset` an FS2 tap recalls the next stored preset.\n",
+                blocksToMs(btctl::kPresetSaveBlocks));
+    std::printf("- LEDs: a recall of preset N (from any source) blinks LED2 N times (%d ms on, %d ms off); a save "
+                "flashes LED1 and LED2 together 3 times (%d ms on, %d ms off); a failed or refused save, or a next "
+                "with nothing stored, lights LED2 for %d ms. Then the LEDs return to bypass, meter and SOS blink.\n",
+                blocksToMs(btctl::kCueBlinkBlocks), blocksToMs(btctl::kCueBlinkBlocks),
+                blocksToMs(btctl::kCueFlashBlocks), blocksToMs(btctl::kCueFlashBlocks),
+                blocksToMs(btctl::kCueFailBlocks));
+    std::printf("- Log lines: `presets N stored` (and ` M unreadable`) at boot; `preset N recall` (with "
+                "` glide G ms`); `preset N empty, selected`; `preset N unreadable (format V)`; `preset none`; "
+                "`preset N saved slot A|B seq S T ms`; `preset N write failed`; `preset N cleared`; "
+                "`preset N clear failed`; `preset next: none stored`; `preset save: no empty slot`; "
+                "`midi program P ignored`.\n");
+    std::printf("- Export and import: PRESET GET reads a preset's contents exactly (PRESET DATA) and PRESET WRITE "
+                "stores them in any slot. The editor's Presets tab exports presets to `.syx` files of PRESET WRITE "
+                "frames and imports them; a SysEx librarian can send such a file as is (each frame to its own slot; "
+                "the pedal buffers a whole bank sent without pauses). A WRITE neither selects nor recalls; it "
+                "flashes the save cue and logs like a save.\n\n");
 
     std::printf("## Parameters\n\n");
     std::printf("Ids are fixed (new parameters are appended). Smoothing is the one-pole time constant the DSP applies "

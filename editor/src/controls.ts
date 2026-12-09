@@ -3,10 +3,11 @@
 // expression pedal's slot (pedal_assign, a BurningBungalow only); the switch and FS2 tap assignments
 // (sw1_assign-sw3_assign, plus sw4_assign on a Terrarium, and fs2_assign), holding the id of the enum the switches set
 // from their position (2-3 values) and the one an FS2 tap steps (2-5 values); a Terrarium's sw1_positions-sw4_positions
-// (the two values an on/on switch gives a 3-value enum). A port of params.h IsAssignable, IsEnumAssignable,
+// (the two values an on/on switch gives a 3-value enum). The preset parameter goes on the FS2 tap only, whatever its
+// value count (a tap steps to the next stored preset). A port of params.h IsAssignable, IsEnumAssignable,
 // ResolveSlot and ResolveEnum.
 import { ALGO_TABS, DELAY_TABS, PAGES, type PageId } from "./layout";
-import { BOARD, CONTROL, GROUP, isBurningBungalow, type ParamInfo } from "./protocol";
+import { BOARD, CONTROL, GROUP, isBurningBungalow, type ParamInfo, PRESET_PARAM } from "./protocol";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 export const NO_PARAM = 255;
@@ -25,7 +26,7 @@ export const SPACE: readonly string[] = ALGO_TABS.map((t) => `${t}_space`);
 type CodeOf = (id: number) => number | undefined;
 
 const isAssignable = (p: ParamInfo): boolean =>
-  p.control === CONTROL.none && p.group !== GROUP.knobs && p.group !== GROUP.midi;
+  p.control === CONTROL.none && p.group !== GROUP.knobs && p.group !== GROUP.midi && p.name !== PRESET_PARAM;
 
 /** The most switches a pedal has (a Terrarium's SW1-SW4; params.h kSwitches). */
 export const SWITCHES = 4;
@@ -48,6 +49,7 @@ export const assignKind = (name: string): AssignKind =>
 /** An enum's number of values (params.h EnumValues); 0 for other tapers. */
 export const enumValues = (p: ParamInfo): number => (p.taper === 2 ? p.max - p.min + 1 : 0);
 const fits = (kind: AssignKind, p: ParamInfo): boolean => {
+  if (p.name === PRESET_PARAM) return kind === "fs2";
   if (kind === "knob") return isAssignable(p);
   const n = enumValues(p);
   return p.group !== GROUP.knobs && n >= 2 && n <= (kind === "switch" ? 3 : 5);
@@ -159,7 +161,11 @@ const PLACE = new Map(
 );
 
 /** Labels of the parameters with no layout row that a switch or FS2 can drive. */
-const FIXED_LABEL: Record<string, string> = { bypass: "Bypass", delay_sos: "Sound on sound" };
+const FIXED_LABEL: Record<string, string> = {
+  bypass: "Bypass",
+  delay_sos: "Sound on sound",
+  preset: "Preset (next stored)",
+};
 
 /** A parameter's place in the layout (layout.ts PAGES): "<section> · <row>" or "<page> <section> · <row>"; bypass
  * and delay_sos by name; else its parameter name. */
