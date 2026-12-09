@@ -7,6 +7,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 ## Features
 
 - **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (after the Deluxe Memory Man, each repeat darker than the last; the knob degrades the samples), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
+- **Glitches** on the digital delay: short bursts of heavier bitcrush, at random a set number of times a minute or every few beats of the MIDI clock, lasting a set time or a number of beats.
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
 - **EQ**, a five-band parametric (±12 dB, 40 Hz–16 kHz), before the delay or after the reverb; off by default.
@@ -57,6 +58,10 @@ A release of FS2 after turning a knob or flipping a switch is not a tap. If you 
 
 ### Delay
 ![Delay tab](docs/delay.png)
+
+The Digital sub-tab's Glitch section:
+
+![Glitch section](docs/glitch.png)
 
 ### Reverb
 ![Reverb tab](docs/reverb.png)
