@@ -292,7 +292,7 @@ Ids are fixed (new parameters are appended). Smoothing is the one-pole time cons
 |170|`delay_crush_glitch_sync`|0 time, 1 beats|0|1|0|enum|||0|delay|
 |171|`delay_crush_glitch_beats`|0 off, 1-64 beats|0|64|4|enum|||0|delay|
 |172|`delay_crush_glitch_length`|0 ms range, 1-8 beats|0|8|0|enum|||0|delay|
-|173|`delay_tape_heads`|bit mask (bit 0 = head 1)|0|15|1|enum|||0|delay|
+|173|`delay_tape_heads`|bit mask (bit 0 = head 1)|0|15|4|enum|||0|delay|
 |174|`delay_tape_spacing`|0 RE-201, 1 RE-301, 2 Multivox, 3 Binson|0|3|0|enum|||0|delay|
 |175|`delay_tape_repeat_heads`|bit mask (bit 0 = head 1)|0|15|1|enum|||0|delay|
 |176|`delay_tape_binson_mode`|0 echo, 1 repeat, 2 swell|0|2|1|enum|||0|delay|

@@ -181,9 +181,10 @@ BT_ITCM void blockEngineEqSweep(int k, const float* in) {
 }
 
 // The delay alone at 2000 ms, 110 % feedback, type at full color (knob 6 fully clockwise; digital: every crush
-// option on). all: every scope all, the input colors timed too (forward only). spacing: -1 head 1 alone; otherwise
-// every head playing and feeding the loop at that delay_tape_spacing (RE-301: three heads, head 3 at 10.7 s; Multivox:
-// four, head 4 at 8 s).
+// option on). all: every scope all, the input colors timed too (forward only). spacing: -1 the factory heads (the tape:
+// head 3 alone at RE-201, at 2 s; digital and BBD: head 1 at 2 s); otherwise every head playing and feeding the loop
+// at that delay_tape_spacing (RE-301: three heads, head 3 at 2 s, head 1 at 375 ms; Multivox: four, head 4 at 2 s,
+// head 1 at 500 ms).
 void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all = false, int spacing = -1) {
     using btparam::kParams;
     btdsp::DelayTargets t;
@@ -246,7 +247,7 @@ void initEngine(int mode, int algo) {
 }
 
 // initEngine with the tape at full color, every head playing and feeding the loop at delay_tape_spacing spacing (RE-301:
-// three heads, head 3 at 10.7 s; Multivox: four, head 4 at 8 s), ducking on.
+// three heads, head 3 at 2 s, head 1 at 375 ms; Multivox: four, head 4 at 2 s, head 1 at 500 ms), ducking on.
 void initEngineHeads(int mode, int algo, int spacing) {
     initEngine(mode, algo);
     gEngine.SetParam(btparam::kDelayType, 1.0f);

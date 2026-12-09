@@ -21,27 +21,30 @@
 // Tape and Bbd in ColorInput). Tape wow and flutter stay on the read head as well and also wobble the input (a short
 // line in ColorInput); the BBD's clock LFO stays on the read head only.
 // Tape heads (delay_tape_heads, delay_tape_spacing, delay_tape_repeat_heads, delay_tape_binson_mode; the tape type
-// only, the others play head 1 alone): up to four playback heads on the one line, after a Roland Space Echo (three), a
-// Multivox MX-201/312 (four) and a Binson Echorec (four heads on a drum, 1 : 2 : 3 : 4). Head 1 is the delay time (the
-// tape speed); the others sit at kTapeHeadRatio x it. Each head has two gains, the wet's and the loop's, each ramping
-// over kXfadeMs when it switches. At the RE spacings both follow the heads heard, so the active heads sum into the
-// forward wet and into the feedback alike and more heads self-oscillate sooner, as on the hardware. At Multivox spacing
-// the loop takes the Repeat heads (delay_tape_repeat_heads) instead, independently of the heads heard. At Binson spacing
-// the Echorec's selector (delay_tape_binson_mode) picks the loop's heads: echo none (one repeat per head heard), repeat
-// the heads heard, swell all four whichever are heard. At both four-head spacings each bus is a passive mixer
+// only, the others play head 1 alone at the delay time): up to four playback heads on the one line, after a Roland Space
+// Echo (three), a Multivox MX-201/312 (four) and a Binson Echorec (four heads on a drum, 1 : 2 : 3 : 4). The delay time
+// is the farthest head's delay (head 3 at the RE spacings, head 4 at the four-head ones), so no head is ever past it;
+// the tape speed puts head 1 at the delay time / the farthest ratio and the others at kTapeHeadRatio x head 1
+// (TapeHeadPlace). Each head has two gains, the wet's and the loop's, each ramping over kXfadeMs when it switches.
+// At the RE spacings both follow the heads heard, so the active heads sum into the forward wet and into the feedback
+// alike and more heads self-oscillate sooner, as on the hardware. At Multivox spacing the loop takes the Repeat heads
+// (delay_tape_repeat_heads) instead, independently of the heads heard. At Binson spacing the Echorec's selector
+// (delay_tape_binson_mode) picks the loop's heads: echo none (one repeat per head heard), repeat the heads heard, swell
+// all four whichever are heard. At both four-head spacings each bus is a passive mixer
 // (MultivoxBus): with n heads selected each plays at 1.5 / (n + 0.5). The Binson's drum has no wow, flutter or
 // dropouts: SetTargets sets them to 0 at its spacing, the input's wobble (ColorInput) included.
 // Heads 2 to 4 glide to their places like head 1 (the same law and read-speed limit, so a farther head, with farther to
 // go, settles later), take the same wow, flutter and dropouts (one tape, one capstan), and switch on at the tape's
-// current speed (head 1's place x their ratio). A spacing change fades the heads that move out where they are, moves
-// them and fades them back in; a head at the same place keeps playing. Heads 2 to 4 read with linear interpolation
-// (ReadLinear). In reverse each heard head plays its own grains in windows of head 1's delay, read at its distance
-// behind head 1, the heads' launches 1/n of a window apart (n the spacing's heads: a third, a quarter at the four-head
-// spacings (Multivox, Binson)) and, from 60 ms up (80 ms at the four-head spacings), never crossfading at once
-// (ReverseHeads), which bounds the SDRAM reads; shorter windows stretch while launches wait. The loop takes the forward
-// heads in either direction. With head 1 alone in both the wet and the loop and the other heads faded out, Process
-// skips the heads code (MixHeads and ReverseHeads run out of line while headsLive_), so the output is bit-identical to a
-// one-head delay. Every line read preloads the cache line it reaches next (kFwdAhead, kRevAhead).
+// current speed (head 1's place x their ratio). A type or spacing change that moves head 1 crossfades it to its new
+// place (as the digital type does a time change); a spacing change fades the other heads that move out where they
+// are, moves them and fades them back in; a head at the same place keeps playing. Heads 2 to 4 read with linear
+// interpolation (ReadLinear). In reverse each heard head plays its own grains in windows of the delay time, read at its
+// distance behind head 1, the heads' launches 1/n of a window apart (n the spacing's heads: a third, a quarter at the
+// four-head spacings (Multivox, Binson)) and, from a delay time of 60 ms up (80 ms at the four-head spacings), never
+// crossfading at once (ReverseHeads), which bounds the SDRAM reads; shorter windows stretch while launches wait. The
+// loop takes the forward heads in either direction. With head 1 alone in both the wet and the loop and the other heads
+// faded out, Process skips the heads code (MixHeads and ReverseHeads run out of line while headsLive_), so the output
+// is bit-identical to a one-head delay. Every line read preloads the cache line it reaches next (kFwdAhead, kRevAhead).
 // Reverse (ReverseGrains): the heard wet crossfades between the forward and reverse reads over kXfadeMs (smoothstep);
 // forward skips the grains entirely. The caller decides the direction (the engine keeps the last one while delay_mode
 // is off). The SOS head reverses on its own grains over the SOS line, turning around where the head plays (overdub: at
@@ -84,9 +87,10 @@
 
 namespace btdsp {
 
-// 2^21 floats (8 MiB, 21.8 s at 96 kHz): the 2 s head 1, the farthest head at up to 5.33 x it (kTapeHeadRatio), and the
-// reverse grains, which read at most the farthest head's distance behind head 1 plus 2 + 2 (head 1 + kRevMaxFade) back.
-constexpr size_t kDelaySamples = size_t(1) << 21;
+// 2^20 floats (4 MiB, 10.9 s at 96 kHz): 2 s of head reach (delay_time, every tape head within it), the reverse grains
+// in windows of delay_time, which read up to 2 x delay_time back, and the tape heads' grains, read their head's distance
+// behind head 1 (the static_asserts below).
+constexpr size_t kDelaySamples = size_t(1) << 20;
 constexpr size_t kDelayMask = kDelaySamples - 1;
 // Read's preload distance, samples: one line (8 floats) past the four Hermite points in the read's direction.
 constexpr int kFwdAhead = 12, kRevAhead = -14;
@@ -103,16 +107,15 @@ constexpr int kTapeInputLine = 2048;
 static_assert(2.0f * (btparam::kParams[btparam::kDelayTapeWow].max + btparam::kParams[btparam::kDelayTapeFlutter].max) *
                           kSampleRate / 1000.0f + 3.0f <= float(kTapeInputLine),
               "the wow line holds the deepest wobble");
-// Tape heads (delay_tape_heads, delay_tape_spacing): each head's delay as a multiple of head 1's, by spacing. RE-201: the
-// Roland-licensed UAD model's ranges, 69 / 131 / 189 ms (fastest) and 177 / 337 / 489 ms (slowest): 1 : 1.90 : 2.75.
-// RE-301: its service notes (1979, 1-4 DELAY TIME), PH-1 / PH-2 / PH-3 at the centre repeat rate, 60 / 120 / 320 ms:
-// 1 : 2 : 5.33 (40 / 80 / 210 ms at the fastest, 130 / 260 / 720 ms at the slowest). 5.33, not 16/3: at 2000 ms (192 000
-// samples, a multiple of 512) 16/3 would put head 3 and its grains on the same cache sets as head 2's. Multivox: the
-// MX-312 owner's manual, 100-800 ms over 12-24 cm/s, so four heads at an even pitch, 1 : 2 : 3 : 4, exact: at 2000 ms
-// the write and heads 2 and 4 share cache sets, and heads 1 and 3, but nudging the ratios off them (1 : 2.003 : 3.002 :
-// 4.004) gained only 3-16 ‰ at the bench's worst rows (daisy/README.md, Performance). Binson: the Echorec 2 T7E, heads
-// 34 mm apart on a drum at 18 ips, 74 / 148 / 222 / 296 ms: 1 : 2 : 3 : 4, exact, the Multivox's places. The RE rows'
-// 0.0f is no head 4 (never on).
+// Tape heads (delay_tape_heads, delay_tape_spacing): each head's delay as a multiple of head 1's, by spacing (the
+// hardware's ratios; delay_time is the farthest head's delay, so head 1 sits at delay_time / the farthest ratio,
+// TapeHeadPlace). RE-201: the Roland-licensed UAD model's ranges, 69 / 131 / 189 ms (fastest) and 177 / 337 / 489 ms
+// (slowest): 1 : 1.90 : 2.75, so 727 / 1382 / 2000 ms at a delay_time of 2000 ms. RE-301: its service notes (1979, 1-4
+// DELAY TIME), PH-1 / PH-2 / PH-3 at the centre repeat rate, 60 / 120 / 320 ms: 1 : 2 : 5.33 (40 / 80 / 210 ms at the
+// fastest, 130 / 260 / 720 ms at the slowest), so 375 / 750 / 2000 ms. Multivox: the MX-312 owner's manual, 100-800 ms
+// over 12-24 cm/s, so four heads at an even pitch, 1 : 2 : 3 : 4, so 500 / 1000 / 1500 / 2000 ms. Binson: the Echorec 2
+// T7E, heads 34 mm apart on a drum at 18 ips, 74 / 148 / 222 / 296 ms: 1 : 2 : 3 : 4, exact, the Multivox's places. The
+// RE rows' 0.0f is no head 4 (never on).
 constexpr int kTapeHeads = 4, kTapeSpacings = 4, kMultivoxSpacing = 2, kBinsonSpacing = 3;
 // delay_tape_binson_mode: the Echorec's selector.
 constexpr int kBinsonEcho = 0, kBinsonRepeat = 1, kBinsonSwell = 2;
@@ -127,6 +130,9 @@ constexpr float kTapeHeadRatio[kTapeSpacings][kTapeHeads] = {{1.0f, 1.90f, 2.75f
 // The Binson's buses take the same law.
 constexpr float kMultivoxBusLoad = 0.5f;
 constexpr float MultivoxBus(int n) { return (1.0f + kMultivoxBusLoad) / (float(n) + kMultivoxBusLoad); }
+// Head k's place at spacing s as a fraction of delay_time, the farthest head's delay (1 for the farthest head, 0 for
+// the RE spacings' missing head 4).
+constexpr float TapeHeadPlace(int s, int k) { return kTapeHeadRatio[s][k] / kTapeHeadRatio[s][kTapeHeadCount[s] - 1]; }
 // The farthest head's ratio over every spacing.
 constexpr float MaxTapeHeadRatio() {
     float m = 0.0f;
@@ -134,12 +140,24 @@ constexpr float MaxTapeHeadRatio() {
         for (float r : row) m = std::max(m, r);
     return m;
 }
-// A grain reads at most 2 + 2 (hop + fade) back, and a launch waits for at most the other three heads' crossfades: 24
-// fades of margin.
-static_assert((MaxTapeHeadRatio() + 1.0f) * btparam::kParams[btparam::kDelayTime].max * kSampleRate / 1000.0f +
-                      24.0f * float(kRevMaxFade) + 5.0f <=
+constexpr float kMaxTimeSamples = btparam::kParams[btparam::kDelayTime].max * kSampleRate / 1000.0f;
+// Digital and BBD: head 1 at delay_time; a grain reads 2 + 2 hop (hop = delay_time) + kRevMaxFade back, and the BBD
+// clock LFO moves every read by the main head's offset, at most depth / (1 - depth) of delay_time.
+constexpr float kBbdMaxSwing = btparam::kParams[btparam::kDelayBbdModDepth].max / 100.0f;
+static_assert((2.0f + kBbdMaxSwing / (1.0f - kBbdMaxSwing)) * kMaxTimeSamples + 2.0f * float(kRevMaxFade) + 5.0f <=
                   float(kDelaySamples),
-              "the line holds the farthest head and its reverse grains");
+              "the line holds head 1's reverse grains");
+// The tape: every head within delay_time; head k's grains read up to (1 - 1/r) delay_time behind head 1 (r the farthest
+// ratio, at most MaxTapeHeadRatio()) plus 2 + 2 hop, a launch waits for at most the other three heads' crossfades (24
+// fades of margin), and wow and flutter add up to 2 x their maxima.
+static_assert((3.0f - 1.0f / MaxTapeHeadRatio()) * kMaxTimeSamples + 24.0f * float(kRevMaxFade) +
+                      2.0f *
+                          (btparam::kParams[btparam::kDelayTapeWow].max +
+                           btparam::kParams[btparam::kDelayTapeFlutter].max) *
+                          kSampleRate / 1000.0f +
+                      5.0f <=
+                  float(kDelaySamples),
+              "the line holds the farthest tape head's reverse grains");
 
 // The sound-on-sound line (Delay::Init's SosLine on the Seed): 11 x 2^20 floats (44 MiB, 120.15 s at 96 kHz).
 constexpr size_t kSosSamples = size_t(11) << 20;
@@ -205,11 +223,11 @@ struct DelayTargets {
     bool sosOn = false;
     float sosLengthS = 15.0f, sosRatio = 2.5f, sosFeedback = 0.9f, sosLevel = 1.0f;
     DuckSettings duck;  // The ducker (duck.h): on is the delay type's delay_*_duck.
-    // Tape heads: delay_tape_heads (bit k = head k + 1; SetTargets plays head 1 alone unless the type is tape),
-    // delay_tape_spacing (an index into kTapeHeadRatio), delay_tape_repeat_heads (the heads feeding the loop, the
-    // same bits), read at Multivox spacing only, and delay_tape_binson_mode (kBinsonEcho, kBinsonRepeat, kBinsonSwell),
-    // read at Binson spacing only.
-    int tapeHeads = 1, tapeSpacing = 0, tapeRepeatHeads = 1, tapeBinsonMode = kBinsonRepeat;
+    // Tape heads (the parameters' defaults: head 3 alone at RE-201): delay_tape_heads (bit k = head k + 1; SetTargets
+    // plays head 1 alone unless the type is tape), delay_tape_spacing (an index into kTapeHeadRatio),
+    // delay_tape_repeat_heads (the heads feeding the loop, the same bits), read at Multivox spacing only, and
+    // delay_tape_binson_mode (kBinsonEcho, kBinsonRepeat, kBinsonSwell), read at Binson spacing only.
+    int tapeHeads = 4, tapeSpacing = 0, tapeRepeatHeads = 1, tapeBinsonMode = kBinsonRepeat;
 };
 
 // A settings field and the parameter whose smoothMs it smooths with.
@@ -397,6 +415,8 @@ public:
         bbdOnT_ = 0.0f;
         revT_ = 0.0f;
         spacing_ = 0;
+        tapeType_ = false;
+        headJump_ = false;
         for (int k = 0; k < kTapeHeads; ++k) {
             heads_[k].on = k == 0 ? 1.0f : 0.0f;
             heads_[k].fbOn = k == 0 ? 1.0f : 0.0f;
@@ -409,8 +429,23 @@ public:
     // the BBD stage in or out; color drives the selected type's color (the others' amounts are 0, the BBD's amount
     // is color whatever the type, so it is set when the stage fades in).
     BT_ITCM void SetTargets(const DelayTargets& t) {
-        targetD_ = std::clamp(t.timeMs * fs_ / 1000.0f, 2.0f, float(kDelaySamples - 3));
-        revHop_ = std::min(long(std::lround(targetD_)), kRevMaxHop);
+        // delay_time in samples: head 1's delay for digital and BBD, the farthest head's for the tape (head 1 at
+        // TapeHeadPlace of it). The reverse windows and the crush clock follow delay_time whatever the type.
+        const float d = std::clamp(t.timeMs * fs_ / 1000.0f, 2.0f, float(kDelaySamples - 3));
+        const bool tape = t.type == btctl::DelayType::kTape;
+        const int spacing = std::clamp(t.tapeSpacing, 0, kTapeSpacings - 1);
+        targetD_ = tape ? std::max(TapeHeadPlace(spacing, 0) * d, 2.0f) : d;
+        // Head 1's place changes with the type or the spacing: it crossfades there instead of gliding, once a digital
+        // crossfade running finishes. Once per block: the float compares are no stall.
+        if (tape != tapeType_ || (tape && TapeHeadPlace(spacing, 0) != TapeHeadPlace(spacing_, 0))) headJump_ = true;
+        if (headJump_ && !fade_.on) {
+            if (!SameBits(targetD_, head_[active_])) {
+                head_[active_ ^ 1] = targetD_;
+                fade_.Start(fadeLen_);
+            }
+            headJump_ = false;
+        }
+        revHop_ = std::min(long(std::lround(d)), kRevMaxHop);
         grains_.SetHop(revHop_);
         for (ReverseGrains& gr : headGrains_) gr.SetHop(revHop_);
         fbT_ = t.feedback;
@@ -418,7 +453,7 @@ public:
         bbdOnT_ = t.type == btctl::DelayType::kBbd ? 1.0f : 0.0f;
         crushT_ = t.crush;
         crushT_.amount = t.type == btctl::DelayType::kDigital ? t.color : 0.0f;
-        crushT_.delayS = targetD_ / fs_;
+        crushT_.delayS = d / fs_;
         GlitchSettings gs = t.glitch;
         if (t.type != btctl::DelayType::kDigital) {
             gs.perMin = 0.0f;
@@ -429,10 +464,8 @@ public:
         tapeScopeT_ = t.tapeScope;
         bbdScopeT_ = t.bbdScope;
         // Tape heads: the other types play head 1 alone.
-        const bool tape = t.type == btctl::DelayType::kTape;
-        const int spacing = std::clamp(t.tapeSpacing, 0, kTapeSpacings - 1);
         tapeT_ = t.tape;
-        tapeT_.age = t.type == btctl::DelayType::kTape ? t.color : 0.0f;
+        tapeT_.age = tape ? t.color : 0.0f;
         // The Binson's drum: no wow, flutter or dropouts (the loop's tape and the input's, ColorInput)
         if (spacing == kBinsonSpacing) tapeT_.wowMs = tapeT_.flutterMs = tapeT_.dropoutsPerMin = 0.0f;
         bbdT_ = t.bbd;
@@ -441,7 +474,7 @@ public:
         inT_ = t.inputOn ? 1.0f : 0.0f;
         revT_ = t.reverse ? 1.0f : 0.0f;
         duck_.Set(t.duck);
-        // A spacing change moves the heads whose place changes through silence (jump).
+        // A spacing or type change moves the heads whose place changes through silence (jump).
         const int all = (1 << kTapeHeadCount[spacing]) - 1;
         const int heads = tape ? t.tapeHeads & all : 1;
         // The Multivox: its own Repeat heads feed the loop. The Binson: its selector (echo none, repeat the heads heard,
@@ -460,12 +493,15 @@ public:
             TapeHead& h = heads_[k];
             h.on = (heads >> k) & 1 ? gE : 0.0f;
             h.fbOn = (repeats >> k) & 1 ? gR : 0.0f;
-            h.target = std::clamp(kTapeHeadRatio[spacing][k] * targetD_, 2.0f, float(kDelaySamples - 3));
+            h.target = std::clamp(TapeHeadPlace(spacing, k) * d, 2.0f, float(kDelaySamples - 3));
             apart = apart || h.fbOn != h.on;
             const bool sounding = h.gain.Value() > 0.0f || (loopSplit_ && h.fbGain.Value() > 0.0f);
-            // Only a head that moves jumps: one at the same place (Multivox and Binson, head 2 between RE-301 and the
-            // four-head spacings) keeps playing, its gains ramping. Once per block: the float compare is no stall.
-            if (k > 0 && kTapeHeadRatio[spacing][k] != kTapeHeadRatio[spacing_][k] && sounding) h.jump = true;
+            // Only a head that moves jumps: one at the same place relative to delay_time (the farthest head between
+            // RE-201 and RE-301, every head between Multivox and Binson) keeps playing, its gains ramping. On a type
+            // change the sounding heads hold their place while they fade out. Once per block: the float compare is no
+            // stall.
+            if (k > 0 && (TapeHeadPlace(spacing, k) != TapeHeadPlace(spacing_, k) || tape != tapeType_) && sounding)
+                h.jump = true;
         }
         // The loop's gains leave the wet's: they start from where the wet's are (the loop has been taking those).
         if (apart && !loopSplit_) {
@@ -473,6 +509,7 @@ public:
             loopSplit_ = true;
         }
         spacing_ = spacing;
+        tapeType_ = tape;
         WalkHeads();
         headsLive_ = headsLive_ || !HeadsIdle();
         // SOS: mode off fades the head out with the old mode's behaviour (sosMode_ and the weights stay).
@@ -487,7 +524,7 @@ public:
             mOdT_ = sosMode_ == btctl::SosMode::kOverdub ? 1.0f : 0.0f;
         }
         sosTargetD_ = sosMode_ == btctl::SosMode::k501
-                          ? std::clamp(t.sosRatio * targetD_, 2.0f, sosMax_)
+                          ? std::clamp(t.sosRatio * d, 2.0f, sosMax_)
                           : std::clamp(float(std::lround(t.sosLengthS * fs_)), 2.0f, sosMax_);
         // SOS reverse windows: overdub half the loop (a grain spans one pass and the next starts at the same loop
         // position one pass newer); 301 and 501 the head's delay, at most sosRevMaxHop_ (301 above 60.05 s reverses
@@ -511,6 +548,7 @@ public:
         head_[0] = head_[1] = targetD_;
         active_ = 0;
         fade_ = Crossfade{};
+        headJump_ = false;  // head 1 is at its target
         glide_.Snap(targetD_);
         fb_.Init(fs_, btparam::SmoothSeconds(btparam::kDelayFeedback), fbT_);
         const float ctlRate = fs_ / kControlInterval;
@@ -849,8 +887,8 @@ private:
     // plus the other heads at theirs, each read at its glide's place with the main head's wobble (moved, off); and the
     // loop's sum into headsLoop_ (the heads' feedback share): the same reads at the loop gains while loopSplit_, else
     // the wet's sum. A head whose gains have both faded out stops (no read, no glide) and switches back on at head 1's
-    // place x its ratio (where head 1 is going, if a digital crossfade runs); a jumping head (a spacing change) holds its
-    // place while it fades out, then comes back in at its new place. Steps every walked head's gains once per sample
+    // place x its ratio (where head 1 is going, if its crossfade runs); a jumping head (a spacing or type change) holds
+    // its place while it fades out, then comes back in at its new place. Steps every walked head's gains once per sample
     // (the loop gains only while loopSplit_: otherwise they wait, and SetTargets restarts them from the wet's).
     [[gnu::noinline]] BT_ITCM float MixHeads(float w1, bool moved, float off) {
         constexpr float kMax = float(kDelaySamples - 3);
@@ -883,16 +921,16 @@ private:
         return w;
     }
 
-    // The reverse wet while the heads are live, after MixHeads: each heard head reversed in windows of head 1's delay,
+    // The reverse wet while the heads are live, after MixHeads: each heard head reversed in windows of the delay time,
     // read at its distance behind head 1 at the wet gain MixHeads stepped to (a head that only feeds the loop is silent
     // in reverse: the loop takes the forward heads). Head 1 runs the delay's grains; heads 2 to 4 their own, whose
     // launches fall k/n of a window from head 1's (n the spacing's heads: a third, or a quarter at the four-head
     // spacings; a sounding head's first grain starts that far into its window), and a launch waits while another head's
     // grains crossfade, so at most one head reads two grains at a time, except where windows are shorter than n
-    // crossfades (below about 60 ms, 80 ms at the four-head spacings, where the launches wait and the windows stretch)
-    // and at a head's first grain (nothing to fade out). A head's grains stop and reset when it falls silent, so a
-    // crossfade it left running holds no other head. Heads 2 to 4 read no nearer than head 1's grain and never nearer
-    // than 2 (a digital crossfade landing while they fade out can put head 1 behind them for a sample).
+    // crossfades (a delay time below about 60 ms, 80 ms at the four-head spacings, where the launches wait and the
+    // windows stretch) and at a head's first grain (nothing to fade out). A head's grains stop and reset when it falls
+    // silent, so a crossfade it left running holds no other head. Heads 2 to 4 read no nearer than head 1's grain and
+    // never nearer than 2 (head 1's crossfade landing while they fade out can put head 1 behind them for a sample).
     [[gnu::noinline]] BT_ITCM float ReverseHeads(bool moved, float off) {
         constexpr float kMax = float(kDelaySamples - 3);
         const auto at = [&](float d) { return Clamp(moved ? d + off : d, 2.0f, kMax); };
@@ -1046,16 +1084,20 @@ private:
     struct TapeHead {
         float on = 0.0f;      // the wet gain's target: 0, 1, or a passive bus share (Multivox, Binson)
         float fbOn = 0.0f;    // the loop gain's target, the same
-        float target = 2.0f;  // the place, samples: kTapeHeadRatio x targetD_
+        float target = 2.0f;  // the place, samples: TapeHeadPlace x delay_time
         float d = 2.0f;       // the glide's place this sample
         Ramp gain;            // the wet's, over kXfadeMs, per sample
         Ramp fbGain;          // the loop's, over kXfadeMs, per sample
         Glide glide;
         bool cold = true;   // both gains faded out: switches on at head 1's place x its ratio
-        bool jump = false;  // a spacing change: fading out to move
+        bool jump = false;  // a spacing or type change: fading out to move
     };
     TapeHead heads_[kTapeHeads];
     int spacing_ = 0;           // delay_tape_spacing
+    bool tapeType_ = false;     // the last SetTargets' type was tape (head 1 at TapeHeadPlace x delay_time)
+    // Head 1's place changed with the type or the spacing: it crossfades there instead of gliding once no digital
+    // crossfade runs.
+    bool headJump_ = false;
     bool headsLive_ = false;    // not head 1 alone at gain 1: Process runs MixHeads
     float headsLoop_ = 0.0f;    // MixHeads' loop sum this sample (the heads' feedback share)
     // The loop's gains run apart from the wet's (a Multivox Repeat mask other than the Echo mask, a Binson echo or
