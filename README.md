@@ -7,6 +7,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 ## Features
 
 - **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (after the Deluxe Memory Man, each repeat darker than the last; the knob degrades the samples), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
+- **Tape heads** on the tape delay, after the Roland Space Echo: any of three playback heads, at RE-201 spacing (1 : 1.90 : 2.75) or RE-301 spacing (1 : 2 : 5.33) from the delay time, all feeding back like the original, so more heads build denser, quicker-to-oscillate repeats. Set in the editor's Tape tab.
 - **Glitches** on the digital delay: short bursts of heavier bitcrush, at random a set number of times a minute or every few beats of the MIDI clock, lasting a set time or a number of beats.
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
