@@ -1,6 +1,6 @@
 # Sound on sound
 
-Old tape echoes had extra playback heads that could bring your playing back much later. Bad Tape's sound on sound (SOS) gives you three takes on that, and they work with every delay type (BBD, tape, digital). (The tape delay's own Space Echo and Multivox heads, a few hundred milliseconds to seconds apart, are separate: `delay_tape_heads` in the editor's Tape tab.)
+Old tape echoes had extra playback heads that could bring your playing back much later. Bad Tape's sound on sound (SOS) gives you three takes on that, and they work with every delay type (BBD, tape, digital). (The tape delay's own Space Echo, Multivox and Binson heads, a few hundred milliseconds to seconds apart, are separate: Model and Playback heads in the editor's Tape tab.)
 
 A *head* is a point that plays back what was recorded a set time ago. A *loop* is a stretch of your playing that keeps repeating.
 

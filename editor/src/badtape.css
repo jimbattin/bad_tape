@@ -628,6 +628,10 @@ select {
   align-items: center;
   min-width: 0;
 }
+/* A parameter that does nothing in the current setup (layout.ts idleWhen): dimmed, still editable. */
+.row.idle > :is(.row-label, .row-control, .row-value) {
+  opacity: 0.45;
+}
 .row-control > .segmented {
   flex: 1;
 }

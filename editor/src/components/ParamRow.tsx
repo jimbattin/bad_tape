@@ -22,6 +22,8 @@ export interface ParamRowProps {
   /** A mask's bits whose toggles are disabled (not in use), titled with `offWhy`. */
   offBits?: number;
   offWhy?: string;
+  /** Why the parameter does nothing right now (layout.ts idleWhen): the row is dimmed but stays editable. */
+  idle?: string;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
   /** The control that owns this parameter (controls.ts controlMark), if any. */
@@ -81,11 +83,12 @@ export function ParamRow(p: ParamRowProps) {
   const savedText = saved?.has ? text(saved.code) : "—";
   const off = !enabled || code === undefined;
   return (
-    <div class="row">
+    <div class={p.idle ? "row idle" : "row"}>
       <span>{showEdited && <Lamp color="amber" />}</span>
-      <span class="row-label" title={info.name}>
+      <span class="row-label" title={p.idle ? `${info.name} · ${p.idle}` : info.name}>
         <span class="row-name">{p.label}</span>
         {showEdited && <span class="visually-hidden"> (edited)</span>}
+        {p.idle && <span class="visually-hidden"> (not in use: {p.idle})</span>}
         {badge && (
           <span class="badge" title={badge.title}>
             {badge.text}

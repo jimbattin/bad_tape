@@ -33,6 +33,7 @@ import {
 } from "./controls";
 import { readEqSettings } from "./eqModel";
 import {
+  idleReason,
   type PageDef,
   type PageId,
   type RowDef,
@@ -320,6 +321,7 @@ export function App() {
     const w = c.maskWhen;
     const v = w && shownValue(s, w.name, now);
     const offBits = w && v !== undefined && !w.values.includes(v) ? (w.bits ?? -1) : 0;
+    const idle = s.dumped ? idleReason(c, (n) => shownValue(s, n, now)) : undefined;
     return (
       <ParamRow
         key={c.name}
@@ -329,6 +331,7 @@ export function App() {
         menu={c.menu}
         offBits={offBits}
         offWhy={w?.why}
+        idle={idle}
         options={c.options}
         code={code}
         powerUp={powerUp}
