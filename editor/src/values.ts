@@ -65,21 +65,45 @@ export const BYTE_MASK: MaskShape = {
   },
 };
 
-/** The tape's playback heads (delay_tape_heads): bit k is head k + 1, heads 1..3 left to right, shown as `1+3`. */
-export const HEADS_MASK: MaskShape = {
-  bits: [0, 1, 2],
-  button: (b) => String(b + 1),
-  title: (b) => `Playback head ${b + 1}`,
-  text: (mask) => {
-    const on = HEADS_MASK.bits.filter((b) => (mask & (1 << b)) !== 0).map((b) => b + 1);
-    return on.length > 0 ? on.join("+") : "none";
-  },
+/** The tape's head masks (delay_tape_heads, delay_tape_repeat_heads): bit k is head k + 1, the toggles' tooltip noun. */
+const HEAD_NOUNS: Readonly<Record<string, string>> = {
+  delay_tape_heads: "Playback head",
+  delay_tape_repeat_heads: "Repeat head",
 };
+/** The head mask shapes made so far, by name and head count. */
+const headShapes = new Map<string, MaskShape>();
 
-const MASKS: Readonly<Record<string, MaskShape>> = { delay_crush_mask: BYTE_MASK, delay_tape_heads: HEADS_MASK };
+/** A head mask of n heads: heads 1..n left to right, shown as `1+3` (none: `none`). */
+function headsShape(noun: string, n: number): MaskShape {
+  const bits = Array.from({ length: n }, (_, b) => b);
+  return {
+    bits,
+    button: (b) => String(b + 1),
+    title: (b) => `${noun} ${b + 1}`,
+    text: (mask) => {
+      const on = bits.filter((b) => (mask & (1 << b)) !== 0).map((b) => b + 1);
+      return on.length > 0 ? on.join("+") : "none";
+    },
+  };
+}
 
-/** The mask shape of a mask parameter (its unit "bit mask …"), else undefined. */
-export const maskShape = (p: ParamInfo): MaskShape | undefined => MASKS[p.name];
+/**
+ * The mask shape of a mask parameter (its unit "bit mask …"), else undefined. A head mask has as many heads as its
+ * max has bits: 3, or 4 on firmware with the Multivox spacing.
+ */
+export const maskShape = (p: ParamInfo): MaskShape | undefined => {
+  if (p.name === "delay_crush_mask") return BYTE_MASK;
+  const noun = HEAD_NOUNS[p.name];
+  if (!noun) return undefined;
+  const n = Math.round(p.max).toString(2).length;
+  const key = `${p.name}:${n}`;
+  let shape = headShapes.get(key);
+  if (!shape) {
+    shape = headsShape(noun, n);
+    headShapes.set(key, shape);
+  }
+  return shape;
+};
 
 /**
  * An enum's value names in value order (index = value − min), parsed from its unit "0 reverse, 1 off, …"; else

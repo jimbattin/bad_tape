@@ -79,7 +79,7 @@ enum ParamId : uint8_t {
     kDelayCrushGlitchRate, kDelayCrushGlitchMinTime, kDelayCrushGlitchMaxTime, kDelayCrushGlitchMinColor,
     kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp, kDelayCrushGlitchSync, kDelayCrushGlitchBeats,
     kDelayCrushGlitchLength,
-    kDelayTapeHeads, kDelayTapeSpacing,
+    kDelayTapeHeads, kDelayTapeSpacing, kDelayTapeRepeatHeads,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -374,14 +374,20 @@ inline constexpr ParamDef kParams[] = {
     {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats",       0, 1,  0, E, 0, N_, 0, De},
     {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats",     0, 64, 4, E, 0, N_, 0, De},
     {kDelayCrushGlitchLength,   "delay_crush_glitch_length",    "0 ms range, 1-8 beats", 0, 8,  0, E, 0, N_, 0, De},
-    // Tape heads (delay_type tape; dsp/delay.h), after a Roland Space Echo's three playback heads: which heads play (bit
-    // 0 head 1 .. bit 2 head 3; any combination, 0 none: no repeats) and where heads 2 and 3 sit as multiples of head
-    // 1's delay (delay_time, the tape speed): RE-201 1 : 1.90 : 2.75, RE-301 1 : 2 : 5.33. The active heads sum into
-    // the wet and into the feedback, so more heads self-oscillate at a lower delay_feedback, as on the hardware. A head
-    // fades in and out over 20 ms; a spacing change fades heads 2 and 3 out and back in at their new places. The other
-    // delay types play head 1 alone.
-    {kDelayTapeHeads,           "delay_tape_heads",             "bit mask (bit 0 = head 1)", 0, 7, 1, E, 0, N_, 0, De},
-    {kDelayTapeSpacing,         "delay_tape_spacing",           "0 RE-201, 1 RE-301",    0, 1,  0, E, 0, N_, 0, De},
+    // Tape heads (delay_type tape; dsp/delay.h), after a Roland Space Echo's three playback heads and a Multivox
+    // MX-201/312's four: which heads play (bit 0 head 1 .. bit 3 head 4; any combination, 0 none: no repeats heard; head
+    // 4 exists at Multivox spacing only, the RE spacings ignore bit 3) and where heads 2 to 4 sit as multiples of head
+    // 1's delay (delay_time, the tape speed): RE-201 1 : 1.90 : 2.75, RE-301 1 : 2 : 5.33, Multivox 1 : 2 : 3 : 4 (the
+    // MX-201/312's evenly spaced heads). At the RE spacings the active heads sum into the wet and into the feedback, so
+    // more heads self-oscillate at a lower delay_feedback, as on the hardware. At Multivox spacing
+    // delay_tape_repeat_heads picks the heads that feed the loop, independently of the heads heard (the MX-312's Repeat
+    // buttons; Repeat heads with no Echo head run the loop unheard), and each bus mixes its heads passively: with n heads
+    // selected each plays at 1.5 / (n + 0.5). delay_tape_repeat_heads is ignored at the RE spacings. A head fades in and
+    // out over 20 ms; a spacing change fades heads 2 to 4 out and back in at their new places. The other delay types
+    // play head 1 alone.
+    {kDelayTapeHeads,           "delay_tape_heads",             "bit mask (bit 0 = head 1)", 0, 15, 1, E, 0, N_, 0, De},
+    {kDelayTapeSpacing,         "delay_tape_spacing",           "0 RE-201, 1 RE-301, 2 Multivox", 0, 2, 0, E, 0, N_, 0, De},
+    {kDelayTapeRepeatHeads,     "delay_tape_repeat_heads",      "bit mask (bit 0 = head 1)", 0, 15, 1, E, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail

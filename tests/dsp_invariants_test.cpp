@@ -46,7 +46,8 @@ template <int Position> struct EqStage : EngineRig {
 // post; sound on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501
 // and overdub with delay_mode reverse (the SOS reverse grains); the Hall's gate on; the digital type with glitches at
 // 120 a minute (knob 6 at 0); all three tape heads at 25 % feedback, at RE-301 spacing forward and at RE-201 spacing in
-// reverse. NoClickOnParamJump also jumps delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage, and every EQ
+// reverse; all four Multivox heads heard and feeding the loop at the default 35 % feedback, forward and in reverse.
+// NoClickOnParamJump also jumps delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage, and every EQ
 // parameter with the EQ live in both places.
 using StageTypes =
     ::testing::Types<Stage<-1, 0>, Stage<kDelayColor, 100>, Stage<kDelayColor, 100, kDelayTapeScope, 1>,
@@ -59,7 +60,9 @@ using StageTypes =
                      Stage<kDelaySosMode, 2, kDelaySos, 1, kDelayMode, 0>,
                      Stage<kDelaySosMode, 3, kDelaySos, 1, kDelayMode, 0>, Stage<kHallGate, 1>,
                      Stage<kDelayTapeHeads, 7, kDelayTapeSpacing, 1, kDelayFeedback, 25>,
-                     Stage<kDelayTapeHeads, 7, kDelayFeedback, 25, kDelayMode, 0>>;
+                     Stage<kDelayTapeHeads, 7, kDelayFeedback, 25, kDelayMode, 0>,
+                     Stage<kDelayTapeHeads, 15, kDelayTapeSpacing, 2, kDelayTapeRepeatHeads, 15>,
+                     Stage<kDelayTapeHeads, 15, kDelayTapeSpacing, 2, kDelayMode, 0>>;
 
 // Processes in[from, to) into out in chunks of block.
 template <class S> void Run(S& s, const std::vector<float>& in, std::vector<float>& out, size_t from, size_t to,

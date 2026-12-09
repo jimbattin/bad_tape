@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ParamInfo, Taper } from "./protocol";
-import { enumLabels, formatValue, fromCode, toCode } from "./values";
+import { enumLabels, formatValue, fromCode, maskShape, toCode } from "./values";
 
 const param = (name: string, unit: string, min: number, max: number, taper: Taper = 0): ParamInfo => ({
   id: 0,
@@ -62,4 +62,11 @@ test("formatValue masks", () => {
   expect(formatValue(heads, 0)).toBe("none");
   expect(formatValue(param("delay_crush_mask", "bit mask (bit 7 = MSB)", 0, 255, 2), 12)).toBe("0000 1100");
   expect(enumLabels(heads)).toBeNull();
+  expect(maskShape(heads)?.bits).toEqual([0, 1, 2]);
+  const heads4 = param("delay_tape_heads", "bit mask (bit 0 = head 1)", 0, 15, 2);
+  expect(formatValue(heads4, 10)).toBe("2+4");
+  expect(maskShape(heads4)?.bits).toEqual([0, 1, 2, 3]);
+  const repeats = param("delay_tape_repeat_heads", "bit mask (bit 0 = head 1)", 0, 15, 2);
+  expect(formatValue(repeats, 15)).toBe("1+2+3+4");
+  expect(maskShape(repeats)?.title(0)).toBe("Repeat head 1");
 });

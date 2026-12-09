@@ -2,7 +2,9 @@
 // change glides at any age, maximum age with feedback stays bounded, the hiss level and gate, dropouts only at high
 // age, and delay_tape_scope all coloring and wobbling the dry while the loop stays clean, the saturation symmetric and
 // audible from noon; the playback heads (delay_tape_heads, delay_tape_spacing) at their ratios, after a time change and
-// a spacing change, summed into the feedback, and silent with none.
+// a spacing change, summed into the feedback, and silent with none; the Multivox spacing's four even heads on passive
+// buses, its Repeat heads (delay_tape_repeat_heads) feeding the loop alone, unheard with no Echo head, and head 1 alone
+// exactly a one-head delay.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -33,13 +35,15 @@ std::pair<size_t, float> PeakNear(const std::vector<float>& y, size_t c, size_t 
     return {p, std::fabs(y[p])};
 }
 
-// A clean tape (age 0: no wobble, no filters) at 100 % wet with heads at spacing, time ms and feedback %.
+// A clean tape (age 0: no wobble, no filters) at 100 % wet with heads at spacing, time ms and feedback %, and the
+// Multivox Repeat heads repeats.
 struct HeadsRig : TapeRig {
-    HeadsRig(float heads, float spacing, float time, float feedback = 0.0f) : TapeRig(0.0f) {
+    HeadsRig(float heads, float spacing, float time, float feedback = 0.0f, float repeats = 1.0f) : TapeRig(0.0f) {
         Set(btparam::kDelayTapeHeads, heads);
         Set(btparam::kDelayTapeSpacing, spacing);
         Set(btparam::kDelayTime, time);
         Set(btparam::kDelayFeedback, feedback);
+        Set(btparam::kDelayTapeRepeatHeads, repeats);
     }
 };
 
@@ -58,7 +62,7 @@ TEST(Tape, HeadsPlayAtTheirSpacing) {
             SCOPED_TRACE(testing::Message() << "spacing " << s << " heads " << heads);
             HeadsRig r(float(heads), float(s), 300.0f);
             const std::vector<float> y = r.Render(x);
-            for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+            for (int k = 0; k < btdsp::kTapeHeadCount[s]; ++k) {
                 const auto [p, a] = PeakNear(y, imp + size_t(std::lround(HeadSamples(s, k, 300.0))), w);
                 if ((heads >> k) & 1) {
                     EXPECT_NEAR(double(p), double(imp) + HeadSamples(s, k, 300.0), 1.0) << "head " << k + 1;
@@ -80,7 +84,7 @@ TEST(Tape, HeadsFollowATimeChange) {
     r.Feed(x, y, 0, change);
     r.Set(btparam::kDelayTime, 300.0f);
     r.Feed(x, y, change, x.size());
-    for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+    for (int k = 0; k < btdsp::kTapeHeadCount[1]; ++k) {
         const auto [p, a] = PeakNear(y, imp + size_t(std::lround(HeadSamples(1, k, 300.0))), w);
         EXPECT_NEAR(double(p), double(imp) + HeadSamples(1, k, 300.0), 2.0) << "head " << k + 1;
         EXPECT_GT(a, 0.9f * kAmp) << "head " << k + 1;
@@ -96,7 +100,7 @@ TEST(Tape, SpacingChangeMovesHeads) {
     r.Feed(x, y, 0, change);
     r.Set(btparam::kDelayTapeSpacing, 1.0f);
     r.Feed(x, y, change, x.size());
-    for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+    for (int k = 0; k < btdsp::kTapeHeadCount[1]; ++k) {
         const auto [p, a] = PeakNear(y, imp + size_t(std::lround(HeadSamples(1, k, 300.0))), w);
         EXPECT_NEAR(double(p), double(imp) + HeadSamples(1, k, 300.0), 1.0) << "head " << k + 1;
         EXPECT_NEAR(a, kAmp, 0.05f * kAmp) << "head " << k + 1;
@@ -114,6 +118,76 @@ TEST(Tape, HeadsSumIntoTheFeedback) {
     const std::vector<float> y = r.Render(x);
     EXPECT_NEAR(PeakNear(y, imp + d, w).second, kAmp, 0.02f * kAmp);
     EXPECT_NEAR(PeakNear(y, imp + 2 * d, w).second, 1.5f * kAmp, 0.03f * kAmp);
+}
+
+// Multivox spacing: four heads at 1 : 2 : 3 : 4 x the delay time, each bus a passive mixer, so with n heads on each
+// plays at 1.5 / (n + 0.5): all four at a third, heads 1 and 3 at 0.6.
+TEST(Tape, MultivoxHeadsEvenlySpacedOnAPassiveBus) {
+    const size_t imp = Samples(0.05), w = Samples(0.002);
+    std::vector<float> x(imp + Samples(1.4), 0.0f);
+    x[imp] = kAmp;
+    for (int heads : {15, 5}) {
+        SCOPED_TRACE(testing::Message() << "heads " << heads);
+        HeadsRig r(float(heads), float(btdsp::kMultivoxSpacing), 300.0f);
+        const std::vector<float> y = r.Render(x);
+        const float g = btdsp::MultivoxBus(heads == 15 ? 4 : 2);
+        for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+            const size_t at = imp + size_t(std::lround(HeadSamples(btdsp::kMultivoxSpacing, k, 300.0)));
+            const auto [p, a] = PeakNear(y, at, w);
+            if ((heads >> k) & 1) {
+                EXPECT_NEAR(double(p), double(at), 1.0) << "head " << k + 1;
+                EXPECT_NEAR(a, g * kAmp, 0.05f * g * kAmp) << "head " << k + 1;
+            } else {
+                EXPECT_LT(a, 1e-6f) << "head " << k + 1;
+            }
+        }
+    }
+}
+
+// Multivox spacing: the Repeat heads feed the loop whatever plays. Head 1 heard, head 2 alone feeding back at 50 %:
+// head 1's pass is not fed back (nothing at 2d), head 2's is, heard through head 1 at 3d. At RE-301 spacing the
+// Repeat heads are ignored and head 1 feeds back (its second pass at 2d).
+TEST(Tape, MultivoxRepeatHeadsFeedTheLoopAlone) {
+    const size_t imp = Samples(0.05), d = Samples(0.1), w = Samples(0.002);
+    std::vector<float> x(imp + 4 * d, 0.0f);
+    x[imp] = kAmp;
+    HeadsRig r(1.0f, float(btdsp::kMultivoxSpacing), 100.0f, 50.0f, 2.0f);
+    const std::vector<float> y = r.Render(x);
+    EXPECT_NEAR(PeakNear(y, imp + d, w).second, kAmp, 0.02f * kAmp);
+    EXPECT_LT(PeakNear(y, imp + 2 * d, w).second, 1e-6f);
+    EXPECT_NEAR(PeakNear(y, imp + 3 * d, w).second, 0.5f * kAmp, 0.03f * kAmp);
+    HeadsRig re(1.0f, 1.0f, 100.0f, 50.0f, 2.0f);
+    EXPECT_NEAR(PeakNear(re.Render(x), imp + 2 * d, w).second, 0.5f * kAmp, 0.03f * kAmp);
+}
+
+// Multivox spacing, Repeat heads with no Echo head: the loop runs unheard (the output exactly 0), and switching head 1
+// on brings it in.
+TEST(Tape, MultivoxRepeatsWithoutEchoRunUnheard) {
+    std::vector<float> x = Sine(Samples(0.5), 220.0f, kAmp);
+    x.resize(Samples(1.0), 0.0f);
+    std::vector<float> y(x.size());
+    const size_t sw = Samples(0.7);
+    HeadsRig r(0.0f, float(btdsp::kMultivoxSpacing), 100.0f, 50.0f, 15.0f);
+    r.Feed(x, y, 0, sw);
+    float silent = 0.0f;
+    for (size_t i = 0; i < sw; ++i) silent = std::max(silent, std::fabs(y[i]));
+    EXPECT_EQ(silent, 0.0f);
+    r.Set(btparam::kDelayTapeHeads, 1.0f);
+    r.Feed(x, y, sw, x.size());
+    float heard = 0.0f;
+    for (size_t i = Samples(0.75); i < x.size(); ++i) heard = std::max(heard, std::fabs(y[i]));
+    EXPECT_GT(heard, 0.05f * kAmp);
+}
+
+// Multivox spacing with head 1 alone heard and feeding back: both buses at exactly unity, so the output is
+// bit-identical to the RE-201 one-head delay.
+TEST(Tape, MultivoxOneHeadIsExact) {
+    const std::vector<float> x = Noise(Samples(1.0), kAmp, 23);
+    HeadsRig ref(1.0f, 0.0f, 100.0f, 50.0f);
+    const std::vector<float> a = ref.Render(x);
+    HeadsRig mvx(1.0f, float(btdsp::kMultivoxSpacing), 100.0f, 50.0f, 1.0f);
+    const std::vector<float> b = mvx.Render(x);
+    EXPECT_EQ(std::memcmp(a.data(), b.data(), x.size() * sizeof(float)), 0);
 }
 
 // With no head the delay is silent, whatever the feedback.

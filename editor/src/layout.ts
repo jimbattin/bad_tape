@@ -170,6 +170,11 @@ export const TABS: TabDef[] = [
               title: "Heads",
               rows: [row("delay_tape_heads", "Playback heads"), row("delay_tape_spacing", "Spacing")],
             },
+            {
+              title: "Multivox repeats",
+              activeWhen: { name: "delay_tape_spacing", value: 2 },
+              rows: [row("delay_tape_repeat_heads", "Repeat heads")],
+            },
           ],
         },
         {

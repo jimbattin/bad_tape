@@ -252,6 +252,7 @@ private:
         dt.tape.dropoutsPerMin = param_[kDelayTapeDropouts];
         dt.tapeHeads = int(param_[kDelayTapeHeads]);
         dt.tapeSpacing = int(param_[kDelayTapeSpacing]);
+        dt.tapeRepeatHeads = int(param_[kDelayTapeRepeatHeads]);
         dt.bbd.stages = param_[kDelayBbdStages];
         dt.bbd.toneHz = param_[kDelayBbdTone];
         dt.bbd.driveDb = param_[kDelayBbdDrive];
