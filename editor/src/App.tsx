@@ -319,7 +319,7 @@ export function App() {
     const code = shownCode(s, info.id, now);
     const w = c.maskWhen;
     const v = w && shownValue(s, w.name, now);
-    const offBits = w && v !== undefined && v !== w.value ? (w.bits ?? -1) : 0;
+    const offBits = w && v !== undefined && !w.values.includes(v) ? (w.bits ?? -1) : 0;
     return (
       <ParamRow
         key={c.name}

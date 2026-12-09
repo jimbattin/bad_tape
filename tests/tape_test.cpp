@@ -2,9 +2,10 @@
 // change glides at any age, maximum age with feedback stays bounded, the hiss level and gate, dropouts only at high
 // age, and delay_tape_scope all coloring and wobbling the dry while the loop stays clean, the saturation symmetric and
 // audible from noon; the playback heads (delay_tape_heads, delay_tape_spacing) at their ratios, after a time change and
-// a spacing change, summed into the feedback, and silent with none; the Multivox spacing's four even heads on passive
-// buses, its Repeat heads (delay_tape_repeat_heads) feeding the loop alone, unheard with no Echo head, and head 1 alone
-// exactly a one-head delay.
+// a spacing change, summed into the feedback, and silent with none; the four-head spacings' (Multivox, Binson) even
+// heads on passive buses, the Multivox Repeat heads (delay_tape_repeat_heads) feeding the loop alone, unheard with no
+// Echo head, and head 1 alone exactly a one-head delay; the Binson selector's echo, repeat and swell, its drum without
+// wobble or dropouts, and a change between the four-head spacings keeping the heads playing.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -35,15 +36,18 @@ std::pair<size_t, float> PeakNear(const std::vector<float>& y, size_t c, size_t 
     return {p, std::fabs(y[p])};
 }
 
-// A clean tape (age 0: no wobble, no filters) at 100 % wet with heads at spacing, time ms and feedback %, and the
-// Multivox Repeat heads repeats.
+// A clean tape (age 0: no wobble, no filters) at 100 % wet with heads at spacing, time ms and feedback %, the Multivox
+// Repeat heads repeats and the Binson selector binsonMode.
 struct HeadsRig : TapeRig {
-    HeadsRig(float heads, float spacing, float time, float feedback = 0.0f, float repeats = 1.0f) : TapeRig(0.0f) {
+    HeadsRig(float heads, float spacing, float time, float feedback = 0.0f, float repeats = 1.0f,
+             float binsonMode = 1.0f)
+        : TapeRig(0.0f) {
         Set(btparam::kDelayTapeHeads, heads);
         Set(btparam::kDelayTapeSpacing, spacing);
         Set(btparam::kDelayTime, time);
         Set(btparam::kDelayFeedback, feedback);
         Set(btparam::kDelayTapeRepeatHeads, repeats);
+        Set(btparam::kDelayTapeBinsonMode, binsonMode);
     }
 };
 
@@ -136,28 +140,90 @@ TEST(Tape, HeadsSumIntoTheFeedback) {
     EXPECT_NEAR(PeakNear(y, imp + 2 * d, w).second, 1.5f * kAmp, 0.03f * kAmp);
 }
 
-// Multivox spacing: four heads at 1 : 2 : 3 : 4 x the delay time, each bus a passive mixer, so with n heads on each
-// plays at 1.5 / (n + 0.5): all four at a third, heads 1 and 3 at 0.6.
-TEST(Tape, MultivoxHeadsEvenlySpacedOnAPassiveBus) {
+// The four-head spacings (Multivox, Binson; the Binson in repeat): four heads at 1 : 2 : 3 : 4 x the delay time, each
+// bus a passive mixer, so with n heads on each plays at 1.5 / (n + 0.5): all four at a third, heads 1 and 3 at 0.6.
+TEST(Tape, FourHeadSpacingsOnAPassiveBus) {
     const size_t imp = Samples(0.05), w = Samples(0.002);
     std::vector<float> x(imp + Samples(1.4), 0.0f);
     x[imp] = kAmp;
-    for (int heads : {15, 5}) {
-        SCOPED_TRACE(testing::Message() << "heads " << heads);
-        HeadsRig r(float(heads), float(btdsp::kMultivoxSpacing), 300.0f);
-        const std::vector<float> y = r.Render(x);
-        const float g = btdsp::MultivoxBus(heads == 15 ? 4 : 2);
-        for (int k = 0; k < btdsp::kTapeHeads; ++k) {
-            const size_t at = imp + size_t(std::lround(HeadSamples(btdsp::kMultivoxSpacing, k, 300.0)));
-            const auto [p, a] = PeakNear(y, at, w);
-            if ((heads >> k) & 1) {
-                EXPECT_NEAR(double(p), double(at), 1.0) << "head " << k + 1;
-                EXPECT_NEAR(a, g * kAmp, 0.05f * g * kAmp) << "head " << k + 1;
-            } else {
-                EXPECT_LT(a, 1e-6f) << "head " << k + 1;
+    for (int s : {btdsp::kMultivoxSpacing, btdsp::kBinsonSpacing}) {
+        for (int heads : {15, 5}) {
+            SCOPED_TRACE(testing::Message() << "spacing " << s << " heads " << heads);
+            HeadsRig r(float(heads), float(s), 300.0f);
+            const std::vector<float> y = r.Render(x);
+            const float g = btdsp::MultivoxBus(heads == 15 ? 4 : 2);
+            for (int k = 0; k < btdsp::kTapeHeads; ++k) {
+                const size_t at = imp + size_t(std::lround(HeadSamples(s, k, 300.0)));
+                const auto [p, a] = PeakNear(y, at, w);
+                if ((heads >> k) & 1) {
+                    EXPECT_NEAR(double(p), double(at), 1.0) << "head " << k + 1;
+                    EXPECT_NEAR(a, g * kAmp, 0.05f * g * kAmp) << "head " << k + 1;
+                } else {
+                    EXPECT_LT(a, 1e-6f) << "head " << k + 1;
+                }
             }
         }
     }
+}
+
+// The Binson selector, head 1 heard at 50 % feedback. Echo: one repeat, nothing fed back (2d silent). Repeat: head 1
+// feeds back (0.5 at 2d). Swell: all four heads feed the loop at a third each, so the line is l(n) = x + 0.5 / 3 x
+// (l(n - d) + l(n - 2d) + l(n - 3d) + l(n - 4d)) and the repeats build: 1/6, 7/36, 49/216 x the impulse at 2d, 3d, 4d.
+TEST(Tape, BinsonSelectorModes) {
+    const size_t imp = Samples(0.05), d = Samples(0.1), w = Samples(0.002);
+    std::vector<float> x(imp + 5 * d, 0.0f);
+    x[imp] = kAmp;
+    const auto render = [&](int mode) {
+        HeadsRig r(1.0f, float(btdsp::kBinsonSpacing), 100.0f, 50.0f, 1.0f, float(mode));
+        return r.Render(x);
+    };
+    const std::vector<float> echo = render(btdsp::kBinsonEcho);
+    EXPECT_NEAR(PeakNear(echo, imp + d, w).second, kAmp, 0.02f * kAmp);
+    EXPECT_LT(PeakNear(echo, imp + 2 * d, w).second, 1e-6f);
+    EXPECT_NEAR(PeakNear(render(btdsp::kBinsonRepeat), imp + 2 * d, w).second, 0.5f * kAmp, 0.02f * kAmp);
+    const std::vector<float> swell = render(btdsp::kBinsonSwell);
+    const float p1 = PeakNear(swell, imp + d, w).second, p2 = PeakNear(swell, imp + 2 * d, w).second,
+                p3 = PeakNear(swell, imp + 3 * d, w).second, p4 = PeakNear(swell, imp + 4 * d, w).second;
+    EXPECT_NEAR(p1, kAmp, 0.01f * kAmp);
+    EXPECT_NEAR(p2, kAmp / 6.0f, 0.01f * kAmp);
+    EXPECT_NEAR(p3, 7.0f / 36.0f * kAmp, 0.01f * kAmp);
+    EXPECT_NEAR(p4, 49.0f / 216.0f * kAmp, 0.01f * kAmp);
+    EXPECT_GT(p3, p2);
+}
+
+// The Binson's drum: no wow, flutter or dropouts whatever they are set to, so at full age with the default wow and
+// flutter and 30 dropouts a minute, head 1 alone in repeat is bit-identical to the RE-201 one-head delay with them at 0.
+TEST(Tape, BinsonDrumHasNoWobbleOrDropouts) {
+    const std::vector<float> x = Noise(Samples(1.0), kAmp, 25);
+    HeadsRig ref(1.0f, 0.0f, 100.0f, 50.0f);
+    ref.Set(btparam::kDelayColor, 100.0f);
+    ref.Set(btparam::kDelayTapeWow, 0.0f);
+    ref.Set(btparam::kDelayTapeFlutter, 0.0f);
+    ref.Set(btparam::kDelayTapeDropouts, 0.0f);
+    const std::vector<float> a = ref.Render(x);
+    HeadsRig binson(1.0f, float(btdsp::kBinsonSpacing), 100.0f, 50.0f);
+    binson.Set(btparam::kDelayColor, 100.0f);
+    binson.Set(btparam::kDelayTapeDropouts, 30.0f);
+    const std::vector<float> b = binson.Render(x);
+    EXPECT_EQ(std::memcmp(a.data(), b.data(), x.size() * sizeof(float)), 0);
+}
+
+// Multivox to Binson 15 ms before head 2's pass: the heads sit at the same places, so they keep playing at the bus's
+// third (a jump would have faded them out and back in, head 2 at about a quarter of that).
+TEST(Tape, EvenSpacingChangeKeepsHeadsPlaying) {
+    const size_t imp = Samples(0.05), w = Samples(0.002);
+    std::vector<float> x(imp + Samples(1.3), 0.0f), y(x.size());
+    x[imp] = kAmp;
+    HeadsRig r(15.0f, float(btdsp::kMultivoxSpacing), 300.0f);
+    const size_t sw = imp + Samples(0.6) - Samples(0.015);
+    r.Feed(x, y, 0, sw);
+    r.Set(btparam::kDelayTapeSpacing, float(btdsp::kBinsonSpacing));
+    r.Feed(x, y, sw, x.size());
+    const float g = btdsp::MultivoxBus(4);
+    for (int k = 1; k < btdsp::kTapeHeads; ++k)
+        EXPECT_NEAR(PeakNear(y, imp + size_t(std::lround(HeadSamples(btdsp::kBinsonSpacing, k, 300.0))), w).second,
+                    g * kAmp, 0.05f * g * kAmp)
+            << "head " << k + 1;
 }
 
 // Multivox spacing: the Repeat heads feed the loop whatever plays. Head 1 heard, head 2 alone feeding back at 50 %:
