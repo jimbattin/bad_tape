@@ -26,6 +26,9 @@ export interface RowDef {
   menu?: boolean;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
+  /** A mask whose bits act only while an enum parameter has a value (`bits`, default every bit): their toggles are
+   * disabled otherwise, titled `why`. */
+  maskWhen?: { name: string; value: number; bits?: number; why: string };
   /** Shown only on a pedal whose Identity board byte is one of these (protocol.ts BOARD); hidden while the board is
    * unknown. */
   boards?: readonly number[];
@@ -67,6 +70,8 @@ const numbered = (prefix: string, label: string, n: number): RowDef[] =>
   Array.from({ length: n }, (_, i) => row(`${prefix}_${i + 1}`, `${label} ${i + 1}`));
 
 const EQ_ON = { name: "eq_enable", value: 1 };
+/** The tape's Multivox spacing: head 4 and the Repeat heads act only there. */
+const MULTIVOX = { name: "delay_tape_spacing", value: 2, why: "Multivox spacing only" };
 
 /** reverb_gate_sync's options: 0 the ms hold, 1-32 sixteenths of the MIDI clock's beat. */
 const GATE_SYNC_OPTIONS = [
@@ -168,12 +173,11 @@ export const TABS: TabDef[] = [
             },
             {
               title: "Heads",
-              rows: [row("delay_tape_heads", "Playback heads"), row("delay_tape_spacing", "Spacing")],
-            },
-            {
-              title: "Multivox repeats",
-              activeWhen: { name: "delay_tape_spacing", value: 2 },
-              rows: [row("delay_tape_repeat_heads", "Repeat heads")],
+              rows: [
+                row("delay_tape_spacing", "Spacing"),
+                { ...row("delay_tape_heads", "Playback heads"), maskWhen: { ...MULTIVOX, bits: 0b1000 } },
+                { ...row("delay_tape_repeat_heads", "Repeat heads"), maskWhen: MULTIVOX },
+              ],
             },
           ],
         },

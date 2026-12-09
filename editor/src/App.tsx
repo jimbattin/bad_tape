@@ -317,6 +317,9 @@ export function App() {
     if (!info || !onBoard(c.boards)) return null;
     const powerUp = effectiveSaved(s, info.id);
     const code = shownCode(s, info.id, now);
+    const w = c.maskWhen;
+    const v = w && shownValue(s, w.name, now);
+    const offBits = w && v !== undefined && v !== w.value ? (w.bits ?? -1) : 0;
     return (
       <ParamRow
         key={c.name}
@@ -324,6 +327,8 @@ export function App() {
         label={c.label}
         {...rowExtras(c, info, code, `${sectionTitle} ${c.label}`)}
         menu={c.menu}
+        offBits={offBits}
+        offWhy={w?.why}
         options={c.options}
         code={code}
         powerUp={powerUp}

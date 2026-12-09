@@ -19,6 +19,9 @@ export interface ParamRowProps {
   format?: (code: number) => string;
   /** An enum as a menu instead of choice buttons, for labels too long for the buttons. */
   menu?: boolean;
+  /** A mask's bits whose toggles are disabled (not in use), titled with `offWhy`. */
+  offBits?: number;
+  offWhy?: string;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
   /** The control that owns this parameter (controls.ts controlMark), if any. */
@@ -96,6 +99,8 @@ export function ParamRow(p: ParamRowProps) {
               shape={mask}
               value={index}
               disabled={off}
+              offBits={p.offBits}
+              why={p.offWhy}
               onChange={(m) => p.onEdit(enumCode(info, m))}
             />
           ) : labels && (p.menu || p.options) ? (
