@@ -18,8 +18,9 @@ export function BitMask({ label, shape, value, disabled, offBits = 0, why, onCha
     // biome-ignore lint/a11y/useSemanticElements: a bevel-button group laid out like Segmented, not a form fieldset
     <div class="segmented" role="group" aria-label={label}>
       {shape.bits.map((b) => {
-        const on = value >= 0 && (value & (1 << b)) !== 0;
         const off = (offBits & (1 << b)) !== 0;
+        // A disabled bit shows off (it does nothing on the pedal) but keeps its value: switching back restores it.
+        const on = value >= 0 && (value & (1 << b)) !== 0 && !off;
         return (
           <button
             key={b}

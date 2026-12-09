@@ -75,7 +75,8 @@ export function ParamRow(p: ParamRowProps) {
   const mask = maskShape(info);
   const labels = p.options ?? enumLabels(info);
   const index = code === undefined ? -1 : enumIndex(info, code);
-  const readout = code === undefined ? "—" : text(code);
+  // A mask's disabled bits do nothing on the pedal: the readout shows the bits in use (the toggles show them off).
+  const readout = code === undefined ? "—" : mask && p.offBits ? mask.text(index & ~p.offBits) : text(code);
   const factory = text(info.defCode);
   const savedText = saved?.has ? text(saved.code) : "—";
   const off = !enabled || code === undefined;

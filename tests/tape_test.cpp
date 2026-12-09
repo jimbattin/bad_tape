@@ -108,6 +108,22 @@ TEST(Tape, SpacingChangeMovesHeads) {
     EXPECT_LT(PeakNear(y, imp + size_t(std::lround(HeadSamples(0, 2, 300.0))), w).second, 1e-6f);
 }
 
+// Head 4 on at Multivox spacing, then RE-301: the RE spacings ignore bit 3 (head 4 falls silent), and heads 1 to 3
+// leave the Multivox bus for unity at their RE-301 places.
+TEST(Tape, HeadFourSilentAtTheReSpacings) {
+    const size_t change = Samples(0.1), imp = Samples(0.5), w = Samples(0.01);
+    std::vector<float> x(imp + Samples(1.65), 0.0f), y(x.size());
+    x[imp] = kAmp;
+    HeadsRig r(15.0f, float(btdsp::kMultivoxSpacing), 300.0f);
+    r.Feed(x, y, 0, change);
+    r.Set(btparam::kDelayTapeSpacing, 1.0f);
+    r.Feed(x, y, change, x.size());
+    for (int k = 0; k < btdsp::kTapeHeadCount[1]; ++k)
+        EXPECT_NEAR(PeakNear(y, imp + size_t(std::lround(HeadSamples(1, k, 300.0))), w).second, kAmp, 0.05f * kAmp)
+            << "head " << k + 1;
+    EXPECT_LT(PeakNear(y, imp + size_t(std::lround(HeadSamples(btdsp::kMultivoxSpacing, 3, 300.0))), w).second, 1e-6f);
+}
+
 // The active heads sum into the feedback: heads 1 and 2 at RE-301 spacing (head 2 at exactly twice head 1) and 50 %
 // feedback put head 2's first pass and head 1's second on the same sample, 1.5 x the impulse.
 TEST(Tape, HeadsSumIntoTheFeedback) {
