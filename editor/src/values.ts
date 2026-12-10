@@ -45,12 +45,72 @@ export const enumCode = (p: ParamInfo, index: number): number => toCode(p, p.min
 export const isSaveable = (p: ParamInfo, hasSwitchAssign: boolean): boolean =>
   p.name !== PRESET_PARAM && (p.control === CONTROL.none || (hasSwitchAssign && p.control <= CONTROL.sw3));
 
+/** How a mask parameter shows: its bits left to right, each toggle's text and tooltip, and the value as text. */
+export interface MaskShape {
+  /** The bit numbers (0 = the LSB), left to right. */
+  bits: readonly number[];
+  button: (bit: number) => string;
+  title: (bit: number) => string;
+  text: (mask: number) => string;
+}
+
+/** An 8-bit mask (delay_crush_mask): bit 7 (the MSB) first, numbered 8..1, shown as `0000 1100`. */
+export const BYTE_MASK: MaskShape = {
+  bits: [7, 6, 5, 4, 3, 2, 1, 0],
+  button: (b) => String(b + 1),
+  title: (b) => `Bit ${b + 1}${b === 7 ? " (MSB)" : ""}`,
+  text: (mask) => {
+    const b = mask.toString(2).padStart(8, "0");
+    return `${b.slice(0, 4)} ${b.slice(4)}`;
+  },
+};
+
+/** The tape's head masks (delay_tape_heads, delay_tape_repeat_heads): bit k is head k + 1, the toggles' tooltip noun. */
+const HEAD_NOUNS: Readonly<Record<string, string>> = {
+  delay_tape_heads: "Playback head",
+  delay_tape_repeat_heads: "Repeat head",
+};
+/** The head mask shapes made so far, by name and head count. */
+const headShapes = new Map<string, MaskShape>();
+
+/** A head mask of n heads: heads 1..n left to right, shown as `1+3` (none: `none`). */
+function headsShape(noun: string, n: number): MaskShape {
+  const bits = Array.from({ length: n }, (_, b) => b);
+  return {
+    bits,
+    button: (b) => String(b + 1),
+    title: (b) => `${noun} ${b + 1}`,
+    text: (mask) => {
+      const on = bits.filter((b) => (mask & (1 << b)) !== 0).map((b) => b + 1);
+      return on.length > 0 ? on.join("+") : "none";
+    },
+  };
+}
+
+/**
+ * The mask shape of a mask parameter (its unit "bit mask …"), else undefined. A head mask has as many heads as its
+ * max has bits: 3, or 4 on firmware with the Multivox spacing.
+ */
+export const maskShape = (p: ParamInfo): MaskShape | undefined => {
+  if (p.name === "delay_crush_mask") return BYTE_MASK;
+  const noun = HEAD_NOUNS[p.name];
+  if (!noun) return undefined;
+  const n = Math.round(p.max).toString(2).length;
+  const key = `${p.name}:${n}`;
+  let shape = headShapes.get(key);
+  if (!shape) {
+    shape = headsShape(noun, n);
+    headShapes.set(key, shape);
+  }
+  return shape;
+};
+
 /**
  * An enum's value names in value order (index = value − min), parsed from its unit "0 reverse, 1 off, …"; else
- * null.
+ * null (also for a mask, whose values are bits, not names).
  */
 export function enumLabels(p: ParamInfo): string[] | null {
-  if (p.taper !== 2) return null;
+  if (p.taper !== 2 || maskShape(p)) return null;
   return p.unit.split(",").map((s) => s.trim().replace(/^-?\d+\s+/, ""));
 }
 
@@ -60,8 +120,10 @@ function fmtNumber(v: number): string {
   return v.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : 2);
 }
 
-/** v as the editor shows it: "350 ms", "2.00 s", "5.50 kHz", "+3.0 dB", "off", an enum's label. */
+/** v as the editor shows it: "350 ms", "2.00 s", "5.50 kHz", "+3.0 dB", "off", an enum's label, a mask's bits. */
 export function formatValue(p: ParamInfo, v: number): string {
+  const mask = maskShape(p);
+  if (mask) return mask.text(Math.round(v));
   const labels = enumLabels(p);
   if (labels) return labels[Math.round(v - p.min)] ?? String(v);
   if (p.unit.includes("= off") && v <= p.min) return "off";

@@ -181,8 +181,11 @@ BT_ITCM void blockEngineEqSweep(int k, const float* in) {
 }
 
 // The delay alone at 2000 ms, 110 % feedback, type at full color (knob 6 fully clockwise; digital: every crush
-// option on). all: every scope all, the input colors timed too (forward only).
-void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all = false) {
+// option on). all: every scope all, the input colors timed too (forward only). spacing: -1 the factory heads (the tape:
+// head 3 alone at RE-201, at 2 s; digital and BBD: head 1 at 2 s); otherwise every head playing and feeding the loop
+// at that delay_tape_spacing (RE-301: three heads, head 3 at 2 s, head 1 at 375 ms; Multivox: four, head 4 at 2 s,
+// head 1 at 500 ms).
+void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all = false, int spacing = -1) {
     using btparam::kParams;
     btdsp::DelayTargets t;
     t.timeMs = 2000.0f;
@@ -197,6 +200,11 @@ void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all 
     t.crush.mask = int(kParams[btparam::kDelayCrushMask].def);
     t.reverse = reverse;
     if (all) t.crushScope = t.tapeScope = t.bbdScope = 1.0f;
+    if (spacing >= 0) {
+        t.tapeHeads = 15;
+        t.tapeRepeatHeads = 15;
+        t.tapeSpacing = spacing;
+    }
     // 501 at ratio 4 behind the 2 s head: one more far SDRAM read stream, fed back.
     t.sosMode = btctl::SosMode::k501;
     t.sosOn = true;
@@ -238,6 +246,17 @@ void initEngine(int mode, int algo) {
     gEngine.SetParam(btparam::kReverbAlgo, float(algo));
 }
 
+// initEngine with the tape at full color, every head playing and feeding the loop at delay_tape_spacing spacing (RE-301:
+// three heads, head 3 at 2 s, head 1 at 375 ms; Multivox: four, head 4 at 2 s, head 1 at 500 ms), ducking on.
+void initEngineHeads(int mode, int algo, int spacing) {
+    initEngine(mode, algo);
+    gEngine.SetParam(btparam::kDelayType, 1.0f);
+    gEngine.SetParam(btparam::kDelayTapeDuck, 1.0f);
+    gEngine.SetParam(btparam::kDelayTapeHeads, 15.0f);
+    gEngine.SetParam(btparam::kDelayTapeRepeatHeads, 15.0f);
+    gEngine.SetParam(btparam::kDelayTapeSpacing, float(spacing));
+}
+
 // The whole chain, untimed, for blocks.
 void preRoll(int blocks) {
     for (int k = 0; k < blocks; ++k)
@@ -261,6 +280,10 @@ void runPass(unsigned pass) {
         snprintf(name, sizeof name, "delay fwd %s all", btctl::Name(type));
         stageDelay(name, false, type, true);
     }
+    stageDelay("delay fwd tape heads", false, btctl::DelayType::kTape, false, 1);
+    stageDelay("delay rev tape heads", true, btctl::DelayType::kTape, false, 1);
+    stageDelay("delay fwd tape mvx", false, btctl::DelayType::kTape, false, 2);
+    stageDelay("delay rev tape mvx", true, btctl::DelayType::kTape, false, 2);
 
     stageReverb("plate default", gPlate, false, gReverbFast);
     stageReverb("plate worst", gPlate, true, gReverbFast);
@@ -306,6 +329,22 @@ void runPass(unsigned pass) {
     initEngine(0, 0);
     preRoll(kLaunchPreBlocks);
     timeStage("engine eq sweep rev plate launch", blockEngineEqSweep);
+    // The tape's three heads at RE-301 spacing in the worst rows (kWorst but the tape type, its ducker on).
+    initEngineHeads(0, 0, 1);
+    timeStage("engine rev plate tape heads", blockEngine);
+    initEngineHeads(0, 0, 1);
+    timeStage("engine eq sweep rev plate tape heads", blockEngineEqSweep);
+    initEngineHeads(0, 0, 1);
+    preRoll(kLaunchPreBlocks);
+    timeStage("engine eq sweep rev plate tape heads launch", blockEngineEqSweep);
+    // The same with four heads at Multivox spacing (head 4 at 8 s), all four feeding the loop.
+    initEngineHeads(0, 0, 2);
+    timeStage("engine rev plate tape mvx", blockEngine);
+    initEngineHeads(0, 0, 2);
+    timeStage("engine eq sweep rev plate tape mvx", blockEngineEqSweep);
+    initEngineHeads(0, 0, 2);
+    preRoll(kLaunchPreBlocks);
+    timeStage("engine eq sweep rev plate tape mvx launch", blockEngineEqSweep);
 
     btusb::Log("bench pass %u done", pass);
     btusb::ServeHelloDfuFor(kPassGapMs, logBoot);

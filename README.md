@@ -7,6 +7,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 ## Features
 
 - **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (after the Deluxe Memory Man, each repeat darker than the last; the knob degrades the samples), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
+- **Tape heads** on the tape delay, after the Roland Space Echo, the Multivox MX-201/312 and the Binson Echorec: pick the model in the editor's Tape tab. The delay time is the farthest head's, so knob 4 sets the longest echo and the nearer heads sit at the model's spacing inside it; out of the box the tape plays the farthest head alone, an echo at the delay time. RE-201 (1 : 1.90 : 2.75) and RE-301 (1 : 2 : 5.33): any of three playback heads, all feeding back like the original, so more heads build denser, quicker-to-oscillate repeats. Multivox (1 : 2 : 3 : 4): four evenly spaced heads, with separate Repeat heads choosing what feeds back, as on the MX-312. Binson (1 : 2 : 3 : 4): the Echorec's four drum heads with no wow, flutter or dropouts, and its drum mode: Echo (one repeat per head), Repeat (the heads you hear feed back) or Swell (all four heads feed back, for a dense, building wash).
 - **Glitches** on the digital delay: short bursts of heavier bitcrush, at random a set number of times a minute or every few beats of the MIDI clock, lasting a set time or a number of beats.
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
 - **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
@@ -77,7 +78,18 @@ The Digital sub-tab's Glitch section:
 
 Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… (a file's preset into that slot). Export all saves every stored preset to one file; Import all puts each preset of such a file back in its own slot. The files are plain SysEx, so a SysEx librarian can send them to the pedal too. Importing asks before it overwrites a stored preset.
 
-[`factory-presets.syx`](factory-presets.syx) holds nine presets for slots 1–9 (Noodle Canyon, Deep Plate, Hot Plate, Deluxe Forgetory Man, Digital Decay Hall, Ugly Ducking, No Haire Tonight, Glitch Witch, Slappy Hall): load them with Import all.
+[`factory-presets.syx`](factory-presets.syx) holds ten presets for slots 1–10; load them with Import all:
+
+1. **Noodle Canyon**: a homage to the H3000's Breathing Canyon reverb.
+2. **Chore Us**: a classic chorus sound whose depth the color knob controls.
+3. **Hot Plate**: a nice plate reverb sound with some tape echo.
+4. **Deluxe Forgetory Man**: the classic EHX BBD sound.
+5. **Dino Drum Delay**: a vintage Binson drum delay with swell control.
+6. **Ugly Ducking**: a tape-like ducking delay, similar to the TC 2290's preset 82 (Dyn Delay Trig).
+7. **No Haire Tonight**: an '80s-style gated reverb.
+8. **Glitch Witch**: randomized bit-crunch with reverb.
+9. **Multivox Hall**: Multivox tape echo and Lexicon 480L Hall reverb.
+10. **If I Could Turn Baq Time**: a long reversed digital delay.
 
 ## Firmware
 

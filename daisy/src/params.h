@@ -79,6 +79,7 @@ enum ParamId : uint8_t {
     kDelayCrushGlitchRate, kDelayCrushGlitchMinTime, kDelayCrushGlitchMaxTime, kDelayCrushGlitchMinColor,
     kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp, kDelayCrushGlitchSync, kDelayCrushGlitchBeats,
     kDelayCrushGlitchLength,
+    kDelayTapeHeads, kDelayTapeSpacing, kDelayTapeRepeatHeads, kDelayTapeBinsonMode,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -373,6 +374,29 @@ inline constexpr ParamDef kParams[] = {
     {kDelayCrushGlitchSync,     "delay_crush_glitch_sync",      "0 time, 1 beats",       0, 1,  0, E, 0, N_, 0, De},
     {kDelayCrushGlitchBeats,    "delay_crush_glitch_beats",     "0 off, 1-64 beats",     0, 64, 4, E, 0, N_, 0, De},
     {kDelayCrushGlitchLength,   "delay_crush_glitch_length",    "0 ms range, 1-8 beats", 0, 8,  0, E, 0, N_, 0, De},
+    // Tape heads (delay_type tape; dsp/delay.h), after a Roland Space Echo's three playback heads, a Multivox
+    // MX-201/312's four and a Binson Echorec's four drum heads: which heads play (bit 0 head 1 .. bit 3 head 4; any
+    // combination, 0 none: no repeats heard; head 4 exists at Multivox and Binson spacings only, the RE spacings ignore
+    // bit 3) and where they sit. delay_time is the farthest head's delay (head 3 at the RE spacings, head 4 at Multivox
+    // and Binson); the tape speed puts head 1 at delay_time / the farthest ratio and the others at the hardware's ratios
+    // to head 1, so the heads sit at these fractions of delay_time: RE-201 0.36 : 0.69 : 1 (1 : 1.90 : 2.75), RE-301
+    // 0.19 : 0.38 : 1 (1 : 2 : 5.33), Multivox 0.25 : 0.5 : 0.75 : 1 (1 : 2 : 3 : 4, the MX-201/312's evenly spaced
+    // heads), Binson 0.25 : 0.5 : 0.75 : 1 (the Echorec's evenly spaced drum heads). Factory: head 3 alone at RE-201, an
+    // echo at delay_time. At the RE spacings the active heads sum into the wet and into the feedback, so more heads
+    // self-oscillate at a lower delay_feedback, as on the hardware. At Multivox spacing
+    // delay_tape_repeat_heads picks the heads that feed the loop, independently of the heads heard (the MX-312's Repeat
+    // buttons; Repeat heads with no Echo head run the loop unheard). At Binson spacing delay_tape_binson_mode (the
+    // Echorec's selector) sets what feeds the loop: echo nothing (the heads heard play once; delay_feedback does
+    // nothing), repeat the heads heard, swell all four heads, whichever are heard. At both four-head spacings each bus
+    // mixes its heads passively: with n heads selected each plays at 1.5 / (n + 0.5). The Binson's drum has no wow,
+    // flutter or dropouts. delay_tape_repeat_heads is ignored off Multivox spacing, delay_tape_binson_mode off Binson
+    // spacing. A head fades in and out over 20 ms; a type change or a spacing change crossfades head 1 to its new place,
+    // and the other heads that move fade out and back in at their new places. The other delay types play head 1 alone,
+    // at delay_time.
+    {kDelayTapeHeads,           "delay_tape_heads",             "bit mask (bit 0 = head 1)", 0, 15, 4, E, 0, N_, 0, De},
+    {kDelayTapeSpacing,         "delay_tape_spacing",           "0 RE-201, 1 RE-301, 2 Multivox, 3 Binson", 0, 3, 0, E, 0, N_, 0, De},
+    {kDelayTapeRepeatHeads,     "delay_tape_repeat_heads",      "bit mask (bit 0 = head 1)", 0, 15, 1, E, 0, N_, 0, De},
+    {kDelayTapeBinsonMode,      "delay_tape_binson_mode",       "0 echo, 1 repeat, 2 swell", 0, 2, 1, E, 0, N_, 0, De},
 };
 // clang-format on
 }  // namespace detail

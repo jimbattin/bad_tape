@@ -2,8 +2,8 @@ import type { ComponentChildren } from "preact";
 import type { ControlMark } from "../controls";
 import type { ParamInfo } from "../protocol";
 import type { SavedEntry } from "../state";
-import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, normToCode } from "../values";
-import { BitMask, maskText } from "./BitMask";
+import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, maskShape, normToCode } from "../values";
+import { BitMask } from "./BitMask";
 import { Lamp } from "./Lamp";
 import { Segmented } from "./Segmented";
 import { Slider } from "./Slider";
@@ -17,10 +17,13 @@ export interface ParamRowProps {
   widget?: ComponentChildren;
   /** Replaces formatCode for the current, factory and saved values. */
   format?: (code: number) => string;
-  /** An 8-bit mask: one toggle per bit (BitMask), values shown as bits. */
-  mask?: boolean;
   /** An enum as a menu instead of choice buttons, for labels too long for the buttons. */
   menu?: boolean;
+  /** A mask's bits whose toggles are disabled (not in use), titled with `offWhy`. */
+  offBits?: number;
+  offWhy?: string;
+  /** Why the parameter does nothing right now (layout.ts idleWhen): the row is dimmed but stays editable. */
+  idle?: string;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
   /** The control that owns this parameter (controls.ts controlMark), if any. */
@@ -68,23 +71,24 @@ export function ParamRow(p: ParamRowProps) {
   const showEdited = edited && !onControl;
   const text =
     p.format ??
-    (p.mask
-      ? (c: number) => maskText(enumIndex(info, c))
-      : p.options
-        ? (c: number) => p.options?.[enumIndex(info, c)] ?? formatCode(info, c)
-        : (c: number) => formatCode(info, c));
+    (p.options
+      ? (c: number) => p.options?.[enumIndex(info, c)] ?? formatCode(info, c)
+      : (c: number) => formatCode(info, c));
+  const mask = maskShape(info);
   const labels = p.options ?? enumLabels(info);
   const index = code === undefined ? -1 : enumIndex(info, code);
-  const readout = code === undefined ? "—" : text(code);
+  // A mask's disabled bits do nothing on the pedal: the readout shows the bits in use (the toggles show them off).
+  const readout = code === undefined ? "—" : mask && p.offBits ? mask.text(index & ~p.offBits) : text(code);
   const factory = text(info.defCode);
   const savedText = saved?.has ? text(saved.code) : "—";
   const off = !enabled || code === undefined;
   return (
-    <div class="row">
+    <div class={p.idle ? "row idle" : "row"}>
       <span>{showEdited && <Lamp color="amber" />}</span>
-      <span class="row-label" title={info.name}>
+      <span class="row-label" title={p.idle ? `${info.name} · ${p.idle}` : info.name}>
         <span class="row-name">{p.label}</span>
         {showEdited && <span class="visually-hidden"> (edited)</span>}
+        {p.idle && <span class="visually-hidden"> (not in use: {p.idle})</span>}
         {badge && (
           <span class="badge" title={badge.title}>
             {badge.text}
@@ -93,8 +97,16 @@ export function ParamRow(p: ParamRowProps) {
       </span>
       <span class="row-control">
         {p.widget ??
-          (p.mask ? (
-            <BitMask label={p.label} value={index} disabled={off} onChange={(m) => p.onEdit(enumCode(info, m))} />
+          (mask ? (
+            <BitMask
+              label={p.label}
+              shape={mask}
+              value={index}
+              disabled={off}
+              offBits={p.offBits}
+              why={p.offWhy}
+              onChange={(m) => p.onEdit(enumCode(info, m))}
+            />
           ) : labels && (p.menu || p.options) ? (
             <select
               aria-label={p.label}

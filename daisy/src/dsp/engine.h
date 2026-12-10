@@ -10,8 +10,9 @@
 // it: BBD (bbd.h, after the Deluxe Memory Man: compander with pre- and de-emphasis, clocked sample-and-hold with
 // transfer loss, filters, a feedback path that darkens every repeat, overload, noise; its base character stays at 0;
 // and a triangle clock LFO (delay_bbd_mod_rate, delay_bbd_mod_depth) that bends the pitch regardless of color), tape
-// (tape.h: wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts) or digital (crush.h: bitcrush, with
-// glitch.h's glitches replacing its amount at random or on the MIDI clock's beats). Each color sits in the feedback
+// (tape.h: wow and flutter, saturation, HF loss, LF bump, gated hiss, dropouts; and up to four playback heads,
+// delay_tape_heads at delay_tape_spacing: RE-201, RE-301, Multivox or Binson, delay.h) or digital (crush.h: bitcrush,
+// with glitch.h's glitches replacing its amount at random or on the MIDI clock's beats). Each color sits in the feedback
 // loop with its scope (delay_crush_scope, delay_tape_scope, delay_bbd_scope) at repeats (the default), or on the
 // chain's input after a pre EQ with all (Delay::ColorInput), where the dry, the delay and every reverb input take it;
 // tape wow and flutter and the BBD clock LFO stay on the repeats. Tape and BBD glide the pitch on a time change;
@@ -249,6 +250,10 @@ private:
         dt.tape.bumpDb = param_[kDelayTapeBump];
         dt.tape.hissDb = param_[kDelayTapeHiss];
         dt.tape.dropoutsPerMin = param_[kDelayTapeDropouts];
+        dt.tapeHeads = int(param_[kDelayTapeHeads]);
+        dt.tapeSpacing = int(param_[kDelayTapeSpacing]);
+        dt.tapeRepeatHeads = int(param_[kDelayTapeRepeatHeads]);
+        dt.tapeBinsonMode = int(param_[kDelayTapeBinsonMode]);
         dt.bbd.stages = param_[kDelayBbdStages];
         dt.bbd.toneHz = param_[kDelayBbdTone];
         dt.bbd.driveDb = param_[kDelayBbdDrive];

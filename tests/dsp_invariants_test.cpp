@@ -45,8 +45,12 @@ template <int Position> struct EqStage : EngineRig {
 // delay_mode reverse (reverse grains); the Plate (reverb_algo 0) and the Canyon (reverb_algo 2); the EQ on, pre and
 // post; sound on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501
 // and overdub with delay_mode reverse (the SOS reverse grains); the Hall's gate on; the digital type with glitches at
-// 120 a minute (knob 6 at 0). NoClickOnParamJump also jumps delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage,
-// and every EQ parameter with the EQ live in both places.
+// 120 a minute (knob 6 at 0); all three tape heads at 25 % feedback, at RE-301 spacing forward and at RE-201 spacing in
+// reverse; all four Multivox heads heard and feeding the loop at the default 35 % feedback, forward and in reverse;
+// the Binson in swell with heads 1 and 3 heard (all four feeding the loop: the loop split) at the default feedback,
+// and with head 1 heard in reverse.
+// NoClickOnParamJump also jumps delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage, and every EQ
+// parameter with the EQ live in both places.
 using StageTypes =
     ::testing::Types<Stage<-1, 0>, Stage<kDelayColor, 100>, Stage<kDelayColor, 100, kDelayTapeScope, 1>,
                      Stage<kDelayType, 2, kDelayColor, 100>, Stage<kDelayType, 2, kDelayCrushGlitchRate, 120>,
@@ -56,7 +60,13 @@ using StageTypes =
                      Stage<kDelaySosMode, 3, kDelaySos, 1, kDelaySosFeedback, 50>,
                      Stage<kDelaySosMode, 2, kDelaySos, 1>, Stage<kDelaySosMode, 1, kDelaySos, 1, kDelayMode, 0>,
                      Stage<kDelaySosMode, 2, kDelaySos, 1, kDelayMode, 0>,
-                     Stage<kDelaySosMode, 3, kDelaySos, 1, kDelayMode, 0>, Stage<kHallGate, 1>>;
+                     Stage<kDelaySosMode, 3, kDelaySos, 1, kDelayMode, 0>, Stage<kHallGate, 1>,
+                     Stage<kDelayTapeHeads, 7, kDelayTapeSpacing, 1, kDelayFeedback, 25>,
+                     Stage<kDelayTapeHeads, 7, kDelayFeedback, 25, kDelayMode, 0>,
+                     Stage<kDelayTapeHeads, 15, kDelayTapeSpacing, 2, kDelayTapeRepeatHeads, 15>,
+                     Stage<kDelayTapeHeads, 15, kDelayTapeSpacing, 2, kDelayMode, 0>,
+                     Stage<kDelayTapeHeads, 5, kDelayTapeSpacing, 3, kDelayTapeBinsonMode, 2>,
+                     Stage<kDelayTapeSpacing, 3, kDelayTapeBinsonMode, 2, kDelayMode, 0>>;
 
 // Processes in[from, to) into out in chunks of block.
 template <class S> void Run(S& s, const std::vector<float>& in, std::vector<float>& out, size_t from, size_t to,

@@ -20,17 +20,38 @@ export interface RowDef {
   label: string;
   /** The reverb's Space macro (a `*_space` parameter) that writes this one when Space changes. */
   link?: string;
-  /** An 8-bit mask: one toggle button per bit (BitMask). */
-  mask?: boolean;
   /** A MIDI channel, 0 omni or 1-16: ChannelSelect. */
   channel?: boolean;
   /** An enum shown as a menu (ParamRow menu): its labels are too long for choice buttons. */
   menu?: boolean;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
+  /** A mask whose bits act only while an enum parameter has one of these values (`bits`, default every bit): their
+   * toggles are disabled otherwise, titled `why`. */
+  maskWhen?: { name: string; values: readonly number[]; bits?: number; why: string };
+  /** The parameter does nothing while every condition holds: the row is dimmed but stays editable, titled `why`. */
+  idleWhen?: { all: readonly ParamIs[]; why: string };
   /** Shown only on a pedal whose Identity board byte is one of these (protocol.ts BOARD); hidden while the board is
    * unknown. */
   boards?: readonly number[];
+}
+
+/** An enum parameter's condition: it has one of `values` (`not`: none of them). */
+export interface ParamIs {
+  name: string;
+  values: readonly number[];
+  not?: boolean;
+}
+
+/** The row's idleWhen `why` while every condition holds; undefined while one fails or its value is unknown. */
+export function idleReason(c: RowDef, value: (name: string) => number | undefined): string | undefined {
+  const w = c.idleWhen;
+  if (!w) return undefined;
+  for (const cond of w.all) {
+    const v = value(cond.name);
+    if (v === undefined || cond.values.includes(v) === Boolean(cond.not)) return undefined;
+  }
+  return w.why;
 }
 
 export interface SectionDef {
@@ -69,6 +90,13 @@ const numbered = (prefix: string, label: string, n: number): RowDef[] =>
   Array.from({ length: n }, (_, i) => row(`${prefix}_${i + 1}`, `${label} ${i + 1}`));
 
 const EQ_ON = { name: "eq_enable", value: 1 };
+/** The tape's four-head models (Multivox, Binson): head 4 acts only there. */
+const FOUR_HEADS = { name: "delay_tape_spacing", values: [2, 3], why: "Multivox and Binson models only" };
+/** The tape's Multivox model: the Repeat heads act only there. */
+const MULTIVOX = { name: "delay_tape_spacing", values: [2], why: "Multivox model only" };
+/** The tape's Binson model (an Echorec drum): no wow, flutter or dropouts; its drum mode picks the loop's heads. */
+const BINSON: ParamIs = { name: "delay_tape_spacing", values: [3] };
+const BINSON_DRUM = { all: [BINSON], why: "Binson model: the drum has no wow, flutter or dropouts" };
 
 /** reverb_gate_sync's options: 0 the ms hold, 1-32 sixteenths of the MIDI clock's beat. */
 const GATE_SYNC_OPTIONS = [
@@ -103,7 +131,13 @@ export const TABS: TabDef[] = [
           row("delay_type", "Type"),
           row("delay_mix", "Mix"),
           row("delay_time", "Time"),
-          row("delay_feedback", "Feedback"),
+          {
+            ...row("delay_feedback", "Feedback"),
+            idleWhen: {
+              all: [{ name: "delay_type", values: [1] }, BINSON, { name: "delay_tape_binson_mode", values: [0] }],
+              why: "Tape Binson model in Echo drum mode: nothing feeds back",
+            },
+          },
           row("delay_color", "Color"),
         ],
       },
@@ -159,13 +193,25 @@ export const TABS: TabDef[] = [
               rows: [
                 row("delay_tape_scope", "Colors"),
                 row("delay_tape_duck", "Ducking"),
-                row("delay_tape_wow", "Wow"),
-                row("delay_tape_flutter", "Flutter"),
+                { ...row("delay_tape_wow", "Wow"), idleWhen: BINSON_DRUM },
+                { ...row("delay_tape_flutter", "Flutter"), idleWhen: BINSON_DRUM },
                 row("delay_tape_drive", "Drive"),
                 row("delay_tape_tone", "Tone"),
                 row("delay_tape_bump", "Head bump"),
                 row("delay_tape_hiss", "Hiss"),
-                row("delay_tape_dropouts", "Dropouts"),
+                { ...row("delay_tape_dropouts", "Dropouts"), idleWhen: BINSON_DRUM },
+              ],
+            },
+            {
+              title: "Heads",
+              rows: [
+                { name: "delay_tape_spacing", label: "Model", menu: true },
+                { ...row("delay_tape_heads", "Playback heads"), maskWhen: { ...FOUR_HEADS, bits: 0b1000 } },
+                { ...row("delay_tape_repeat_heads", "Repeat heads"), maskWhen: MULTIVOX },
+                {
+                  ...row("delay_tape_binson_mode", "Drum Mode"),
+                  idleWhen: { all: [{ ...BINSON, not: true }], why: "Binson model only" },
+                },
               ],
             },
           ],
@@ -187,7 +233,7 @@ export const TABS: TabDef[] = [
                 row("delay_crush_clock", "Clock follows time"),
                 row("delay_crush_wrap", "Wrap"),
                 row("delay_crush_bits", "Bit invert"),
-                { name: "delay_crush_mask", label: "Invert mask", mask: true },
+                row("delay_crush_mask", "Invert mask"),
               ],
             },
             {
