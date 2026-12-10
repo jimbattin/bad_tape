@@ -78,7 +78,18 @@ The Digital sub-tab's Glitch section:
 
 Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… (a file's preset into that slot). Export all saves every stored preset to one file; Import all puts each preset of such a file back in its own slot. The files are plain SysEx, so a SysEx librarian can send them to the pedal too. Importing asks before it overwrites a stored preset.
 
-[`factory-presets.syx`](factory-presets.syx) holds ten presets for slots 1–10 (Noodle Canyon, Chore Us, Hot Plate, Deluxe Forgetory Man, Dino Drum Delay, Ugly Ducking, No Haire Tonight, Glitch Witch, Multivox Hall, If I Could Turn Baq Time): load them with Import all.
+[`factory-presets.syx`](factory-presets.syx) holds ten presets for slots 1–10; load them with Import all:
+
+1. **Noodle Canyon**: a homage to the H3000's Breathing Canyon reverb.
+2. **Chore Us**: a classic chorus sound whose depth the color knob controls.
+3. **Hot Plate**: a nice plate reverb sound with some tape echo.
+4. **Deluxe Forgetory Man**: the classic EHX BBD sound.
+5. **Dino Drum Delay**: a vintage Binson drum delay with swell control.
+6. **Ugly Ducking**: a tape-like ducking delay, similar to the TC 2290's preset 82 (Dyn Delay Trig).
+7. **No Haire Tonight**: an '80s-style gated reverb.
+8. **Glitch Witch**: randomized bit-crunch with reverb.
+9. **Multivox Hall**: Multivox tape echo and Lexicon 480L Hall reverb.
+10. **If I Could Turn Baq Time**: a long reversed digital delay.
 
 ## Firmware
 

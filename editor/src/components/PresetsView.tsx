@@ -55,16 +55,32 @@ export function PresetsView(props: Props) {
   const selected = shownValue(s, PRESET_PARAM, now);
   return (
     <>
-      <p class="tab-note">
-        A preset holds every saveable setting, the control layout included, but not bypass, sound on sound on/off or
-        Glide. Program Change 0–9 recalls presets 1–10 (USB on any channel; MIDI IN on its channel). On the pedal, hold
-        FS2 and tap FS1 for the next stored preset; hold FS2 and hold FS1 for 1.5 s to save to the selected preset (none
-        selected: the first empty slot). Assign Preset to the FS2 tap (Controls tab) to step with FS2 alone. A recalled
-        value holds until its knob moves or its switch changes position; Glide below slides continuous values to the
-        preset's. Export saves a preset (Export all: every stored one) to a .syx file; Import writes a file's preset to
-        a slot, Import all writes each preset of a file to the slot it came from. A SysEx librarian can send these files
-        to the pedal as they are.
-      </p>
+      <div class="tab-note tab-note-list">
+        <p>
+          A preset stores every saveable setting, the control layout included, except bypass, sound on sound on/off and
+          Glide.
+        </p>
+        <ul>
+          <li>
+            <b>Recall</b>: Program Change 0–9 for presets 1–10 (USB on any channel, MIDI IN on its channel). On the
+            pedal, hold FS2 and tap FS1 for the next stored preset. To step through them with FS2 alone, assign Preset
+            to the FS2 tap (Controls tab).
+          </li>
+          <li>
+            <b>Save on the pedal</b>: hold FS2 and hold FS1 for 1.5 s. It saves to the selected preset, or to the first
+            empty slot if none is selected.
+          </li>
+          <li>
+            <b>After a recall</b>: each value holds until its knob moves or its switch changes position. Glide (below)
+            slides continuous values to the preset's.
+          </li>
+          <li>
+            <b>Files</b>: Export saves one preset to a .syx file, Export all saves every stored preset. Import writes a
+            file's preset to that slot, Import all writes each preset back to its own slot. A SysEx librarian can send
+            these files to the pedal as they are.
+          </li>
+        </ul>
+      </div>
       <GroupBox title="Presets">
         {SLOTS.map((slot) => {
           const entry = s.presets.get(slot);
