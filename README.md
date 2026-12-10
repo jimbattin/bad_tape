@@ -78,7 +78,7 @@ The Digital sub-tab's Glitch section:
 
 Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… (a file's preset into that slot). Export all saves every stored preset to one file; Import all puts each preset of such a file back in its own slot. The files are plain SysEx, so a SysEx librarian can send them to the pedal too. Importing asks before it overwrites a stored preset.
 
-[`factory-presets.syx`](factory-presets.syx) holds nine presets for slots 1–9 (Noodle Canyon, Deep Plate, Hot Plate, Deluxe Forgetory Man, Digital Decay Hall, Ugly Ducking, No Haire Tonight, Glitch Witch, Slappy Hall): load them with Import all.
+[`factory-presets.syx`](factory-presets.syx) holds ten presets for slots 1–10 (Noodle Canyon, Chore Us, Hot Plate, Deluxe Forgetory Man, Dino Drum Delay, Ugly Ducking, No Haire Tonight, Glitch Witch, Multivox Hall, If I Could Turn Baq Time): load them with Import all.
 
 ## Firmware
 
