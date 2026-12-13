@@ -25,7 +25,7 @@ struct PassReverb final : btdsp::Reverb {
     void SetParam(uint8_t, float) override {}
     void Snap() override {}
     void Process(const float* in, float* outL, float* outR, size_t n) override {
-        for (size_t i = 0; i < n; ++i) outL[i] = outR[i] = in[i] * (0.5f / btdsp::kReverbFold);
+        for (size_t i = 0; i < n; ++i) outL[i] = outR[i] = in[i] * btdsp::kReverbDry;
     }
 };
 

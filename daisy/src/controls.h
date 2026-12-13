@@ -23,8 +23,24 @@ enum class Routing : uint8_t { kWet = 0, kMix = 1, kDry = 2 };
 enum class OutR : uint8_t { kLeft = 0, kReverbWet = 1, kDelayWet = 2, kDry = 3 };
 // delay_sos_mode (no factory control): what the sound-on-sound head is (dsp/delay.h).
 enum class SosMode : uint8_t { kOff = 0, k301 = 1, k501 = 2, kOverdub = 3 };
-// reverb_algo (factory SW3): Down Plate, Middle Hall, Up Canyon.
-enum class Algo : uint8_t { kPlate = 0, kHall = 1, kCanyon = 2 };
+// reverb_algo (factory SW3): the position, Down, Middle or Up, whose algorithm runs (reverb_down's, reverb_mid's or
+// reverb_up's).
+enum class Algo : uint8_t { kDown = 0, kMid = 1, kUp = 2 };
+// A reverb algorithm: the Plate (dsp/plate.h), the RMX (dsp/rmx.h), the Hall (dsp/hall.h), the Canyon
+// (dsp/canyon.h), the Space Flange (dsp/flange.h) or Massive (dsp/massive.h). Also the index of its code in the ITCM
+// reverb slot (../memory.h LoadReverbCode).
+enum class Verb : uint8_t { kPlate = 0, kRmx = 1, kHall = 2, kCanyon = 3, kFlange = 4, kMassive = 5 };
+constexpr int kVerbs = 6;
+// reverb_down, reverb_mid and reverb_up (no factory control): the algorithm each reverb_algo position runs, any of the
+// six, in value order (params.h's units name them). The first is each position's default (Plate, RMX, Canyon);
+// reverb_mid's 0-2 and reverb_up's 0-1 keep the meanings they had when the middle offered only the RMX, the Hall and
+// Massive and the up only the Canyon and the Space Flange, so older saved values and presets recall the same reverb.
+inline constexpr Verb kDownVerbs[kVerbs] = {Verb::kPlate, Verb::kRmx, Verb::kHall, Verb::kMassive, Verb::kCanyon,
+                                            Verb::kFlange};
+inline constexpr Verb kMidVerbs[kVerbs] = {Verb::kRmx, Verb::kHall, Verb::kMassive, Verb::kPlate, Verb::kCanyon,
+                                           Verb::kFlange};
+inline constexpr Verb kUpVerbs[kVerbs] = {Verb::kCanyon, Verb::kFlange, Verb::kPlate, Verb::kRmx, Verb::kHall,
+                                          Verb::kMassive};
 // The pedal host's switches (board.h kSwitchLayout): three on/off/on toggles SW1-SW3 (HotHouse, BurningBungalow) or
 // four on/on switches SW1-SW4 (Terrarium; a switch reads 2 up or 0 down, never 1).
 enum class SwitchLayout : uint8_t { kThreeWay = 0, kTwoWay = 1 };
@@ -39,7 +55,17 @@ inline DelayType ToDelayType(uint8_t v) { return v <= 2 ? DelayType(v) : DelayTy
 inline Routing ToRouting(uint8_t v) { return v <= 2 ? Routing(v) : Routing::kMix; }
 inline OutR ToOutR(uint8_t v) { return v <= 3 ? OutR(v) : OutR::kLeft; }
 inline SosMode ToSosMode(uint8_t v) { return v <= 3 ? SosMode(v) : SosMode::kOff; }
-inline Algo ToAlgo(uint8_t v) { return v <= 2 ? Algo(v) : Algo::kHall; }
+inline Algo ToAlgo(uint8_t v) { return v <= 2 ? Algo(v) : Algo::kMid; }
+// The algorithm position a runs while its parameter (reverb_down, reverb_mid or reverb_up) is v.
+inline Verb PositionVerb(Algo a, uint8_t v) {
+    const Verb* verbs = a == Algo::kDown ? kDownVerbs : a == Algo::kUp ? kUpVerbs : kMidVerbs;
+    return verbs[v < kVerbs ? v : 0];
+}
+// The running reverb for reverb_algo, reverb_down, reverb_mid and reverb_up values.
+inline Verb ToVerb(uint8_t algo, uint8_t down, uint8_t mid, uint8_t up) {
+    const Algo a = ToAlgo(algo);
+    return PositionVerb(a, a == Algo::kDown ? down : a == Algo::kUp ? up : mid);
+}
 
 // Log names.
 inline const char* Name(DelayMode m) {
@@ -52,7 +78,14 @@ inline const char* Name(Routing r) { return r == Routing::kWet ? "wet" : r == Ro
 inline const char* Name(SosMode m) {
     return m == SosMode::k301 ? "301" : m == SosMode::k501 ? "501" : m == SosMode::kOverdub ? "overdub" : "off";
 }
-inline const char* Name(Algo a) { return a == Algo::kPlate ? "plate" : a == Algo::kCanyon ? "canyon" : "hall"; }
+inline const char* Name(Verb v) {
+    return v == Verb::kPlate    ? "plate"
+           : v == Verb::kCanyon ? "canyon"
+           : v == Verb::kFlange  ? "flange"
+           : v == Verb::kHall   ? "hall"
+           : v == Verb::kMassive ? "massive"
+                                : "rmx";
+}
 
 // A toggle accepts a new position only after it has read that position for kToggleStableBlocks consecutive blocks,
 // so a lever moving up <-> down never reports the middle it passes through.

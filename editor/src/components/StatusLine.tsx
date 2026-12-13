@@ -1,10 +1,4 @@
-/** The progress, result or error of the last store action. */
-export interface Status {
-  text: string;
-  error: boolean;
-}
-export const NO_STATUS: Status = { text: "", error: false };
-export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+import type { Status } from "../status";
 
 /** The window's status bar; it keeps its height while the text is empty. */
 export function StatusLine({ text, error }: Status) {

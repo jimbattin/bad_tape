@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { ParamInfo, Taper } from "./protocol";
-import { enumLabels, formatValue, fromCode, maskShape, toCode } from "./values";
+import { CONTROL, type ParamInfo, type Taper } from "./protocol";
+import { enumLabels, formatValue, fromCode, isSaveable, maskShape, toCode } from "./values";
 
 const param = (name: string, unit: string, min: number, max: number, taper: Taper = 0): ParamInfo => ({
   id: 0,
@@ -45,7 +45,7 @@ test("formatValue", () => {
   expect(formatValue(param("hall_crossover", "Hz", 50, 4000, 1), 600)).toBe("600 Hz");
   expect(formatValue(param("eq_low_gain", "dB", -15, 15), 3)).toBe("+3.0 dB");
   expect(formatValue(param("eq_low_gain", "dB", -15, 15), 0)).toBe("0.0 dB");
-  expect(formatValue(param("eq_low_gain", "dB", -15, 15), 0.0009)).toBe("0.0 dB"); // code 8192 of -15..15
+  expect(formatValue(param("eq_low_gain", "dB", -15, 15), 0.0009)).toBe("0.0 dB"); // a value that rounds to 0.0
   expect(formatValue(param("eq_low_gain", "dB", -15, 15), -0.0009)).toBe("0.0 dB");
   expect(formatValue(param("hall_echo_level_1", "dB (-60 = off)", -60, 0), -60)).toBe("off");
   expect(formatValue(param("hall_echo_level_1", "dB (-60 = off)", -60, 0), -12)).toBe("-12.0 dB");
@@ -69,4 +69,14 @@ test("formatValue masks", () => {
   const repeats = param("delay_tape_repeat_heads", "bit mask (bit 0 = head 1)", 0, 15, 2);
   expect(formatValue(repeats, 15)).toBe("1+2+3+4");
   expect(maskShape(repeats)?.title(0)).toBe("Repeat head 1");
+});
+
+test("isSaveable: not bypass, delay_sos or preset; a switch parameter only with switch assignments", () => {
+  const p = (name: string, control: number): ParamInfo => ({ ...param(name, "", 0, 1), control });
+  expect(isSaveable(p("delay_mix", CONTROL.none), false)).toBe(true);
+  expect(isSaveable(p("bypass", CONTROL.fs1), true)).toBe(false);
+  expect(isSaveable(p("delay_sos", CONTROL.fs2), true)).toBe(false);
+  expect(isSaveable(p("preset", CONTROL.none), true)).toBe(false);
+  expect(isSaveable(p("delay_mode", CONTROL.sw1), false)).toBe(false);
+  expect(isSaveable(p("delay_mode", CONTROL.sw1), true)).toBe(true);
 });

@@ -21,6 +21,10 @@ test("only the sectors under the image are erased", () => {
   expect(() => sectorsToErase(parseLayout(ST), 0x90040000, 1000)).toThrow("OUTSIDE");
 });
 
+test("a range crossing from the 4 KB segment into the 64 KB one erases the sector each end falls in", () => {
+  expect(sectorsToErase(parseLayout(DAISY), 0x9003f800, 0x1000)).toEqual([0x9003f000, 0x90040000]);
+});
+
 test("transferSize reads the DFU functional descriptor", () => {
   const config = [0x09, 0x02, 27, 0, 1, 1, 0, 0x80, 50, 0x09, 0x04, 0, 0, 0, 0xfe, 0x01, 0x02, 4, ...FUNCTIONAL];
   expect(transferSize(Uint8Array.from(config))).toBe(4096);

@@ -13,15 +13,40 @@ TEST(Positions, MapToSwitchMeanings) {
     EXPECT_EQ(ToDelayType(0), DelayType::kBbd);
     EXPECT_EQ(ToDelayType(1), DelayType::kTape);
     EXPECT_EQ(ToDelayType(2), DelayType::kDigital);
-    EXPECT_EQ(ToAlgo(0), Algo::kPlate);
-    EXPECT_EQ(ToAlgo(1), Algo::kHall);
-    EXPECT_EQ(ToAlgo(2), Algo::kCanyon);
+    EXPECT_EQ(ToAlgo(0), Algo::kDown);
+    EXPECT_EQ(ToAlgo(1), Algo::kMid);
+    EXPECT_EQ(ToAlgo(2), Algo::kUp);
+    // reverb_algo picks the position; the position's parameter (reverb_down, reverb_mid, reverb_up) its algorithm.
+    EXPECT_EQ(ToVerb(0, 0, 1, 1), Verb::kPlate);
+    EXPECT_EQ(ToVerb(0, 3, 0, 0), Verb::kMassive);
+    EXPECT_EQ(ToVerb(0, 5, 0, 0), Verb::kFlange);
+    EXPECT_EQ(ToVerb(1, 0, 0, 0), Verb::kRmx);
+    EXPECT_EQ(ToVerb(1, 0, 1, 1), Verb::kHall);
+    EXPECT_EQ(ToVerb(1, 0, 2, 0), Verb::kMassive);
+    EXPECT_EQ(ToVerb(1, 0, 3, 0), Verb::kPlate);
+    EXPECT_EQ(ToVerb(1, 0, 4, 0), Verb::kCanyon);
+    EXPECT_EQ(ToVerb(2, 1, 1, 0), Verb::kCanyon);
+    EXPECT_EQ(ToVerb(2, 0, 0, 1), Verb::kFlange);
+    EXPECT_EQ(ToVerb(2, 0, 0, 2), Verb::kPlate);
+    EXPECT_EQ(ToVerb(2, 0, 0, 5), Verb::kMassive);
 }
 
-TEST(Positions, OutOfRangeIsMiddle) {
+// Every position offers every algorithm exactly once.
+TEST(Positions, EveryPositionOffersEveryAlgorithm) {
+    for (Algo a : {Algo::kDown, Algo::kMid, Algo::kUp}) {
+        bool seen[kVerbs] = {};
+        for (uint8_t v = 0; v < kVerbs; ++v) seen[int(PositionVerb(a, v))] = true;
+        for (int i = 0; i < kVerbs; ++i) EXPECT_TRUE(seen[i]) << int(a) << " " << i;
+    }
+}
+
+TEST(Positions, OutOfRangeIsTheDefault) {
     EXPECT_EQ(ToDelayMode(3), DelayMode::kOff);
     EXPECT_EQ(ToDelayType(3), DelayType::kTape);
-    EXPECT_EQ(ToAlgo(3), Algo::kHall);
+    EXPECT_EQ(ToAlgo(3), Algo::kMid);
+    EXPECT_EQ(ToVerb(3, 2, 6, 2), Verb::kRmx);
+    EXPECT_EQ(ToVerb(0, 6, 1, 1), Verb::kPlate);
+    EXPECT_EQ(ToVerb(2, 0, 0, 6), Verb::kCanyon);
 }
 
 TEST(ToggleFilter, UpToDownNeverReportsMiddle) {

@@ -64,6 +64,16 @@ BT_ITCM inline std::int32_t Bits(float x) {
 BT_ITCM inline bool SameBits(float a, float b) { return Bits(a) == Bits(b); }
 // x == 0 (+0 or -0).
 BT_ITCM inline bool IsZero(float x) { return (std::uint32_t(Bits(x)) << 1) == 0u; }
+// Whether in differs bit for bit from last, which then takes its values: a keyed recomputation's test (always_inline: a
+// template's out-of-line copy loses BT_ITCM, ../memory.h).
+template <size_t N> [[gnu::always_inline]] inline bool Changed(const float (&in)[N], float (&last)[N]) {
+    bool changed = false;
+    for (size_t i = 0; i < N; ++i) {
+        changed = changed || !SameBits(in[i], last[i]);
+        last[i] = in[i];
+    }
+    return changed;
+}
 // x > 0: positive floats are the positive integers; +0, -0 and negative floats are not.
 BT_ITCM inline bool IsPositive(float x) { return Bits(x) > 0; }
 // x < c and x > c for c > 0: below c, every float (negatives and -0 included) has smaller bits.
@@ -179,7 +189,8 @@ public:
         step_ = 1.0f / (seconds * rateHz);
         y_ = value;
     }
-    BT_ITCM float Process(float target) {
+    // always_inline: GCC's unit growth limit otherwise leaves it out of line in the engine's per-sample loop.
+    [[gnu::always_inline]] BT_ITCM float Process(float target) {
         if (SameBits(y_, target)) return y_;  // at rest: no float compares
         if (y_ < target) y_ = std::min(y_ + step_, target);
         else if (y_ > target) y_ = std::max(y_ - step_, target);
@@ -338,11 +349,11 @@ struct Glide {
     float t = 0.0f, e = 0.0f, v = 0.0f;  // target, x - target, rate
     [[gnu::noclone]] BT_ITCM float Process(float target, float a, float b, float maxRate, float eps) {
         if (SameBits(target, t) && IsZero(e) && IsZero(v)) return t;  // at rest: no float compares
-        if (target != t) {
+        if (!SameBits(target, t)) {
             e += t - target;
             t = target;
         }
-        if (e == 0.0f && v == 0.0f) return t;
+        if (IsZero(e) && IsZero(v)) return t;
         const float vT = Clamp(-e * a, -maxRate, maxRate);
         v += b * (vT - v);
         e += v;

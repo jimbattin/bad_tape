@@ -80,7 +80,7 @@ TEST(Routing, MiddleFeedsTheDelayMix) {
     r.Feed(in, y, 0, in.size());
     float early = 0.0f;
     for (size_t i = 0; i < Samples(0.25); ++i) early = std::max(early, std::fabs(y[i]));
-    EXPECT_LE(early, 1e-6f);  // only the delayed repeat reaches the Hall
+    EXPECT_LE(early, 1e-6f);  // only the delayed repeat reaches the reverb
     EXPECT_GT(Rms(y, Samples(0.35), Samples(0.6)), 1e-4);
 }
 
@@ -122,7 +122,7 @@ TEST(Routing, BypassIsInputPlusTailsThatDie) {
             r.e.SetParam(btparam::kDelayFeedback, 50.0f);
             r.e.SetParam(btparam::kDelayMix, 50.0f);
             r.e.SetParam(btparam::kReverbMix, 50.0f);
-            r.e.SetParam(btparam::kHallRtMid, 1.0f);
+            r.e.SetParam(btparam::kRmxDecay, 1.0f);
             std::vector<float> y(n);
             r.Feed(in, y, 0, engage);
             r.e.SetParam(btparam::kBypass, 1.0f);
@@ -271,7 +271,7 @@ TEST(Mix, EqualPowerAtCrossover) {
         const std::vector<float> in = Impulse(Samples(0.05), 0.5f);
         std::vector<float> y(in.size());
         r.Feed(in, y, 0, in.size());
-        EXPECT_NEAR(y[0], half, 1e-4f);  // the Hall's pre-delay keeps its wet out of sample 0
+        EXPECT_NEAR(y[0], half, 1e-4f);  // the middle algorithm's pre-delay keeps its wet out of sample 0
     }
 }
 

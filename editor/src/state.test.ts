@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NO_LINK } from "./link";
 import { BOARD, type ParamInfo } from "./protocol";
-import { initial, isOverridden, reducer, type State } from "./state";
+import { effectiveSaved, initial, isEdited, isOverridden, reducer, type State, shownCode } from "./state";
 import { toCode } from "./values";
 
 const knob: ParamInfo = {
@@ -75,7 +75,7 @@ describe("editor overrides of pedal controls", () => {
     expect(isOverridden(edited(s, plain.id, 12000), plain.id)).toBe(true);
   });
 
-  test("a parameter on a switch is marked, and reassigning the switch moves the mark", () => {
+  test("a parameter on a switch is marked; reassigning the switch drops the mark", () => {
     const eq: ParamInfo = { ...knob, id: 72, taper: 2, group: 5, name: "eq_enable", unit: "0 off, 1 on", max: 1 };
     const swInfo: ParamInfo = { ...assignInfo, id: 160, name: "sw1_assign" };
     const sw: ParamInfo = { ...swInfo, defCode: toCode(swInfo, eq.id) };
@@ -161,4 +161,58 @@ test("PRESET and PRESETS END fill the slot list, and losing the link clears it",
   const lost = reducer(s, { type: "link", snap: { ...linked, linked: false } });
   expect(lost.presets.size).toBe(0);
   expect(lost.presetsDone).toBe(false);
+});
+
+describe("local edits and power-up values", () => {
+  test("a local edit shows for 250 ms, then the pedal's value; a tick drops it", () => {
+    const e = edited(start(), knob.id, 12000);
+    expect(shownCode(e, knob.id, 249)).toBe(12000);
+    expect(shownCode(e, knob.id, 250)).toBe(8192);
+    expect(reducer(e, { type: "tick", now: 249 })).toBe(e);
+    expect(reducer(e, { type: "tick", now: 250 }).local.size).toBe(0);
+  });
+
+  test("a value is edited while it differs from the power-up value", () => {
+    const saved = (id: number, has: boolean, code: number) => ({ kind: "saved", id, has, code }) as const;
+    const s = start();
+    expect(isEdited(s, knob.id)).toBe(false);
+    const moved = value(s, knob.id, 9000, 0);
+    expect(isEdited(moved, knob.id)).toBe(true);
+    const kept = reducer(moved, { type: "msg", msg: saved(knob.id, true, 9000), now: 0 });
+    expect(isEdited(kept, knob.id)).toBe(false);
+    expect(effectiveSaved(kept, knob.id)).toBe(9000);
+    const cleared = reducer(kept, { type: "msg", msg: saved(knob.id, false, 1), now: 0 });
+    expect(effectiveSaved(cleared, knob.id)).toBe(8192);
+    expect(isEdited(cleared, knob.id)).toBe(true);
+  });
+});
+
+describe("status lines and the end of a dump", () => {
+  const log = (s: State, underruns: number) =>
+    reducer(s, {
+      type: "msg",
+      msg: { kind: "log", text: `load avg 523 max 610 permille underruns ${underruns} bypass off` },
+      now: 0,
+    });
+
+  test("a status line sets the load, and a growing dropout total flags one xrun", () => {
+    const first = log(start(), 2);
+    expect(first.load).toEqual({ avg: 523, max: 610, underruns: 2 });
+    expect(first.xrun).toBe(false);
+    const grown = log(first, 3);
+    expect(grown.xrun).toBe(true);
+    expect(log(grown, 3).xrun).toBe(false);
+  });
+
+  test("DUMP END drops the ids past its count; a table with a gap is not dumped", () => {
+    const s = reducer(start(), { type: "msg", msg: { kind: "dumpEnd", count: 31 }, now: 0 });
+    expect(s.params[108]).toBeUndefined();
+    expect(s.current.has(108)).toBe(false);
+    expect(s.current.has(30)).toBe(true);
+    expect(s.dumped).toBe(false);
+  });
+
+  test("SAVED END completes the saved values", () => {
+    expect(reducer(start(), { type: "msg", msg: { kind: "savedEnd", count: 0 }, now: 0 }).savedDone).toBe(true);
+  });
 });

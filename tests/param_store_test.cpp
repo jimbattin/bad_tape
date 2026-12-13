@@ -10,10 +10,19 @@ namespace {
 
 constexpr uint8_t kMid = 1, kDown = 0;
 
+// The factory middle algorithm's (reverb_algo 1, SW3 middle; reverb_mid's default, the RMX) Space, decay and size.
+constexpr uint8_t kMidSpace = kRmxSpace, kMidDecay = kRmxDecay, kMidSize = kRmxSize;
+// The link from the middle Space to target (a compile error when there is none).
+constexpr const Link& MidLink(uint8_t target) {
+    size_t i = 0;
+    while (kLinks[i].source != kMidSpace || kLinks[i].target != target) ++i;
+    return kLinks[i];
+}
+
 struct Rig {
     Store s;
     float knobs[kControls] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};  // knobs 1-6, then the pedal (kPedalControl)
-    uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};  // forward, tape, hall
+    uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};  // forward, tape, the middle algorithm
     bool shift = false;
     Rig() {
         s.Init(true, btctl::SwitchLayout::kThreeWay);
@@ -65,20 +74,20 @@ TEST(Store, SwitchChangeOverridesMidiUnchangedKeepsIt) {
 
 TEST(Store, ReverbAlgoRetargetsKnob3) {
     Rig r;
-    const float hall = r.s.Value(kHallSpace), rt = r.s.Value(kHallRtMid);
+    const float mid = r.s.Value(kMidSpace), rt = r.s.Value(kMidDecay);
     r.toggles[2] = kDown;  // plate
     r.knobs[2] = 0.9f;
     r.Update();
     EXPECT_FLOAT_EQ(r.s.Value(kPlateSpace), 90.0f);
     EXPECT_EQ(r.s.Value(kPlateMidDecay), LinkValue({kPlateSpace, kPlateMidDecay, ""}, 90.0f));
-    EXPECT_EQ(r.s.Value(kHallSpace), hall);
-    EXPECT_EQ(r.s.Value(kHallRtMid), rt);
+    EXPECT_EQ(r.s.Value(kMidSpace), mid);
+    EXPECT_EQ(r.s.Value(kMidDecay), rt);
 }
 
 TEST(Store, HeldKnob3ParameterSurvivesActivation) {
-    Rig r;  // hall active
+    Rig r;  // the middle algorithm active
     r.s.SetFromMidi(kPlateSpace, 70.0f, r.knobs);
-    r.knobs[2] = 0.8f;  // moves knob 3 while hall is active: hall follows, plate stays held
+    r.knobs[2] = 0.8f;  // moves knob 3 while the middle algorithm is active: it follows, plate stays held
     r.Update();
     EXPECT_EQ(r.s.Value(kPlateSpace), 70.0f);
     r.toggles[2] = kDown;  // activate plate: re-anchored at 0.8
@@ -101,16 +110,55 @@ TEST(Store, BypassToggles) {
     EXPECT_EQ(r.s.Value(kBypass), 0.0f);
 }
 
-TEST(Store, Knob3DrivesHallSpaceTargets) {
-    Rig r;  // hall active
+TEST(Store, Knob3DrivesMidSpaceTargets) {
+    Rig r;  // the middle algorithm active
     r.knobs[2] = 0.8f;
     r.Update();
-    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kMidSpace), 80.0f);
     for (const Link& l : kLinks) {
-        if (l.source == kHallSpace) {
+        if (l.source == kMidSpace) {
             EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 80.0f)) << kParams[l.target].name;
         }
     }
+}
+
+// reverb_mid moves knob 3 from the RMX's Space to the Hall's; the RMX's keeps its value.
+TEST(Store, Knob3FollowsReverbMid) {
+    Rig r;
+    r.knobs[2] = 0.8f;
+    r.Update();
+    r.s.SetFromMidi(kReverbMid, 1.0f, r.knobs);
+    r.Update();
+    EXPECT_EQ(r.s.SlotParam(2), kHallSpace);
+    r.knobs[2] = 0.3f;
+    r.Update();
+    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 30.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kRmxSpace), 80.0f);
+    for (const Link& l : kLinks) {
+        if (l.source == kHallSpace) {
+            EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 30.0f)) << kParams[l.target].name;
+        }
+    }
+}
+
+// reverb_mid 2: knob 3 drives Massive's Space, and through its link massive_decay.
+TEST(Store, Knob3FollowsReverbMidToMassive) {
+    Rig r;
+    r.knobs[2] = 0.8f;
+    r.Update();
+    r.s.SetFromMidi(kReverbMid, 2.0f, r.knobs);
+    r.Update();
+    EXPECT_EQ(r.s.SlotParam(2), kMassiveSpace);
+    r.knobs[2] = 0.3f;
+    r.Update();
+    EXPECT_FLOAT_EQ(r.s.Value(kMassiveSpace), 30.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kRmxSpace), 80.0f);
+    for (const Link& l : kLinks) {
+        if (l.source == kMassiveSpace) {
+            EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 30.0f)) << kParams[l.target].name;
+        }
+    }
+    EXPECT_FLOAT_EQ(r.s.Value(kMassiveDecay), -16.0f);
 }
 
 TEST(Store, Knob3DrivesPlateAndCanyonSpaceTargets) {
@@ -137,16 +185,31 @@ TEST(Store, Knob3DrivesPlateAndCanyonSpaceTargets) {
     }
 }
 
+TEST(Store, Knob3DrivesFlangeSpaceWhenUpIsFlange) {
+    Rig r;
+    r.s.SetFromMidi(kReverbUp, 1.0f, r.knobs);
+    r.toggles[2] = 2;  // up: the Space Flange
+    r.knobs[2] = 0.3f;
+    r.Update();
+    EXPECT_FLOAT_EQ(r.s.Value(kFlangeSpace), 30.0f);
+    for (const Link& l : kLinks) {
+        if (l.source == kFlangeSpace) {
+            EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 30.0f)) << kParams[l.target].name;
+        }
+    }
+    EXPECT_FLOAT_EQ(r.s.Value(kCanyonSpace), 50.0f);
+}
+
 TEST(Store, MidiTargetHeldUntilSourceMovesPastPickup) {
     Rig r;  // knob 3 at 0.5
-    r.s.SetFromMidi(kHallRtMid, 7.0f, r.knobs);
+    r.s.SetFromMidi(kMidDecay, 7.0f, r.knobs);
     r.knobs[2] = 0.529f;
     r.Update();
-    EXPECT_EQ(r.s.Value(kHallRtMid), 7.0f);  // held
-    EXPECT_EQ(r.s.Value(kHallSize), LinkValue(kLinks[1], r.s.Value(kHallSpace)));  // the others follow
+    EXPECT_EQ(r.s.Value(kMidDecay), 7.0f);  // held
+    EXPECT_EQ(r.s.Value(kMidSize), LinkValue(MidLink(kMidSize), r.s.Value(kMidSpace)));  // the others follow
     r.knobs[2] = 0.531f;
     r.Update();
-    EXPECT_EQ(r.s.Value(kHallRtMid), LinkValue(kLinks[0], r.s.Value(kHallSpace)));  // taken back
+    EXPECT_EQ(r.s.Value(kMidDecay), LinkValue(MidLink(kMidDecay), r.s.Value(kMidSpace)));  // taken back
 }
 
 TEST(Store, MidiSourceWriteRelinksAndLaterTargetWriteWins) {
@@ -164,19 +227,19 @@ TEST(Store, MidiSourceWriteRelinksAndLaterTargetWriteWins) {
 TEST(Store, SavedLinkTargetHoldsUntilKnob3MovesPastPickup) {
     Store s;
     s.Init(true, btctl::SwitchLayout::kThreeWay);
-    s.Load(kHallRtMid, 7.0f);
+    s.Load(kMidDecay, 7.0f);
     s.Load(kHallPredelay, 100.0f);
     float knobs[kControls] = {0.5f, 0.5f, 0.8f, 0.5f, 0.5f, 0.5f, 0.5f};
-    const uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};  // hall
+    const uint8_t toggles[kSwitches] = {2, kMid, kMid, kMid};  // the middle algorithm
     s.Update(knobs, toggles, false);  // anchors at the knob position this first Update reads
-    EXPECT_EQ(s.Value(kHallRtMid), 7.0f);
-    EXPECT_EQ(s.Value(kHallSize), LinkValue(kLinks[1], s.Value(kHallSpace)));  // an unsaved target follows
+    EXPECT_EQ(s.Value(kMidDecay), 7.0f);
+    EXPECT_EQ(s.Value(kMidSize), LinkValue(MidLink(kMidSize), s.Value(kMidSpace)));  // an unsaved target follows
     knobs[2] = 0.82f;
     s.Update(knobs, toggles, false);
-    EXPECT_EQ(s.Value(kHallRtMid), 7.0f);
+    EXPECT_EQ(s.Value(kMidDecay), 7.0f);
     knobs[2] = 0.84f;
     s.Update(knobs, toggles, false);
-    EXPECT_EQ(s.Value(kHallRtMid), LinkValue(kLinks[0], s.Value(kHallSpace)));
+    EXPECT_EQ(s.Value(kMidDecay), LinkValue(MidLink(kMidDecay), s.Value(kMidSpace)));
     EXPECT_EQ(s.Value(kHallPredelay), 100.0f);  // a parameter on no slot and no link keeps its saved value
 }
 
@@ -291,40 +354,40 @@ TEST(Store, DuplicatePrimariesLastMovedWins) {
 
 TEST(Store, LinkTargetOnSlotIsNotWrittenByMacro) {
     Rig r;
-    r.s.SetFromMidi(kKnob5Secondary, kHallRtMid, r.knobs);
+    r.s.SetFromMidi(kKnob5Secondary, kMidDecay, r.knobs);
     r.Update();
     r.shift = true;
     r.Update();
     r.knobs[4] = 0.8f;
     r.Update();
-    const float rt = r.s.Value(kHallRtMid);
-    EXPECT_FLOAT_EQ(rt, FromNorm(kParams[kHallRtMid], 0.8f));
+    const float rt = r.s.Value(kMidDecay);
+    EXPECT_FLOAT_EQ(rt, FromNorm(kParams[kMidDecay], 0.8f));
     r.shift = false;
     r.Update();
     r.knobs[2] = 0.8f;
     r.Update();
-    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
-    EXPECT_EQ(r.s.Value(kHallRtMid), rt);
-    EXPECT_EQ(r.s.Value(kHallSize), LinkValue(kLinks[1], 80.0f));
+    EXPECT_FLOAT_EQ(r.s.Value(kMidSpace), 80.0f);
+    EXPECT_EQ(r.s.Value(kMidDecay), rt);
+    EXPECT_EQ(r.s.Value(kMidSize), LinkValue(MidLink(kMidSize), 80.0f));
 }
 
 TEST(Store, SpaceOnAnotherKnobFollowsSw3) {
     Rig r;
-    r.s.SetFromMidi(kKnob1Primary, kHallSpace, r.knobs);
+    r.s.SetFromMidi(kKnob1Primary, kHallSpace, r.knobs);  // any Space id: the active algorithm's
     r.s.SetFromMidi(kKnob3Primary, kNoParam, r.knobs);
     r.Update();
     r.knobs[0] = 0.8f;
     r.Update();
-    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kMidSpace), 80.0f);
     r.knobs[2] = 0.1f;  // knob 3 drives nothing now
     r.Update();
-    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kMidSpace), 80.0f);
     r.toggles[2] = kDown;  // plate
     r.Update();
     r.knobs[0] = 0.3f;
     r.Update();
     EXPECT_FLOAT_EQ(r.s.Value(kPlateSpace), 30.0f);
-    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kMidSpace), 80.0f);
 }
 
 TEST(Store, NoneAssignmentDoesNothing) {
@@ -616,7 +679,7 @@ TEST(Store, TerrariumFactorySwitches) {
     s.Update(knobs, toggles, false);
     EXPECT_EQ(s.Value(kDelayMode), 2.0f);   // forward
     EXPECT_EQ(s.Value(kDelayType), 2.0f);   // digital
-    EXPECT_EQ(s.Value(kReverbAlgo), 1.0f);  // SW4 up: Hall
+    EXPECT_EQ(s.Value(kReverbAlgo), 1.0f);  // SW4 up: the middle algorithm
     EXPECT_EQ(s.SwitchParam(3), kReverbAlgo);
     toggles[3] = kDown;
     s.Update(knobs, toggles, false);

@@ -1,13 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  importPlan,
-  parsePresetFile,
-  presetFile,
-  presetFileName,
-  presetLabel,
-  presetNameError,
-  presetStatusText,
-} from "./presets";
+import { importPlan, parsePresetFile, presetFile, presetFileName, presetLabel, presetStatusText } from "./presets";
 import { presetSave } from "./protocol";
 import { SMALL_PRESET_BODY } from "./testing/presetData";
 
@@ -75,20 +67,12 @@ test("preset file names", () => {
   expect(presetFileName(3, "Big Room/Hall ☃")).toBe("bad-tape-preset-3-Big-Room-Hall.syx");
   expect(presetFileName(3, "Écho")).toBe("bad-tape-preset-3-Écho.syx");
   expect(presetFileName(3, "")).toBe("bad-tape-preset-3.syx");
-  expect(presetFileName(null, "")).toBe("bad-tape-presets.syx");
-});
-
-test("names: 24 code points at most, no control characters", () => {
-  expect(presetNameError("☃".repeat(24))).toBeNull();
-  expect(presetNameError("☃".repeat(25))).toBe("24 characters at most");
-  expect(presetNameError("a\nb")).toBe("No control characters");
-  expect(presetNameError("")).toBeNull();
 });
 
 test("an empty name shows as Preset N", () => {
-  expect(presetLabel(4, { status: 1, version: 1, name: "" })).toBe("Preset 4");
+  expect(presetLabel(4, { name: "" })).toBe("Preset 4");
   expect(presetLabel(4, undefined)).toBe("Preset 4");
-  expect(presetLabel(4, { status: 1, version: 1, name: "Lead" })).toBe("Lead");
+  expect(presetLabel(4, { name: "Lead" })).toBe("Lead");
 });
 
 test("status texts", () => {

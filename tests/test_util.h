@@ -1,13 +1,14 @@
 // Helpers shared by the test files: sample counts, test signals, levels, a click measure, a normalised correlation, a
-// tone's amplitude, an engine rig with the engine render and the delay rig built on it, the color scopes' loop probe, a
-// rig running one reverb algorithm on its own zeroed pool, an RT60 measure and the checks every reverb algorithm
-// meets.
+// tone's amplitude, peak and onset measures, bit-identity, an engine rig with the engine render and the delay rig built
+// on it, the color scopes' loop probe, a rig running one reverb algorithm on its own zeroed pool with its Space macro,
+// an RT60 measure and the checks every reverb algorithm meets.
 #pragma once
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <random>
 #include <vector>
 
@@ -52,6 +53,12 @@ template <class R> struct ReverbRig {
     }
 };
 
+// Every target of the Space macro source at its law's value for n (%), as the store writes them.
+template <class R> void SetSpace(ReverbRig<R>& r, uint8_t source, float n) {
+    for (const btparam::Link& l : btparam::kLinks)
+        if (l.source == source) r.Set(l.target, btparam::LinkValue(l, n));
+}
+
 inline size_t Samples(double s, float fs = kFs) { return size_t(std::lround(s * fs)); }
 
 inline std::vector<float> Noise(size_t n, float amp, unsigned seed) {
@@ -85,6 +92,27 @@ inline float MaxAbsDiff(const std::vector<float>& a, const std::vector<float>& b
     float m = 0.0f;
     for (size_t i = from; i < to; ++i) m = std::max(m, std::fabs(a[i] - b[i]));
     return m;
+}
+
+// The peak |y| over [from, to).
+inline float MaxAbs(const std::vector<float>& y, size_t from, size_t to) {
+    float m = 0.0f;
+    for (size_t i = from; i < to; ++i) m = std::max(m, std::fabs(y[i]));
+    return m;
+}
+
+// a and b the same size and bit-identical over [from, to) (to 0: the end).
+inline bool BitIdentical(const std::vector<float>& a, const std::vector<float>& b, size_t from = 0, size_t to = 0) {
+    if (a.size() != b.size()) return false;
+    if (to == 0) to = a.size();
+    return std::memcmp(a.data() + from, b.data() + from, (to - from) * sizeof(float)) == 0;
+}
+
+// The first index with |y| above floor (y.size() if none).
+inline size_t Onset(const std::vector<float>& y, float floor = 0.0f) {
+    size_t i = 0;
+    while (i < y.size() && std::fabs(y[i]) <= floor) ++i;
+    return i;
 }
 
 // The largest second difference from sample `from` on: a step or kink shows up here far above a smooth signal's level.
@@ -265,17 +293,18 @@ inline size_t EnvelopePeak(const std::vector<float>& y, float fs = kFs) {
     return best;
 }
 
-// Every 2^8 min/max corner of the eight loop parameters ids: finite, bounded, and decaying. The decay is measured on
-// the L and R energy, not the fold: the tank's energy never grows, but at the slowest corners (the Hall's RT x BASS
-// MULT 80 s in a 1 m room) the fold's L/R phase relation drifts by about 1 dB while the tank barely decays.
-template <class R> void ExpectDecayStableAtCorners(const uint8_t (&ids)[8]) {
+// Every 2^N min/max corner of the N loop parameters ids: finite, bounded (peaks at most maxPeak on a 0.5 noise
+// burst), and decaying. The decay is measured on the L and R energy, not the fold: the tank's energy never grows, but
+// at the slowest corners (the Hall's RT x BASS MULT 80 s in a 1 m room) the fold's L/R phase relation drifts by about
+// 1 dB while the tank barely decays.
+template <class R, size_t N> void ExpectDecayStableAtCorners(const uint8_t (&ids)[N], float maxPeak = 4.0f) {
     using btparam::kParams;
     std::vector<float> in = Noise(Samples(3.0, kReverbFs), 0.5f, 7);
     std::fill(in.begin() + Samples(0.05, kReverbFs), in.end(), 0.0f);
-    for (unsigned corner = 0; corner < 256; ++corner) {
+    for (unsigned corner = 0; corner < (1u << N); ++corner) {
         SCOPED_TRACE(corner);
         ReverbRig<R> r;
-        for (int b = 0; b < 8; ++b) r.Set(ids[b], (corner >> b) & 1 ? kParams[ids[b]].max : kParams[ids[b]].min);
+        for (size_t b = 0; b < N; ++b) r.Set(ids[b], (corner >> b) & 1 ? kParams[ids[b]].max : kParams[ids[b]].min);
         std::vector<float> l, rr, e(in.size());
         r.Render(in, l, rr);
         float peak = 0.0f;
@@ -287,7 +316,7 @@ template <class R> void ExpectDecayStableAtCorners(const uint8_t (&ids)[8]) {
             e[i] = std::sqrt(0.5f * (l[i] * l[i] + rr[i] * rr[i]));
         }
         EXPECT_EQ(bad, 0u);
-        EXPECT_LE(peak, 4.0f);
+        EXPECT_LE(peak, maxPeak);
         EXPECT_LE(Rms(e, Samples(2.5, kReverbFs), Samples(3.0, kReverbFs)),
                   Rms(e, Samples(0.5, kReverbFs), Samples(1.0, kReverbFs)) + 1e-9);
     }

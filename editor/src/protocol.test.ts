@@ -156,3 +156,30 @@ test("PRESET DATA (the vector link_test.cpp frames)", () => {
   expect(parseMessage(frame(0x1b, 0x05, 0x01, 0x00))).toBeNull(); // a stored preset's body too short
   expect(parseMessage(frame(0x1b, 0x05, 0x04))).toBeNull(); // status above 3
 });
+
+test("PARAM: a control, group or taper byte out of range, bounds that are no numbers or too few fields are refused", () => {
+  const param = (taper: number, control: number, group: number, fields: string) =>
+    frame(0x14, 0x00, 0x04, taper, control, 0x00, group, 0x40, 0x00, 0x40, 0x00, ...text(fields));
+  expect(parseMessage(param(0, 0, 1, "delay_mix|%|0|100"))).toEqual({
+    kind: "param",
+    info: { id: 4, taper: 0, control: 0, group: 1, defCode: 8192, name: "delay_mix", unit: "%", min: 0, max: 100 },
+    code: 8192,
+  });
+  expect(parseMessage(param(4, 0, 1, "delay_mix|%|0|100"))).toBeNull();
+  expect(parseMessage(param(0, 6, 1, "delay_mix|%|0|100"))).toBeNull();
+  expect(parseMessage(param(0, 0, 10, "delay_mix|%|0|100"))).toEqual({
+    kind: "param",
+    info: { id: 4, taper: 0, control: 0, group: 10, defCode: 8192, name: "delay_mix", unit: "%", min: 0, max: 100 },
+    code: 8192,
+  });
+  expect(parseMessage(param(0, 0, 11, "delay_mix|%|0|100"))).toBeNull();
+  expect(parseMessage(param(0, 0, 1, "delay_mix|%|x|100"))).toBeNull();
+  expect(parseMessage(param(0, 0, 1, "delay_mix|0|100"))).toBeNull();
+});
+
+test("VALUE needs four bytes, a PRESET name's byte pairs stay within 0xFF, LOG is its text", () => {
+  expect(parseMessage(frame(0x13, 0x00, 0x04, 0x40))).toBeNull();
+  expect(parseMessage(frame(0x13, 0x00, 0x04, 0x40, 0x00))).toEqual({ kind: "value", id: 4, code: 8192 });
+  expect(parseMessage(frame(0x19, 0x01, 0x01, 0x00, 0x01, 0x02, 0x00))).toBeNull(); // the pair 0x100
+  expect(parseMessage(frame(0x12, ...text("hello")))).toEqual({ kind: "log", text: "hello" });
+});

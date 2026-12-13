@@ -11,6 +11,7 @@
 // and FromCode rounds back to the integer.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -28,7 +29,8 @@ enum class Taper : uint8_t { kLinear = 0, kLog = 1, kEnum = 2, kAudio = 3 };
 // IsAssignable; nothing reads it to wire a control.
 enum class Control : uint8_t { kNone = 0, kSw1 = 1, kSw2 = 2, kSw3 = 3, kFs1 = 4, kFs2 = 5 };
 enum class Group : uint8_t {
-    kGlobal = 0, kDelay = 1, kHall = 2, kPlate = 3, kCanyon = 4, kEq = 5, kKnobs = 6, kMidi = 7
+    kGlobal = 0, kDelay = 1, kHall = 2, kPlate = 3, kCanyon = 4, kEq = 5, kKnobs = 6, kMidi = 7, kRmx = 8, kFlange = 9,
+    kMassive = 10
 };
 
 struct ParamDef {
@@ -80,6 +82,17 @@ enum ParamId : uint8_t {
     kDelayCrushGlitchMaxColor, kDelayCrushGlitchRamp, kDelayCrushGlitchSync, kDelayCrushGlitchBeats,
     kDelayCrushGlitchLength,
     kDelayTapeHeads, kDelayTapeSpacing, kDelayTapeRepeatHeads, kDelayTapeBinsonMode,
+    kRmxDecay, kRmxPredelay, kRmxHi, kRmxLo, kRmxSize, kRmxGrit, kRmxSpace, kRmxGate,
+    kReverbMid,
+    kFlangeFeedback, kFlangeMasterDelay, kFlangeMasterRate, kFlangeMasterDepth, kFlangeGlideRate, kFlangeDelayGliding,
+    kFlangeMix, kFlangeInTrim, kFlangeOutTrim,
+    kFlangeDelay1, kFlangeDelay2, kFlangeDelay3, kFlangeDelay4, kFlangeDelay5, kFlangeDelay6,
+    kFlangeRate1, kFlangeRate2, kFlangeRate3, kFlangeRate4, kFlangeRate5, kFlangeRate6,
+    kFlangeDepth1, kFlangeDepth2, kFlangeDepth3, kFlangeDepth4, kFlangeDepth5, kFlangeDepth6,
+    kFlangeSpace, kFlangeGate, kReverbUp,
+    kMassiveDecay, kMassivePredelay, kMassiveHfDamping, kMassiveHfBandwidth, kMassiveDetune,
+    kMassiveLevelA, kMassiveLevelB, kMassiveLevelC, kMassiveLevelD, kMassiveSpace, kMassiveGate,
+    kReverbDown,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -91,7 +104,8 @@ constexpr Taper L = Taper::kLinear, G = Taper::kLog, E = Taper::kEnum, A = Taper
 constexpr Control N_ = Control::kNone, S1 = Control::kSw1, S2 = Control::kSw2, S3 = Control::kSw3, F1 = Control::kFs1,
                   F2 = Control::kFs2;
 constexpr Group Gl = Group::kGlobal, De = Group::kDelay, Ha = Group::kHall, Pl = Group::kPlate, Ca = Group::kCanyon,
-                Eq = Group::kEq, Kn = Group::kKnobs, Mi = Group::kMidi;
+                Eq = Group::kEq, Kn = Group::kKnobs, Mi = Group::kMidi, Rx = Group::kRmx, Fl = Group::kFlange,
+                Ms = Group::kMassive;
 
 // clang-format off
 inline constexpr ParamDef kParams[] = {
@@ -100,7 +114,9 @@ inline constexpr ParamDef kParams[] = {
     {kDelayMode,            "delay_mode",             "0 reverse, 1 off, 2 forward", 0, 2, 2, E, 0, S1, 22, De},
     // The reverb's input (btctl::Routing), no factory control; the default is the delay mix.
     {kRouting,              "routing",                "0 wet, 1 mix, 2 dry", 0, 2,  1,      E, 0,  N_, 0,  Gl},
-    {kReverbAlgo,           "reverb_algo",            "0 plate, 1 hall, 2 canyon", 0, 2, 1, E, 0,  S3, 24, Gl},
+    // The running reverb (btctl::Algo): the position whose algorithm runs, reverb_down's, reverb_mid's or reverb_up's
+    // (later in the table).
+    {kReverbAlgo,           "reverb_algo",            "0 down, 1 middle, 2 up", 0, 2, 1, E, 0, S3, 24, Gl},
     {kDelayMix,             "delay_mix",              "%",             0,    100,   50,     L, 20, N_, 14, De},
     {kReverbMix,            "reverb_mix",             "%",             0,    100,   65,     L, 20, N_, 15, Gl},
     {kDelayTime,            "delay_time",             "ms",            10,   2000,  350,    A, 0,  N_, 17, De},
@@ -129,16 +145,18 @@ inline constexpr ParamDef kParams[] = {
     {kHallWander,           "hall_wander",            "%",             0,    100,   40,     L, 20, N_, 0,  Ha},
     {kHallOutputShelf,      "hall_output_shelf",      "dB",            -12,  12,    0,      L, 20, N_, 0,  Ha},
 
-    {kPlateMidDecay,        "plate_mid_decay",        "s",             0.2f, 20,    1.8f,   G, 20, N_, 0,  Pl},
-    {kPlateLfDecay,         "plate_lf_decay",         "s",             0.2f, 20,    1.8f,   G, 20, N_, 0,  Pl},
-    {kPlateCrossover,       "plate_crossover",        "Hz",            100,  2000,  500,    G, 20, N_, 0,  Pl},
+    // The Plate (dsp/plate.h): the defaults are the reference unit's factory settings (MID and LF DECAY as its
+    // measured RT60, HF BANDWIDTH fitted to its wet spectrum, the rest as its slider positions; STOP aside).
+    {kPlateMidDecay,        "plate_mid_decay",        "s",             0.2f, 20,    2.4f,   G, 20, N_, 0,  Pl},
+    {kPlateLfDecay,         "plate_lf_decay",         "s",             0.2f, 20,    2.4f,   G, 20, N_, 0,  Pl},
+    {kPlateCrossover,       "plate_crossover",        "Hz",            100,  2000,  1430,   G, 20, N_, 0,  Pl},
     {kPlateTrebleDecay,     "plate_treble_decay",     "Hz",            1000, 16000, 16000,  G, 20, N_, 0,  Pl},
-    {kPlateHfBandwidth,     "plate_hf_bandwidth",     "Hz",            2000, 16000, 10000,  G, 20, N_, 0,  Pl},
-    {kPlatePredelay,        "plate_predelay",         "ms",            0,    200,   10,     L, 0,  N_, 0,  Pl},
-    {kPlateDiffusion,       "plate_diffusion",        "%",             0,    100,   80,     L, 20, N_, 0,  Pl},
-    {kPlateDefinition,      "plate_definition",       "%",             0,    100,   30,     L, 20, N_, 0,  Pl},
-    {kPlateDepth,           "plate_depth",            "%",             0,    100,   50,     L, 20, N_, 0,  Pl},
-    {kPlateChorus,          "plate_chorus",           "%",             0,    100,   30,     L, 20, N_, 0,  Pl},
+    {kPlateHfBandwidth,     "plate_hf_bandwidth",     "Hz",            2000, 16000, 12000,  G, 20, N_, 0,  Pl},
+    {kPlatePredelay,        "plate_predelay",         "ms",            0,    200,   0,      L, 0,  N_, 0,  Pl},
+    {kPlateDiffusion,       "plate_diffusion",        "%",             0,    100,   50,     L, 20, N_, 0,  Pl},
+    {kPlateDefinition,      "plate_definition",       "%",             0,    100,   0,      L, 20, N_, 0,  Pl},
+    {kPlateDepth,           "plate_depth",            "%",             0,    100,   40,     L, 20, N_, 0,  Pl},
+    {kPlateChorus,          "plate_chorus",           "%",             0,    100,   0,      L, 20, N_, 0,  Pl},
     {kPlateSize,            "plate_size",             "%",             0,    100,   70,     L, 0,  N_, 0,  Pl},
     {kPlateDecayOpt,        "plate_decay_opt",        "0 off, 1 on",   0,    1,     1,      E, 0,  N_, 0,  Pl},
     {kPlateStopDecay,       "plate_stop_decay",       "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Pl},
@@ -146,39 +164,41 @@ inline constexpr ParamDef kParams[] = {
     {kPlateMidStopDecay,    "plate_mid_stop_decay",   "s",             0.1f, 10,    0.5f,   G, 20, N_, 0,  Pl},
     {kPlateStopDelay,       "plate_stop_delay",       "ms",            0,    1000,  200,    L, 0,  N_, 0,  Pl},
 
-    {kCanyonFeedback,       "canyon_feedback",        "%",             0,    100,   95,     L, 20, N_, 0,  Ca},
+    // The Canyon (dsp/canyon.h): the defaults are the reference preset's front-panel values (but MIX, the trims and
+    // the glide).
+    {kCanyonFeedback,       "canyon_feedback",        "%",             0,    100,   94,     L, 20, N_, 0,  Ca},
     {kCanyonFeedbackInvert, "canyon_feedback_invert", "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ca},
-    {kCanyonMasterDelay,    "canyon_master_delay",    "%",             0,    100,   75,     L, 0,  N_, 0,  Ca},
-    {kCanyonMasterRate,     "canyon_master_rate",     "%",             0,    100,   15,     L, 20, N_, 0,  Ca},
-    {kCanyonMasterDepth,    "canyon_master_depth",    "%",             0,    100,   50,     L, 20, N_, 0,  Ca},
+    {kCanyonMasterDelay,    "canyon_master_delay",    "%",             0,    100,   72,     L, 0,  N_, 0,  Ca},
+    {kCanyonMasterRate,     "canyon_master_rate",     "%",             0,    100,   8,      L, 20, N_, 0,  Ca},
+    {kCanyonMasterDepth,    "canyon_master_depth",    "%",             0,    100,   2,      L, 20, N_, 0,  Ca},
     {kCanyonGlideRate,      "canyon_glide_rate",      "%",             0,    100,   20,     L, 0,  N_, 0,  Ca},
     {kCanyonDelayGliding,   "canyon_delay_gliding",   "0 off, 1 on",   0,    1,     1,      E, 0,  N_, 0,  Ca},
     {kCanyonMix,            "canyon_mix",             "%",             0,    100,   100,    L, 20, N_, 0,  Ca},
     {kCanyonInTrim,         "canyon_in_trim",         "dB",            -24,  24,    0,      L, 20, N_, 0,  Ca},
     {kCanyonOutTrim,        "canyon_out_trim",        "dB",            -24,  24,    0,      L, 20, N_, 0,  Ca},
-    {kCanyonDelay1,         "canyon_delay_1",         "ms",            0,    200,   40,     L, 0,  N_, 0,  Ca},
-    {kCanyonDelay2,         "canyon_delay_2",         "ms",            0,    200,   55,     L, 0,  N_, 0,  Ca},
-    {kCanyonDelay3,         "canyon_delay_3",         "ms",            0,    200,   70,     L, 0,  N_, 0,  Ca},
-    {kCanyonDelay4,         "canyon_delay_4",         "ms",            0,    200,   95,     L, 0,  N_, 0,  Ca},
-    {kCanyonDelay5,         "canyon_delay_5",         "ms",            0,    200,   130,    L, 0,  N_, 0,  Ca},
-    {kCanyonDelay6,         "canyon_delay_6",         "ms",            0,    200,   170,    L, 0,  N_, 0,  Ca},
+    {kCanyonDelay1,         "canyon_delay_1",         "ms",            0,    200,   56,     L, 0,  N_, 0,  Ca},
+    {kCanyonDelay2,         "canyon_delay_2",         "ms",            0,    200,   37,     L, 0,  N_, 0,  Ca},
+    {kCanyonDelay3,         "canyon_delay_3",         "ms",            0,    200,   17,     L, 0,  N_, 0,  Ca},
+    {kCanyonDelay4,         "canyon_delay_4",         "ms",            0,    200,   63,     L, 0,  N_, 0,  Ca},
+    {kCanyonDelay5,         "canyon_delay_5",         "ms",            0,    200,   173,    L, 0,  N_, 0,  Ca},
+    {kCanyonDelay6,         "canyon_delay_6",         "ms",            0,    200,   191,    L, 0,  N_, 0,  Ca},
     {kCanyonRate1,          "canyon_rate_1",          "",              0,    100,   6,      L, 20, N_, 0,  Ca},
     {kCanyonRate2,          "canyon_rate_2",          "",              0,    100,   8,      L, 20, N_, 0,  Ca},
-    {kCanyonRate3,          "canyon_rate_3",          "",              0,    100,   10,     L, 20, N_, 0,  Ca},
-    {kCanyonRate4,          "canyon_rate_4",          "",              0,    100,   12,     L, 20, N_, 0,  Ca},
-    {kCanyonRate5,          "canyon_rate_5",          "",              0,    100,   14,     L, 20, N_, 0,  Ca},
-    {kCanyonRate6,          "canyon_rate_6",          "",              0,    100,   16,     L, 20, N_, 0,  Ca},
-    {kCanyonDepth1,         "canyon_depth_1",         "ms",            0,    40,    5,      L, 20, N_, 0,  Ca},
-    {kCanyonDepth2,         "canyon_depth_2",         "ms",            0,    40,    6,      L, 20, N_, 0,  Ca},
-    {kCanyonDepth3,         "canyon_depth_3",         "ms",            0,    40,    7,      L, 20, N_, 0,  Ca},
-    {kCanyonDepth4,         "canyon_depth_4",         "ms",            0,    40,    8,      L, 20, N_, 0,  Ca},
-    {kCanyonDepth5,         "canyon_depth_5",         "ms",            0,    40,    9,      L, 20, N_, 0,  Ca},
+    {kCanyonRate3,          "canyon_rate_3",          "",              0,    100,   18,     L, 20, N_, 0,  Ca},
+    {kCanyonRate4,          "canyon_rate_4",          "",              0,    100,   7,      L, 20, N_, 0,  Ca},
+    {kCanyonRate5,          "canyon_rate_5",          "",              0,    100,   6,      L, 20, N_, 0,  Ca},
+    {kCanyonRate6,          "canyon_rate_6",          "",              0,    100,   10,     L, 20, N_, 0,  Ca},
+    {kCanyonDepth1,         "canyon_depth_1",         "ms",            0,    40,    19,     L, 20, N_, 0,  Ca},
+    {kCanyonDepth2,         "canyon_depth_2",         "ms",            0,    40,    21,     L, 20, N_, 0,  Ca},
+    {kCanyonDepth3,         "canyon_depth_3",         "ms",            0,    40,    22,     L, 20, N_, 0,  Ca},
+    {kCanyonDepth4,         "canyon_depth_4",         "ms",            0,    40,    20,     L, 20, N_, 0,  Ca},
+    {kCanyonDepth5,         "canyon_depth_5",         "ms",            0,    40,    8,      L, 20, N_, 0,  Ca},
     {kCanyonDepth6,         "canyon_depth_6",         "ms",            0,    40,    10,     L, 20, N_, 0,  Ca},
 
     // The EQ (dsp/eq.h, docs/EQ.md): a five-band parametric (low shelf, three bells, high shelf), MIDI and editor only,
     // off by default. eq_position puts it before the delay (pre: it feeds the delay, both dry paths and the reverb) or
     // after the reverb mix (post). Frequencies are each section's centre (bells) or half-gain frequency (shelves).
-    // The third bell is at the end of the table.
+    // The third bell's rows (eq_mid_gain_3 ...) come later: their ids were appended.
     {kEqEnable,             "eq_enable",              "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Eq},
     {kEqPosition,           "eq_position",            "0 pre, 1 post", 0,    1,     0,      E, 0,  N_, 0,  Eq},
     {kEqLowGain,            "eq_low_gain",            "dB",            -12,  12,    0,      L, 20, N_, 0,  Eq},
@@ -210,11 +230,13 @@ inline constexpr ParamDef kParams[] = {
     {kDelayTapeHiss,        "delay_tape_hiss",        "dBFS RMS",      -90,  -40,   -60,    L, 20, N_, 0,  De},
     {kDelayTapeDropouts,    "delay_tape_dropouts",    "per minute",    0,    30,    6,      L, 0,  N_, 0,  De},
 
-    // Space on the Hall (knob 3 by default): a macro (the 480L's linked REV mode) that writes hall_rt_mid, hall_size,
-    // hall_shape and hall_spread along LinkValue() (Links, below); the DSP itself ignores it.
-    {kHallSpace,            "hall_space",             "%",             0,    100,   50,     L, 0,  N_, 16, Ha},
-    // Space on the Plate and the Canyon: macros like hall_space, writing their algorithm's size, decay and spread
-    // along LinkValue() (Links, below); the DSP ignores them too.
+    // Space on the Hall: a macro (a linked reverb mode) that writes hall_rt_mid, hall_size, hall_shape and
+    // hall_spread along LinkValue() (Links, below); the DSP itself ignores it.
+    {kHallSpace,            "hall_space",             "%",             0,    100,   50,     L, 0,  N_, 0,  Ha},
+    // Space on the Plate and the Canyon (and rmx_space, flange_space and massive_space, with their algorithms' rows):
+    // macros like hall_space, writing their algorithm's size, decay and spread along LinkValue() (Links, below); the
+    // DSP ignores them too. Each position's Space CC is its default algorithm's: CC 20 drives the down algorithm's
+    // Space, CC 16 (rmx_space's) the middle's, CC 21 the up's (FindByCc).
     {kPlateSpace,           "plate_space",            "%",             0,    100,   50,     L, 0,  N_, 20, Pl},
     {kCanyonSpace,          "canyon_space",           "%",             0,    100,   50,     L, 0,  N_, 21, Ca},
 
@@ -239,7 +261,7 @@ inline constexpr ParamDef kParams[] = {
 
     // The knob slots (param_store.h): what knob N drives without FS2 (primary) and with FS2 held (secondary). An
     // assignment holds a parameter id; kNoParam (255) or any id that is not assignable (IsAssignable) means none, and
-    // any of the three *_space ids means the active algorithm's Space. Factory secondaries: knob 4 (delay time) drives
+    // any of the six *_space ids means the active algorithm's Space. Factory secondaries: knob 4 (delay time) drives
     // the sound-on-sound length with FS2 held; the others none.
     {kKnob1Primary,         "knob_1_primary",         "param id (255 = none)", 0, kNoParam, kDelayMix,      E, 0, N_, 0, Kn},
     {kKnob2Primary,         "knob_2_primary",         "param id (255 = none)", 0, kNoParam, kReverbMix,     E, 0, N_, 0, Kn},
@@ -319,8 +341,8 @@ inline constexpr ParamDef kParams[] = {
     // reverb_gate_threshold, stays open reverb_gate_hold after the input last did (until it falls 3 dB below the
     // threshold), then closes to silence over reverb_gate_release. reverb_gate_sync 1-32 replaces the hold with that
     // many sixteenths of the MIDI clock's beat (USB or MIDI IN; the last measured tempo is kept when the clock stops;
-    // the ms hold until a clock has been measured). One switch per algorithm (reverb_algo's applies); the rest is
-    // shared.
+    // the ms hold until a clock has been measured). One switch per algorithm (reverb_algo's applies; rmx_gate,
+    // flange_gate and massive_gate sit with their algorithms' rows); the rest is shared.
     {kPlateGate,            "plate_gate",             "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Pl},
     {kHallGate,             "hall_gate",              "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ha},
     {kCanyonGate,           "canyon_gate",            "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Ca},
@@ -340,8 +362,8 @@ inline constexpr ParamDef kParams[] = {
     // reverb_algo, shared with SW3 (Store: switches on one parameter combine).
     {kSw4Assign,            "sw4_assign",             "param id (255 = none)", 0, kNoParam, kReverbAlgo,    E, 0, N_, 0, Kn},
     // A Terrarium's on/on switches (a HotHouse or BurningBungalow ignores these): the two values (down/up) switch N
-    // gives a 3-value enum (btctl::SwitchPositions). Factory: SW1 reverse/forward, SW2 tape/digital, SW3 Plate/Canyon,
-    // SW4 Plate/Hall (SW4 down leaves reverb_algo to SW3).
+    // gives a 3-value enum (btctl::SwitchPositions). Factory: SW1 reverse/forward, SW2 tape/digital, SW3 down/up,
+    // SW4 down/middle (SW4 down leaves reverb_algo to SW3).
     {kSw1Positions,         "sw1_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 0, E, 0, N_, 0, Kn},
     {kSw2Positions,         "sw2_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 1, E, 0, N_, 0, Kn},
     {kSw3Positions,         "sw3_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 0, E, 0, N_, 0, Kn},
@@ -397,6 +419,79 @@ inline constexpr ParamDef kParams[] = {
     {kDelayTapeSpacing,         "delay_tape_spacing",           "0 RE-201, 1 RE-301, 2 Multivox, 3 Binson", 0, 3, 0, E, 0, N_, 0, De},
     {kDelayTapeRepeatHeads,     "delay_tape_repeat_heads",      "bit mask (bit 0 = head 1)", 0, 15, 1, E, 0, N_, 0, De},
     {kDelayTapeBinsonMode,      "delay_tape_binson_mode",       "0 echo, 1 repeat, 2 swell", 0, 2, 1, E, 0, N_, 0, De},
+    // The RMX (dsp/rmx.h; reverb_mid's default). rmx_decay is the measured RT60 (1 kHz) the coefficients are
+    // interpolated to between the reference's own DECAY rows (its default is the factory 4.0's); rmx_size scales every
+    // delay (100 % = the reference's); rmx_hi and rmx_lo are the reference's HI and LO filters (continuous between its
+    // steps); rmx_grit adds its 16-bit floor arithmetic and 12-bit gain-ranging A/D.
+    {kRmxDecay,             "rmx_decay",              "s",             0.5f, 30,    3.28f,  G, 20, N_, 0,  Rx},
+    {kRmxPredelay,          "rmx_predelay",           "ms",            0,    200,   0,      L, 0,  N_, 0,  Rx},
+    {kRmxHi,                "rmx_hi",                 "",              -9,   0,     -4,     L, 20, N_, 0,  Rx},
+    {kRmxLo,                "rmx_lo",                 "",              -9,   9,     0,      L, 20, N_, 0,  Rx},
+    {kRmxSize,              "rmx_size",               "%",             50,   200,   100,    G, 0,  N_, 0,  Rx},
+    {kRmxGrit,              "rmx_grit",               "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Rx},
+    // Space on the RMX: writes rmx_decay and rmx_size (Links); the DSP ignores it. CC 16 is the middle algorithm's
+    // Space (FindByCc): this one while reverb_mid is the RMX.
+    {kRmxSpace,             "rmx_space",              "%",             0,    100,   50,     L, 0,  N_, 16, Rx},
+    // The RMX's gate switch (see the gate block above).
+    {kRmxGate,              "rmx_gate",               "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Rx},
+    // The middle algorithm (btctl::kMidVerbs; reverb_algo 1, factory SW3 middle): any of the six, the RMX by default.
+    // A change while the middle runs switches like a reverb_algo change (fade, pool clear, swap); otherwise it only
+    // picks what the middle will run. reverb_down and reverb_up are the same for their positions.
+    {kReverbMid,            "reverb_mid",             "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange", 0, 5, 0, E, 0, N_, 0, Gl},
+    // The Space Flange (dsp/flange.h): six randomly swept delay lines in an orthogonal feedback matrix; the defaults are
+    // the reference preset's stored values. 100 % feedback is lossless, as on the reference unit.
+    {kFlangeFeedback,        "flange_feedback",         "%",             -100, 100,   -84,    L, 20, N_, 0,  Fl},
+    {kFlangeMasterDelay,     "flange_master_delay",     "%",             0,    100,   100,    L, 0,  N_, 0,  Fl},
+    {kFlangeMasterRate,      "flange_master_rate",      "%",             0,    100,   3,      L, 20, N_, 0,  Fl},
+    {kFlangeMasterDepth,     "flange_master_depth",     "%",             0,    100,   100,    L, 20, N_, 0,  Fl},
+    {kFlangeGlideRate,       "flange_glide_rate",       "%",             0,    100,   25,     L, 0,  N_, 0,  Fl},
+    {kFlangeDelayGliding,    "flange_delay_gliding",    "0 off, 1 on",   0,    1,     1,      E, 0,  N_, 0,  Fl},
+    {kFlangeMix,             "flange_mix",              "%",             0,    100,   100,    L, 20, N_, 0,  Fl},
+    {kFlangeInTrim,          "flange_in_trim",          "dB",            -24,  24,    0,      L, 20, N_, 0,  Fl},
+    {kFlangeOutTrim,         "flange_out_trim",         "dB",            -24,  24,    0,      L, 20, N_, 0,  Fl},
+    {kFlangeDelay1,          "flange_delay_1",          "ms",            0,    200,   0,      L, 0,  N_, 0,  Fl},
+    {kFlangeDelay2,          "flange_delay_2",          "ms",            0,    200,   0,      L, 0,  N_, 0,  Fl},
+    {kFlangeDelay3,          "flange_delay_3",          "ms",            0,    200,   0,      L, 0,  N_, 0,  Fl},
+    {kFlangeDelay4,          "flange_delay_4",          "ms",            0,    200,   0,      L, 0,  N_, 0,  Fl},
+    {kFlangeDelay5,          "flange_delay_5",          "ms",            0,    200,   0,      L, 0,  N_, 0,  Fl},
+    {kFlangeDelay6,          "flange_delay_6",          "ms",            0,    200,   200,    L, 0,  N_, 0,  Fl},
+    {kFlangeRate1,           "flange_rate_1",           "",              0,    100,   9,      L, 20, N_, 0,  Fl},
+    {kFlangeRate2,           "flange_rate_2",           "",              0,    100,   8,      L, 20, N_, 0,  Fl},
+    {kFlangeRate3,           "flange_rate_3",           "",              0,    100,   7,      L, 20, N_, 0,  Fl},
+    {kFlangeRate4,           "flange_rate_4",           "",              0,    100,   10,     L, 20, N_, 0,  Fl},
+    {kFlangeRate5,           "flange_rate_5",           "",              0,    100,   9,      L, 20, N_, 0,  Fl},
+    {kFlangeRate6,           "flange_rate_6",           "",              0,    100,   9,      L, 20, N_, 0,  Fl},
+    {kFlangeDepth1,          "flange_depth_1",          "ms",            0,    40,    6,      L, 20, N_, 0,  Fl},
+    {kFlangeDepth2,          "flange_depth_2",          "ms",            0,    40,    6,      L, 20, N_, 0,  Fl},
+    {kFlangeDepth3,          "flange_depth_3",          "ms",            0,    40,    6,      L, 20, N_, 0,  Fl},
+    {kFlangeDepth4,          "flange_depth_4",          "ms",            0,    40,    6,      L, 20, N_, 0,  Fl},
+    {kFlangeDepth5,          "flange_depth_5",          "ms",            0,    40,    6,      L, 20, N_, 0,  Fl},
+    {kFlangeDepth6,          "flange_depth_6",          "ms",            0,    40,    40,     L, 20, N_, 0,  Fl},
+    // Space on the Space Flange: writes flange_feedback, flange_master_depth, flange_delay_5 and flange_out_trim
+    // (Links); the DSP ignores it.
+    {kFlangeSpace,           "flange_space",            "%",             0,    100,   50,     L, 0,  N_, 0,  Fl},
+    // The Space Flange's gate switch (see the gate block above).
+    {kFlangeGate,            "flange_gate",             "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Fl},
+    // The up algorithm (btctl::kUpVerbs; reverb_algo 2, factory SW3 up): any of the six, the Canyon by default.
+    {kReverbUp,             "reverb_up",              "0 canyon, 1 flange, 2 plate, 3 rmx, 4 hall, 5 massive", 0, 5, 0, E, 0, N_, 0, Gl},
+    // Massive (dsp/massive.h): four reverb networks (A hall, B large plate, C large room, D small room) in parallel,
+    // each at its stored settings. The macros offset every network's own value, in front-panel steps (ms for
+    // predelay), each clamped to the network's range; the levels set each network's share of the sum.
+    {kMassiveDecay,         "massive_decay",          "steps",          -64,  64,    0,      L, 20, N_, 0,  Ms},
+    {kMassivePredelay,      "massive_predelay",       "ms",             -150, 300,   0,      L, 0,  N_, 0,  Ms},
+    {kMassiveHfDamping,     "massive_hf_damping",     "steps",          -64,  64,    0,      L, 20, N_, 0,  Ms},
+    {kMassiveHfBandwidth,   "massive_hf_bandwidth",   "steps",          -64,  64,    0,      L, 20, N_, 0,  Ms},
+    {kMassiveDetune,        "massive_detune",         "steps",          -64,  64,    0,      L, 0,  N_, 0,  Ms},
+    {kMassiveLevelA,        "massive_level_a",        "dB (-40 = off)", -40,  12,    0,      L, 20, N_, 0,  Ms},
+    {kMassiveLevelB,        "massive_level_b",        "dB (-40 = off)", -40,  12,    0,      L, 20, N_, 0,  Ms},
+    {kMassiveLevelC,        "massive_level_c",        "dB (-40 = off)", -40,  12,    0,      L, 20, N_, 0,  Ms},
+    {kMassiveLevelD,        "massive_level_d",        "dB (-40 = off)", -40,  12,    0,      L, 20, N_, 0,  Ms},
+    // Space on Massive: writes massive_decay (Links); the DSP ignores it.
+    {kMassiveSpace,         "massive_space",          "%",              0,    100,   50,     L, 0,  N_, 0,  Ms},
+    // Massive's gate switch (see the gate block).
+    {kMassiveGate,          "massive_gate",           "0 off, 1 on",    0,    1,     0,      E, 0,  N_, 0,  Ms},
+    // The down algorithm (btctl::kDownVerbs; reverb_algo 0, factory SW3 down): any of the six, the Plate by default.
+    {kReverbDown,           "reverb_down",            "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange", 0, 5, 0, E, 0, N_, 0, Gl},
 };
 // clang-format on
 }  // namespace detail
@@ -453,6 +548,7 @@ inline int FindByName(const char* name) {
         if (std::strcmp(d.name, name) == 0) return d.id;
     return -1;
 }
+// The parameter that has CC cc in the table, or -1.
 inline int FindByCc(uint8_t cc) {
     if (cc == 0) return -1;
     for (const ParamDef& d : kParams)
@@ -519,11 +615,46 @@ constexpr uint8_t SlotAssignId(int slot) {
 }
 // The control position (index into Store::Update's controls) slot s reads.
 constexpr int SlotControl(int slot) { return slot == kPedalSlot ? kPedalControl : slot % kKnobs; }
-// One of the three algorithms' Space macros.
-inline bool IsSpace(uint8_t id) { return id == kHallSpace || id == kPlateSpace || id == kCanyonSpace; }
-// The Space macro of algorithm a.
-inline uint8_t SpaceParam(btctl::Algo a) {
-    return a == btctl::Algo::kPlate ? kPlateSpace : a == btctl::Algo::kCanyon ? kCanyonSpace : kHallSpace;
+// Each reverb's parameter group, Space macro and gate switch, in btctl::Verb order.
+struct VerbParams {
+    Group group;
+    uint8_t space, gate;
+};
+inline constexpr VerbParams kVerbParams[btctl::kVerbs] = {
+    {Group::kPlate, kPlateSpace, kPlateGate},    {Group::kRmx, kRmxSpace, kRmxGate},
+    {Group::kHall, kHallSpace, kHallGate},       {Group::kCanyon, kCanyonSpace, kCanyonGate},
+    {Group::kFlange, kFlangeSpace, kFlangeGate}, {Group::kMassive, kMassiveSpace, kMassiveGate}};
+// One of the algorithms' Space macros.
+inline bool IsSpace(uint8_t id) {
+    for (const VerbParams& v : kVerbParams)
+        if (id == v.space) return true;
+    return false;
+}
+// The Space macro of reverb v.
+inline uint8_t SpaceParam(btctl::Verb v) { return kVerbParams[int(v)].space; }
+// The gate switch of reverb v.
+inline uint8_t GateParam(btctl::Verb v) { return kVerbParams[int(v)].gate; }
+// The running reverb for a full set of parameter values (reverb_algo with reverb_down, reverb_mid and reverb_up).
+inline btctl::Verb RunningVerb(const float* values) {
+    return btctl::ToVerb(uint8_t(values[kReverbAlgo]), uint8_t(values[kReverbDown]), uint8_t(values[kReverbMid]),
+                         uint8_t(values[kReverbUp]));
+}
+// The parameter that picks the algorithm of reverb_algo position a.
+constexpr uint8_t PositionParam(btctl::Algo a) {
+    return a == btctl::Algo::kDown ? uint8_t(kReverbDown) : a == btctl::Algo::kUp ? uint8_t(kReverbUp) : uint8_t(kReverbMid);
+}
+// The Space CC of reverb_algo position a: the table's CC of its default algorithm's Space (plate_space's for the
+// down, rmx_space's for the middle, canyon_space's for the up).
+constexpr uint8_t PositionSpaceCc(btctl::Algo a) {
+    return kParams[a == btctl::Algo::kDown ? kPlateSpace : a == btctl::Algo::kUp ? kCanyonSpace : kRmxSpace].cc;
+}
+// The parameter CC cc drives while the positions run down, mid and up, or -1: the table's (FindByCc), a position's
+// Space CC (PositionSpaceCc) driving the Space of the algorithm that position runs.
+inline int FindByCc(uint8_t cc, btctl::Verb down, btctl::Verb mid, btctl::Verb up) {
+    if (cc != 0 && cc == PositionSpaceCc(btctl::Algo::kDown)) return SpaceParam(down);
+    if (cc != 0 && cc == PositionSpaceCc(btctl::Algo::kMid)) return SpaceParam(mid);
+    if (cc != 0 && cc == PositionSpaceCc(btctl::Algo::kUp)) return SpaceParam(up);
+    return FindByCc(cc);
 }
 // Saveable (saved_store.h): every parameter but bypass and delay_sos, live on/off states that must power up off, and
 // preset, which powers up as none. A switch's parameter is saveable; the switch replaces its value at power-up.
@@ -544,8 +675,8 @@ constexpr bool IsAssignable(uint8_t id) {
     return id < kParamCount && kParams[id].control == Control::kNone && kParams[id].group != Group::kKnobs &&
            kParams[id].group != Group::kMidi && id != kPreset;
 }
-// The parameter an assignment value drives while `active` is the reverb algorithm, or kNoParam.
-inline uint8_t ResolveSlot(float assignment, btctl::Algo active) {
+// The parameter an assignment value drives while `active` is the running reverb, or kNoParam.
+inline uint8_t ResolveSlot(float assignment, btctl::Verb active) {
     const long v = std::lround(assignment);
     if (v < 0 || v >= kParamCount || !IsAssignable(uint8_t(v))) return kNoParam;
     return IsSpace(uint8_t(v)) ? SpaceParam(active) : uint8_t(v);
@@ -554,8 +685,13 @@ inline uint8_t ResolveSlot(float assignment, btctl::Algo active) {
 // Links: a macro parameter (source) whose change writes other parameters (targets) along a law. The store applies
 // them (param_store.h): a target written over MIDI is held until its source moves more than kPickup of its travel.
 // The laws are LinkValue(), documented by each entry's law, with n = source / 100.
-// Predelay, the Canyon's master rate and its per-line settings are left out: a predelay glide bends the pitch, the
-// rate is the breathing character, and the masters already scale the lines.
+// Predelay, the Canyon's master rate and its per-line settings are left out: a predelay glide bends the pitch, the rate
+// is the breathing character, and the masters already scale the lines. The Space Flange's Space keeps the flange: below
+// noon it scales the flange (the sweep depth and the comb's resonance), above noon it adds a tail (more feedback, and
+// line 5 lengthening into a second long line), leaving lines 1-4 (the comb and both outputs) alone; flange_out_trim
+// holds the wet level relative to noon: 0.65 x 10 log10(1 - g^2), with g the feedback's magnitude (the static
+// matrix's energy law, scaled 0.65 by a least-squares fit to the measured levels; tests/flange_test.cpp
+// SpaceHoldsWetLevel).
 struct Link {
     uint8_t source, target;
     const char* law;  // the target as a function of n, with its unit (docs/MIDI.md prints it)
@@ -567,12 +703,19 @@ inline constexpr Link kLinks[] = {
     {kHallSpace, kHallShape, "35 + 30 n %"},
     {kHallSpace, kHallSpread, "20 + 60 n %"},
     {kPlateSpace, kPlateSize, "180 n - 80 n^2 %"},
-    {kPlateSpace, kPlateMidDecay, "0.36 * 25^n s"},
-    {kPlateSpace, kPlateLfDecay, "0.36 * 25^n s"},
-    {kPlateSpace, kPlateDepth, "20 + 60 n %"},
-    {kCanyonSpace, kCanyonMasterDelay, "30 + 110 n - 40 n^2 %"},
-    {kCanyonSpace, kCanyonFeedback, "100 - 40 (1 - n)^3 %"},
-    {kCanyonSpace, kCanyonMasterDepth, "20 + 60 n %"}};
+    {kPlateSpace, kPlateMidDecay, "0.48 * 25^n s"},
+    {kPlateSpace, kPlateLfDecay, "0.48 * 25^n s"},
+    {kPlateSpace, kPlateDepth, "10 + 60 n %"},
+    {kCanyonSpace, kCanyonMasterDelay, "27 + 110 n - 40 n^2 %"},
+    {kCanyonSpace, kCanyonFeedback, "100 - 48 (1 - n)^3 %"},
+    {kCanyonSpace, kCanyonMasterDepth, "1 + 2 n %"},
+    {kRmxSpace, kRmxDecay, "3.28 * 25^(n - 0.5) s"},
+    {kRmxSpace, kRmxSize, "50 * 4^n %"},
+    {kFlangeSpace, kFlangeFeedback, "-95 + 45 (1 - n)^2.0324 %"},
+    {kFlangeSpace, kFlangeMasterDepth, "100 min(1, 0.25 + 1.5 n) %"},
+    {kFlangeSpace, kFlangeDelay5, "120 max(0, 2 n - 1) ms"},
+    {kFlangeSpace, kFlangeOutTrim, "6.5 log10((1 - f^2) / (1 - 0.84^2)) dB, f = 0.95 - 0.45 (1 - n)^2.0324"},
+    {kMassiveSpace, kMassiveDecay, "-40 + 80 n steps"}};
 
 // The source id parameter is a target of, or -1.
 inline int LinkSource(uint8_t id) {
@@ -597,11 +740,22 @@ inline float LinkValue(const Link& l, float sourceValue) {
         case kHallShape: v = 35.0f + 30.0f * n; break;
         case kPlateSize: v = 180.0f * n - 80.0f * n * n; break;
         case kPlateMidDecay:
-        case kPlateLfDecay: v = 0.36f * std::pow(25.0f, n); break;
-        case kPlateDepth: v = 20.0f + 60.0f * n; break;
-        case kCanyonMasterDelay: v = 30.0f + 110.0f * n - 40.0f * n * n; break;
-        case kCanyonFeedback: v = 100.0f - 40.0f * (1.0f - n) * (1.0f - n) * (1.0f - n); break;
-        case kCanyonMasterDepth: v = 20.0f + 60.0f * n; break;
+        case kPlateLfDecay: v = 0.48f * std::pow(25.0f, n); break;
+        case kPlateDepth: v = 10.0f + 60.0f * n; break;
+        case kCanyonMasterDelay: v = 27.0f + 110.0f * n - 40.0f * n * n; break;
+        case kCanyonFeedback: v = 100.0f - 48.0f * (1.0f - n) * (1.0f - n) * (1.0f - n); break;
+        case kCanyonMasterDepth: v = 1.0f + 2.0f * n; break;
+        case kRmxDecay: v = 3.28f * std::pow(25.0f, n - 0.5f); break;
+        case kRmxSize: v = 50.0f * std::pow(4.0f, n); break;
+        case kFlangeFeedback: v = -95.0f + 45.0f * std::pow(1.0f - n, 2.0324f); break;
+        case kFlangeMasterDepth: v = 100.0f * std::min(1.0f, 0.25f + 1.5f * n); break;
+        case kFlangeDelay5: v = 120.0f * std::max(0.0f, 2.0f * n - 1.0f); break;
+        case kMassiveDecay: v = -40.0f + 80.0f * n; break;
+        case kFlangeOutTrim: {
+            const float f = 0.95f - 0.45f * std::pow(1.0f - n, 2.0324f);
+            v = 6.5f * std::log10((1.0f - f * f) / (1.0f - 0.84f * 0.84f));
+            break;
+        }
         default: break;
     }
     return Clamp(kParams[l.target], v);

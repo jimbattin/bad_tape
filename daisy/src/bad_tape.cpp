@@ -309,7 +309,9 @@ void logStatus() {
                gStore.Value(btparam::kBypass) > 0.5f ? "on" : "off",
                btctl::Name(btctl::ToDelayMode(pos(btparam::kDelayMode))),
                btctl::Name(btctl::ToRouting(pos(btparam::kRouting))),
-               btctl::Name(btctl::ToAlgo(pos(btparam::kReverbAlgo))), db,
+               btctl::Name(btctl::ToVerb(pos(btparam::kReverbAlgo), pos(btparam::kReverbDown), pos(btparam::kReverbMid),
+                                         pos(btparam::kReverbUp))),
+               db,
                btctl::Name(btctl::ToSosMode(pos(btparam::kDelaySosMode))),
                gStore.Value(btparam::kDelaySos) > 0.5f ? "on" : "off");
 }

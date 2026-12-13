@@ -1,12 +1,15 @@
-// The Plate reverb: MID DECAY tracks the measured RT60, LF DECAY lengthens the bass, the
-// decay stays bounded at every corner of the loop parameters, the stereo pair is decorrelated (the fold gain), a SIZE
-// change glides without clearing the tail, STOP DECAY cuts the free tail, and plate_space (knob 3) lengthens it.
+// The Plate reverb: MID DECAY tracks the measured RT60, LF DECAY moves the bass within the reference's one shelf, the
+// highs keep the MID DECAY time at any SIZE (exact loop reads at rest), the decay stays bounded at every corner of the
+// loop parameters, the stereo pair is decorrelated (the fold gain), a SIZE change glides without clearing the tail,
+// DECAY OPT starts only on an 8 dB drop, DEFINITION leaves the loop alone up to two thirds, STOP DECAY cuts the free
+// tail, and plate_space (knob 3) lengthens it.
 #include "dsp/plate.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "test_util.h"
@@ -30,16 +33,72 @@ TEST(Plate, MidDecayTracksMeasuredRt60) {
     }
 }
 
-TEST(Plate, LfDecayLengthensBass) {
+// One shelf in segment A1, its LF gain at most 31/32 (the reference's): at MID DECAY 1 s and the factory SIZE the bass
+// lengthens to about 1.24 s and no further, so LF DECAY 4 s and 20 s give the same output; the highs keep MID DECAY's.
+TEST(Plate, LfDecayWithinOneShelf) {
+    const auto render = [](float lf) {
+        PlateRig r;
+        r.Set(btparam::kPlateDecayOpt, 0.0f);
+        r.Set(btparam::kPlateMidDecay, 1.0f);
+        r.Set(btparam::kPlateLfDecay, lf);
+        r.Set(btparam::kPlateCrossover, 500.0f);
+        return r.Render(Impulse(Samples(4.0, kReverbFs), 0.5f));
+    };
+    const std::vector<float> y = render(20.0f);
+    const double bass = Rt60(y, 125.0f, kReverbFs), treble = Rt60(y, 4000.0f, kReverbFs);
+    EXPECT_GE(bass, 1.1);
+    EXPECT_LE(bass, 1.45);
+    EXPECT_NEAR(treble, 1.0, 0.2);
+    EXPECT_EQ(render(4.0f), y);
+}
+
+// A fractional loop read interpolates and low-passes every pass: off the factory SIZE the 8 kHz decay fell to about
+// 0.6 of the mid's. Each loop read rests on a whole sample, so it stays within 10 %.
+TEST(Plate, HighsKeepTheDecayAtAnySize) {
+    for (float size : {0.0f, 35.0f, 100.0f}) {
+        SCOPED_TRACE(size);
+        PlateRig r;
+        r.Set(btparam::kPlateDecayOpt, 0.0f);
+        r.Set(btparam::kPlateSize, size);
+        const std::vector<float> y = r.Render(Impulse(Samples(4.0, kReverbFs), 0.5f));
+        EXPECT_GE(Rt60(y, 8000.0f, kReverbFs) / Rt60(y, 1000.0f, kReverbFs), 0.9);
+    }
+}
+
+// The input diffusers scale with SIZE, as the reference's: at 0 % their factory lengths (18 ms on L) left the first 10 ms
+// of the impulse response about 8 dB under the next 10 ms; scaled, the two are within a few dB.
+TEST(Plate, DiffusersFollowSize) {
     PlateRig r;
-    r.Set(btparam::kPlateMidDecay, 1.0f);
-    r.Set(btparam::kPlateLfDecay, 4.0f);
-    r.Set(btparam::kPlateCrossover, 500.0f);
-    const std::vector<float> y = r.Render(Impulse(Samples(6.0, kReverbFs), 0.5f));
-    const double lo = Rt60(y, 125.0f, kReverbFs), hi = Rt60(y, 4000.0f, kReverbFs);
-    EXPECT_GE(lo, 2.5) << lo;
-    EXPECT_GE(hi, 0.7) << hi;
-    EXPECT_LE(hi, 1.2) << hi;
+    r.Set(btparam::kPlateDecayOpt, 0.0f);
+    r.Set(btparam::kPlateSize, 0.0f);
+    r.Set(btparam::kPlateMidDecay, 0.6f);
+    r.Set(btparam::kPlateLfDecay, 0.6f);
+    std::vector<float> l, rr;
+    r.Render(Impulse(Samples(0.5, kReverbFs), 0.5f), l, rr);
+    const double early = Rms(l, Samples(0.002, kReverbFs), Samples(0.01, kReverbFs)),
+                 next = Rms(l, Samples(0.01, kReverbFs), Samples(0.02, kReverbFs));
+    EXPECT_GE(20.0 * std::log10(early / next), -4.0);
+}
+
+// A SIZE glide ends with every read on its whole sample: once the tail has died, an impulse after gliding from 70 % to
+// 35 % is bit-identical to one at 35 % from the start (a read left fractional would differ in the last bits).
+TEST(Plate, SizeGlideSettlesOnExactReads) {
+    const auto rig = [](PlateRig& r, float size) {
+        r.Set(btparam::kPlateDecayOpt, 0.0f);
+        r.Set(btparam::kPlateMidDecay, 0.2f);
+        r.Set(btparam::kPlateLfDecay, 0.2f);
+        r.Set(btparam::kPlateSize, size);
+    };
+    const std::vector<float> in = Impulse(Samples(1.0, kReverbFs), 0.5f);
+    PlateRig fresh;
+    rig(fresh, 35.0f);
+    const std::vector<float> want = fresh.Render(in);
+    PlateRig glided;
+    rig(glided, 70.0f);
+    glided.Render(Impulse(Samples(0.1, kReverbFs), 0.5f));
+    glided.Set(btparam::kPlateSize, 35.0f);
+    glided.Render(std::vector<float>(Samples(12.0, kReverbFs) / kBlock * kBlock, 0.0f));
+    EXPECT_EQ(glided.Render(in), want);
 }
 
 TEST(Plate, DecayStableAtEveryCorner) {
@@ -64,6 +123,35 @@ TEST(Plate, SizeGlidesKeepingTheTail) {
     }
     for (size_t i = 0; i < y.size(); ++i) y[i] = btdsp::kReverbFold * (l[i] + rr[i]);
     EXPECT_GE(Rms(y, half, Samples(0.55, kReverbFs)), 0.5 * Rms(y, Samples(0.45, kReverbFs), half));
+}
+
+// DECAY OPT acts on a drop of the input of 8.25 dB or more within a level tick (the reference's 22 code units), whatever
+// the level: a 6 dB step down leaves the output bit-identical to DECAY OPT off, a 12 dB one does not.
+TEST(Plate, DecayOptStartsOnARelativeDrop) {
+    for (const auto [dropDb, acts] : {std::pair{-6.0f, false}, std::pair{-12.0f, true}}) {
+        SCOPED_TRACE(dropDb);
+        std::vector<float> in = Noise(Samples(2.0, kReverbFs), 0.1f, 11);
+        for (size_t i = Samples(1.0, kReverbFs); i < in.size(); ++i) in[i] *= std::pow(10.0f, dropDb / 20.0f);
+        const auto render = [&](float opt) {
+            PlateRig r;
+            r.Set(btparam::kPlateDecayOpt, opt);
+            return r.Render(in);
+        };
+        EXPECT_EQ(render(1.0f) != render(0.0f), acts);
+    }
+}
+
+// DEFINITION caps the loop allpass gain at 1.74 (1 - DEFINITION) under the 0.5 MID DECAY gives: nothing changes up to
+// about 71 %, and the top thins the tail.
+TEST(Plate, DefinitionActsOnlyAboveTwoThirds) {
+    const auto render = [](float def) {
+        PlateRig r;
+        r.Set(btparam::kPlateDefinition, def);
+        return r.Render(Impulse(Samples(1.0, kReverbFs), 0.5f));
+    };
+    const std::vector<float> none = render(0.0f);
+    EXPECT_EQ(render(65.0f), none);
+    EXPECT_NE(render(100.0f), none);
 }
 
 TEST(Plate, StopDecayCutsTheTail) {

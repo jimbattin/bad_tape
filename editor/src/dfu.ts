@@ -8,7 +8,7 @@ export const isBootloader = (d: USBDevice): boolean =>
   d.vendorId === BOOTLOADER_FILTER.vendorId && d.productId === BOOTLOADER_FILTER.productId;
 
 /** One group of equal sectors of a DfuSe memory layout. */
-export interface Segment {
+interface Segment {
   start: number;
   sectorSize: number;
   sectors: number;
@@ -16,7 +16,7 @@ export interface Segment {
   writable: boolean;
 }
 
-const GROUP = /^(\d+)\*(\d+)\s*([KM]?)([a-g])$/;
+const SECTOR_GROUP = /^(\d+)\*(\d+)\s*([KM]?)([a-g])$/;
 
 /**
  * The segments of a DfuSe alternate name `@Name/0xADDR/N*SIZEKt,…/0xADDR/…`; [] for a name that is not one. Parsing
@@ -30,7 +30,7 @@ export function parseLayout(name: string): Segment[] {
     let start = Number.parseInt(parts[i]!.trim(), 16);
     if (Number.isNaN(start)) return segments;
     for (const g of parts[i + 1]!.split(",")) {
-      const m = GROUP.exec(g.trim());
+      const m = SECTOR_GROUP.exec(g.trim());
       if (!m) return segments;
       const sectors = Number(m[1]);
       const sectorSize = Number(m[2]) * (m[3] === "K" ? 1024 : m[3] === "M" ? 1048576 : 1);
@@ -71,7 +71,7 @@ export function transferSize(config: Uint8Array): number {
   return 1024;
 }
 
-export interface Progress {
+interface Progress {
   phase: "erase" | "write";
   done: number;
   total: number;

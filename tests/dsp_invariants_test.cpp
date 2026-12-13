@@ -42,11 +42,14 @@ template <int Position> struct EqStage : EngineRig {
 // The defaults (tape, color 0); knob 6 fully clockwise on each delay type (tape age 1 and the BBD fully degraded, each
 // in the loop, delay_tape_scope / delay_bbd_scope repeats (the default), and on the input, all; the bitcrush at its
 // maximum in the loop, delay_crush_scope repeats, and on the input, delay_crush_scope all) and the BBD at color 0;
-// delay_mode reverse (reverse grains); the Plate (reverb_algo 0) and the Canyon (reverb_algo 2); the EQ on, pre and
-// post; sound on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501
-// and overdub with delay_mode reverse (the SOS reverse grains); the Hall's gate on; the digital type with glitches at
-// 120 a minute (knob 6 at 0); all three tape heads at 25 % feedback, at RE-301 spacing forward and at RE-201 spacing in
-// reverse; all four Multivox heads heard and feeding the loop at the default 35 % feedback, forward and in reverse;
+// delay_mode reverse (reverb grains); the Plate (reverb_algo 0), the Canyon (reverb_algo 2) and the Space Flange
+// (reverb_up 1); Massive (reverb_mid 2) with its gate on; the EQ on, pre and post; sound on sound on in overdub (the
+// rig's short line clamps the loop to
+// 0.34 s) and in 501, and on in 301, 501 and overdub with delay_mode reverse (the SOS reverse grains); the middle
+// algorithm's gate on; the digital type with
+// glitches at 120 a minute (knob 6 at 0); all three tape heads at 25 % feedback, at RE-301 spacing forward and at
+// RE-201 spacing in reverse; all four Multivox heads heard and feeding the loop at the default 35 % feedback, forward
+// and in reverse;
 // the Binson in swell with heads 1 and 3 heard (all four feeding the loop: the loop split) at the default feedback,
 // and with head 1 heard in reverse.
 // NoClickOnParamJump also jumps delay_type 0 -> 2 and reverb_algo 0 -> 2 on every stage, and every EQ
@@ -56,11 +59,13 @@ using StageTypes =
                      Stage<kDelayType, 2, kDelayColor, 100>, Stage<kDelayType, 2, kDelayCrushGlitchRate, 120>,
                      Stage<kDelayType, 2, kDelayColor, 100, kDelayCrushScope, 1>, Stage<kDelayType, 0>,
                      Stage<kDelayType, 0, kDelayColor, 100>, Stage<kDelayType, 0, kDelayColor, 100, kDelayBbdScope, 1>,
-                     Stage<kDelayMode, 0>, Stage<kReverbAlgo, 0>, Stage<kReverbAlgo, 2>, EqStage<0>, EqStage<1>,
+                     Stage<kDelayMode, 0>, Stage<kReverbAlgo, 0>, Stage<kReverbAlgo, 2>,
+                     Stage<kReverbAlgo, 2, kReverbUp, 1>, EqStage<0>, EqStage<1>,
                      Stage<kDelaySosMode, 3, kDelaySos, 1, kDelaySosFeedback, 50>,
                      Stage<kDelaySosMode, 2, kDelaySos, 1>, Stage<kDelaySosMode, 1, kDelaySos, 1, kDelayMode, 0>,
                      Stage<kDelaySosMode, 2, kDelaySos, 1, kDelayMode, 0>,
-                     Stage<kDelaySosMode, 3, kDelaySos, 1, kDelayMode, 0>, Stage<kHallGate, 1>,
+                     Stage<kDelaySosMode, 3, kDelaySos, 1, kDelayMode, 0>, Stage<kRmxGate, 1>,
+                     Stage<kReverbMid, 1, kHallGate, 1>, Stage<kReverbMid, 2, kMassiveGate, 1>,
                      Stage<kDelayTapeHeads, 7, kDelayTapeSpacing, 1, kDelayFeedback, 25>,
                      Stage<kDelayTapeHeads, 7, kDelayFeedback, 25, kDelayMode, 0>,
                      Stage<kDelayTapeHeads, 15, kDelayTapeSpacing, 2, kDelayTapeRepeatHeads, 15>,
@@ -82,25 +87,67 @@ template <class S> std::vector<float> Render(const std::vector<float>& in, size_
     return out;
 }
 
-// Whether parameter d can change the output in a stage configured like e. The engine hands Hall, Plate and Canyon
-// parameters to their algorithm and the EQ's to the EQ (inert while eq_enable is off), each delay type reads only its
-// own delay_bbd_ / delay_tape_ / delay_crush_ parameters, and the knob, switch, FS2, pedal and MIDI IN assignments
-// never reach the engine. UnsweptParamsAreInert checks every parameter this rejects.
+static_assert(kDelaySosLevel == kDelaySosMode + 5, "the SOS settings are contiguous");
+static_assert(kDelayDuckRelease == kDelayDuckThreshold + 2, "the duck settings are contiguous");
+static_assert(kReverbGateSync == kReverbGateThreshold + 3, "the reverb gate settings are contiguous");
+static_assert(kDelayTapeDropouts == kDelayTapeWow + 6, "the tape color settings are contiguous");
+static_assert(kDelayCrushGlitchLength == kDelayCrushGlitchMinTime + 7, "the glitch settings are contiguous");
+
+// Whether parameter d can change the output in a stage configured like e. Rejected:
+// - the store's own: the Space macros (their links write other parameters), preset and preset_glide, and the knob,
+//   switch, FS2, pedal and MIDI IN assignments;
+// - each algorithm's parameters while another runs, the EQ's while eq_enable is off, out_r (the rigs render OUT L);
+// - reverb_down, reverb_mid and reverb_up but the running position's; the shared reverb gate settings while the
+//   running algorithm's gate is off; the duck settings while the delay type's ducker is off; the SOS settings while
+//   delay_sos is off;
+// - each delay type's delay_bbd_ / delay_tape_ / delay_crush_ parameters while another type runs; on tape, the repeat
+//   heads but at spacing 2, the Binson mode but at spacing 3, and the color settings (wow .. dropouts, scope) at
+//   delay_color 0; on digital, the glitch settings (min time .. length) while glitches neither run by time nor sync.
+// UnsweptParamsAreInert checks every parameter this rejects.
 bool Live(const btdsp::Engine& e, const ParamDef& d) {
+    const auto on = [&e](uint8_t id) { return e.Param(id) > 0.5f; };
+    if (IsSpace(d.id) || d.id == kPreset || d.id == kPresetGlide) return false;
     switch (d.group) {
         case Group::kKnobs:
         case Group::kMidi: return false;
-        case Group::kHall: return e.Param(kReverbAlgo) == 1.0f;
+        case Group::kHall: return e.Param(kReverbAlgo) == 1.0f && e.Param(kReverbMid) == 1.0f;
+        case Group::kRmx: return e.Param(kReverbAlgo) == 1.0f && e.Param(kReverbMid) == 0.0f;
         case Group::kPlate: return e.Param(kReverbAlgo) == 0.0f;
-        case Group::kCanyon: return e.Param(kReverbAlgo) == 2.0f;
+        case Group::kCanyon: return e.Param(kReverbAlgo) == 2.0f && e.Param(kReverbUp) == 0.0f;
+        case Group::kFlange: return e.Param(kReverbAlgo) == 2.0f && e.Param(kReverbUp) == 1.0f;
+        case Group::kMassive: return e.Param(kReverbAlgo) == 1.0f && e.Param(kReverbMid) == 2.0f;
         case Group::kEq: return d.id == kEqEnable || e.Param(kEqEnable) == 1.0f;
         default: break;
     }
-    const auto prefixed = [&d](const char* p) { return std::strncmp(d.name, p, std::strlen(p)) == 0; };
+    if (d.id == kOutR) return false;
+    if (d.id == kReverbDown || d.id == kReverbMid || d.id == kReverbUp)
+        return d.id == PositionParam(btctl::ToAlgo(uint8_t(e.Param(kReverbAlgo))));
+    if (d.id >= kReverbGateThreshold && d.id <= kReverbGateSync) {
+        const btctl::Verb running = btctl::ToVerb(uint8_t(e.Param(kReverbAlgo)), uint8_t(e.Param(kReverbDown)),
+                                                  uint8_t(e.Param(kReverbMid)), uint8_t(e.Param(kReverbUp)));
+        return on(GateParam(running));
+    }
     const float type = e.Param(kDelayType);
+    if (d.id >= kDelayDuckThreshold && d.id <= kDelayDuckRelease)
+        return on(type == 0.0f ? kDelayBbdDuck : type == 1.0f ? kDelayTapeDuck : kDelayCrushDuck);
+    if (d.id >= kDelaySosMode && d.id <= kDelaySosLevel && d.id != kDelaySos) return on(kDelaySos);
+    const auto prefixed = [&d](const char* p) { return std::strncmp(d.name, p, std::strlen(p)) == 0; };
     if (prefixed("delay_bbd_")) return type == 0.0f;
-    if (prefixed("delay_tape_")) return type == 1.0f;
-    if (prefixed("delay_crush_")) return type == 2.0f;
+    if (prefixed("delay_tape_")) {
+        if (type != 1.0f) return false;
+        const float spacing = e.Param(kDelayTapeSpacing);
+        if (d.id == kDelayTapeRepeatHeads) return spacing == 2.0f;
+        if (d.id == kDelayTapeBinsonMode) return spacing == 3.0f;
+        if ((d.id >= kDelayTapeWow && d.id <= kDelayTapeDropouts) || d.id == kDelayTapeScope)
+            return e.Param(kDelayColor) > 0.0f;
+        return true;
+    }
+    if (prefixed("delay_crush_")) {
+        if (type != 2.0f) return false;
+        if (d.id >= kDelayCrushGlitchMinTime && d.id <= kDelayCrushGlitchLength)
+            return e.Param(kDelayCrushGlitchRate) > 0.0f || on(kDelayCrushGlitchSync);
+        return true;
+    }
     return true;
 }
 

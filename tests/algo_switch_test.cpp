@@ -25,22 +25,24 @@ struct Rig : EngineRig {
     }
 };
 
-}  // namespace
-
-TEST(Switch, OldTailCutNewAlgorithmStartsClean) {
+// From reverb_algo `algo` (1, the RMX, the factory algorithm) after 0.3 s of noise, id set to v: silent through the
+// clear, then the new algorithm answers an impulse exactly as one set to v before the first Process (no fade, no clear).
+void ExpectOldTailCutNewStartsClean(uint8_t id, float v, float algo = 1.0f) {
     const size_t s = Samples(0.3), at = s + kF + kC + kF;
     std::vector<float> inA = Noise(at + Samples(1.0), 0.5f, 12), yA(inA.size());
     std::fill(inA.begin() + Samples(0.3), inA.end(), 0.0f);
     inA[at] = 0.5f;
-    Rig a;  // Hall
+    Rig a;
+    a.e.SetParam(btparam::kReverbAlgo, algo);
     a.Feed(inA, yA, 0, s);
-    a.e.SetParam(btparam::kReverbAlgo, 2.0f);
+    a.e.SetParam(id, v);
     a.Feed(inA, yA, s, inA.size());
 
     std::vector<float> inB(kF + Samples(1.0), 0.0f), yB(inB.size());
     inB[kF] = 0.5f;
     Rig b;
-    b.e.SetParam(btparam::kReverbAlgo, 2.0f);  // before the first Process: no fade, no clear
+    b.e.SetParam(btparam::kReverbAlgo, algo);
+    b.e.SetParam(id, v);
     b.Feed(inB, yB, 0, inB.size());
 
     float silent = 0.0f, diff = 0.0f;
@@ -48,7 +50,69 @@ TEST(Switch, OldTailCutNewAlgorithmStartsClean) {
     EXPECT_EQ(silent, 0.0f);
     for (size_t i = 0; i < Samples(1.0); ++i) diff = std::max(diff, std::fabs(yA[at + i] - yB[kF + i]));
     EXPECT_LE(diff, 1e-6f);
-    EXPECT_GT(Rms(yB, kF, yB.size()), 1e-4);  // the Canyon did answer
+    EXPECT_GT(Rms(yB, kF, yB.size()), 1e-4);  // the new algorithm did answer
+}
+
+}  // namespace
+
+TEST(Switch, OldTailCutNewAlgorithmStartsClean) { ExpectOldTailCutNewStartsClean(btparam::kReverbAlgo, 2.0f); }
+
+// reverb_mid while the middle runs: the RMX's tail is cut and the Hall takes over like a reverb_algo change.
+TEST(Switch, MidChangeSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 1.0f); }
+// The same to Massive.
+TEST(Switch, MidChangeToMassiveSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 2.0f); }
+
+// reverb_mid while the Plate runs: no fade, no clear, the output unchanged.
+TEST(Switch, MidChangeOffTheMiddleChangesNothing) {
+    const std::vector<float> in = Noise(Samples(0.6), 0.5f, 14);
+    std::vector<float> ref(in.size()), y(in.size());
+    Rig r0, r;
+    r0.e.SetParam(btparam::kReverbAlgo, 0.0f);
+    r.e.SetParam(btparam::kReverbAlgo, 0.0f);
+    r0.Feed(in, ref, 0, in.size());
+    r.Feed(in, y, 0, Samples(0.2));
+    r.e.SetParam(btparam::kReverbMid, 1.0f);
+    r.Feed(in, y, Samples(0.2), Samples(0.4));
+    r.e.SetParam(btparam::kReverbMid, 2.0f);
+    r.Feed(in, y, Samples(0.4), in.size());
+    EXPECT_EQ(std::memcmp(ref.data(), y.data(), ref.size() * sizeof(float)), 0);
+}
+
+// reverb_up while the up runs: the Canyon's tail is cut and the Space Flange takes over like a reverb_algo change.
+TEST(Switch, UpChangeSwitchesTheUp) { ExpectOldTailCutNewStartsClean(btparam::kReverbUp, 1.0f, 2.0f); }
+
+// reverb_down while the down runs: the Plate's tail is cut and the RMX takes over like a reverb_algo change.
+TEST(Switch, DownChangeSwitchesTheDown) { ExpectOldTailCutNewStartsClean(btparam::kReverbDown, 1.0f, 0.0f); }
+// reverb_mid to an algorithm outside its earlier three (3: the Plate) switches the same way.
+TEST(Switch, MidChangeToPlateSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 3.0f); }
+
+// Two positions on one algorithm (reverb_up 3, the RMX, as the middle's): moving reverb_algo between them changes
+// nothing, the tail included.
+TEST(Switch, PositionsOnOneAlgorithmShareTheTail) {
+    const std::vector<float> in = Noise(Samples(0.6), 0.5f, 16);
+    std::vector<float> ref(in.size()), y(in.size());
+    Rig r0, r;
+    r0.e.SetParam(btparam::kReverbUp, 3.0f);
+    r.e.SetParam(btparam::kReverbUp, 3.0f);
+    r0.Feed(in, ref, 0, in.size());
+    r.Feed(in, y, 0, Samples(0.2));
+    r.e.SetParam(btparam::kReverbAlgo, 2.0f);
+    r.Feed(in, y, Samples(0.2), Samples(0.4));
+    r.e.SetParam(btparam::kReverbAlgo, 1.0f);
+    r.Feed(in, y, Samples(0.4), in.size());
+    EXPECT_EQ(std::memcmp(ref.data(), y.data(), ref.size() * sizeof(float)), 0);
+}
+
+// reverb_up while the RMX runs: no fade, no clear, the output unchanged.
+TEST(Switch, UpChangeOffTheUpChangesNothing) {
+    const std::vector<float> in = Noise(Samples(0.6), 0.5f, 15);
+    std::vector<float> ref(in.size()), y(in.size());
+    Rig r0, r;
+    r0.Feed(in, ref, 0, in.size());
+    r.Feed(in, y, 0, Samples(0.2));
+    r.e.SetParam(btparam::kReverbUp, 1.0f);
+    r.Feed(in, y, Samples(0.2), in.size());
+    EXPECT_EQ(std::memcmp(ref.data(), y.data(), ref.size() * sizeof(float)), 0);
 }
 
 TEST(Switch, ReturnDuringFadeKeepsTheTail) {

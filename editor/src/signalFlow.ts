@@ -1,7 +1,9 @@
 // The pedal's signal flow as the Signal tab draws it (components/SignalFlow.tsx), from the parameters
 // (daisy/src/dsp/engine.h: EQ pre or post, the input color, the delay, sound on sound, the mixes, the reverb's input,
 // bypass and OUT R's source), and where each block's parameters are edited.
-import { ALGO_TABS, DELAY_TABS, type SubId, type TabId } from "./layout";
+import { DELAY_TABS, type SubId, type TabId } from "./layout";
+import { type AlgoPicks, picksOf, runningAlgo } from "./reverbs";
+import type { ParamTable } from "./values";
 
 export interface Flow {
   bypass: boolean;
@@ -19,8 +21,11 @@ export interface Flow {
   sosOn: boolean;
   /** routing, the reverb's input: 0 delay wet, 1 delay mix, 2 dry. */
   routing: 0 | 1 | 2;
-  /** reverb_algo: 0 plate, 1 hall, 2 canyon. */
+  /** reverb_algo: the position, 0 down, 1 middle, 2 up, whose algorithm runs (reverbs.ts positionAlgos). */
   algo: 0 | 1 | 2;
+  /** reverb_down, reverb_mid and reverb_up: each position's algorithm (their units name them); each undefined on
+   * firmware without it. */
+  picks: AlgoPicks;
   /** out_r: 0 left, 1 reverb wet, 2 delay wet, 3 dry. */
   outR: 0 | 1 | 2 | 3;
 }
@@ -56,11 +61,12 @@ export function readFlow(get: (name: string) => number | undefined): Flow | null
     eq: { on: at("eq_enable") === 1, post: at("eq_position") === 1 },
     delayMode: at("delay_mode") as Flow["delayMode"],
     delayType,
-    colorAll: at(SCOPE_OF_TYPE[delayType] ?? "delay_tape_scope") === 1,
+    colorAll: at(SCOPE_OF_TYPE[delayType]) === 1,
     sosMode: at("delay_sos_mode") as Flow["sosMode"],
     sosOn: at("delay_sos") === 1,
     routing: at("routing") as Flow["routing"],
     algo: at("reverb_algo") as Flow["algo"],
+    picks: picksOf(get),
     outR: at("out_r") as Flow["outR"],
   };
 }
@@ -78,8 +84,8 @@ export interface Jump {
 /** Each delay type's section on its sub-tab, in delay_type order. */
 const TYPE_SECTIONS = ["Bucket brigade", "Tape", "Digital"] as const;
 
-/** Where a block of the flow is edited. */
-export function jumpOf(node: FlowNode, f: Flow): Jump {
+/** Where a block of the flow is edited (params: the pedal's table, which names its algorithms). */
+export function jumpOf(node: FlowNode, f: Flow, params: ParamTable): Jump {
   switch (node) {
     case "eq":
       return { tab: "eq", section: "Stage" };
@@ -94,7 +100,7 @@ export function jumpOf(node: FlowNode, f: Flow): Jump {
     case "reverbMix":
       return { tab: "reverb", section: "Reverb" };
     case "reverb":
-      return { tab: "reverb", sub: ALGO_TABS[f.algo] };
+      return { tab: "reverb", sub: runningAlgo(params, f.algo, f.picks) };
     case "outR":
       return { tab: "signal", section: "Outputs" };
   }

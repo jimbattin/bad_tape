@@ -1,8 +1,9 @@
-import { assignLabel, type Controls, enumValues, isSpace, KNOBS } from "../controls";
-import { ALGO_TABS, DELAY_TABS, pageLabel } from "../layout";
+import { assignLabel, type Controls, enumValues, isSpace, KNOBS, switchIds } from "../controls";
+import { optionLabel, pageLabel } from "../layout";
 import type { ParamInfo } from "../protocol";
-import { isOverridden, type State, shownAlgo, shownCode, shownParam, shownValue } from "../state";
-import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, normToCode } from "../values";
+import { algoNames, positionAlgos } from "../reverbs";
+import { isOverridden, type State, shownAlgo, shownCode, shownParam, shownPicks, shownValue } from "../state";
+import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, formatNamed, normToCode } from "../values";
 import { CpuMeter } from "./CpuMeter";
 import { GroupBox } from "./GroupBox";
 import { Lamp } from "./Lamp";
@@ -20,16 +21,9 @@ interface Props {
   onEdit: (id: number, code: number) => void;
 }
 
-const ALGO_LABELS = ALGO_TABS.map(pageLabel);
-const TYPE_LABELS = DELAY_TABS.map(pageLabel);
 const COLOR = ["BBD degrade", "Tape age", "Bitcrush"] as const;
-/** The factory switch parameters' short labels and option names; other parameters use assignLabel and their unit. */
+/** The factory switch parameters' short labels; other parameters use assignLabel. */
 const SWITCH_LABEL: Record<string, string> = { delay_mode: "Delay", delay_type: "Type", reverb_algo: "Reverb" };
-const SWITCH_OPTIONS: Record<string, readonly string[]> = {
-  delay_mode: ["Reverse", "Off", "Forward"],
-  delay_type: TYPE_LABELS,
-  reverb_algo: ALGO_LABELS,
-};
 
 const KNOB_TITLE = "Set from the editor: the pedal holds this value until the knob moves more than 3 %";
 const SWITCH_TITLE = "Set from the editor: the pedal holds this value until the switch changes position";
@@ -51,10 +45,12 @@ function EditorBadge({ title }: { title: string }) {
 export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
   const { slots, switches, fs2 } = controls;
   const algo = shownAlgo(s, now) ?? 1;
+  const picks = shownPicks(s, now);
+  const algoLabels = positionAlgos(s.params, picks).map(pageLabel);
   const delayType = Math.round(shownValue(s, "delay_type", now) ?? 1);
   const nameOf = (p: ParamInfo): string =>
     isSpace(p.name)
-      ? `${ALGO_LABELS[algo] ?? "Hall"} space`
+      ? `${algoLabels[algo] ?? "Reverb"} space`
       : p.name === "delay_color"
         ? (COLOR[delayType] ?? "Tape age")
         : assignLabel(p.name);
@@ -79,7 +75,7 @@ export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
         </span>
         <Segmented
           label={`${sw} ${label}`}
-          options={SWITCH_OPTIONS[p.name] ?? enumLabels(p) ?? []}
+          options={p.name === "reverb_algo" ? algoLabels : (enumLabels(p)?.map(optionLabel) ?? [])}
           value={code !== undefined ? enumIndex(p, code) : -1}
           disabled={!enabled || code === undefined}
           onSelect={(i) => onEdit(p.id, enumCode(p, i))}
@@ -92,7 +88,7 @@ export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
   const switchRows = switches.flatMap((p, t) => {
     if (!p) return [switchRow(undefined, `SW${t + 1}`)];
     if (switches.findIndex((q) => q?.id === p.id) < t) return [];
-    return [switchRow(p, switches.flatMap((q, u) => (q?.id === p.id ? [`SW${u + 1}`] : [])).join("+"))];
+    return [switchRow(p, switchIds(switches, p.name).join("+"))];
   });
 
   /** FS2's row when it taps something other than delay_sos: a button stepping it to its next value. */
@@ -110,7 +106,7 @@ export function FrontPanel({ s, now, controls, enabled, onEdit }: Props) {
             disabled={!enabled || code === undefined}
             onClick={() => code !== undefined && onEdit(p.id, enumCode(p, (enumIndex(p, code) + 1) % enumValues(p)))}
           >
-            {code !== undefined ? formatCode(p, code) : "—"}
+            {code !== undefined ? formatNamed(p, code, algoNames(s.params, p, picks)) : "—"}
           </button>
         )}
       </div>
