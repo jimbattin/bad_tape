@@ -412,9 +412,9 @@ private:
     Massive massive_;
     Reverb* const algos_[btctl::kVerbs] = {&plate_, &rmx_, &hall_, &canyon_, &flange_, &massive_};  // in Verb order
     Eq eq_;
-    btctl::Verb active_ = btctl::Verb::kRmx;
-    btctl::Verb want_ = btctl::Verb::kRmx;    // reverb_algo with reverb_mid and reverb_up as of UpdateTargets
-    btctl::Verb loaded_ = btctl::Verb::kRmx;  // the algorithm whose code is in the ITCM reverb slot (LoadCode)
+    btctl::Verb active_ = btctl::Verb::kHall;
+    btctl::Verb want_ = btctl::Verb::kHall;    // reverb_algo with reverb_mid and reverb_up as of UpdateTargets
+    btctl::Verb loaded_ = btctl::Verb::kHall;  // the algorithm whose code is in the ITCM reverb slot (LoadCode)
     Reverb* reverb_ = nullptr;
     HalfRateReverb rs_;  // reverb_ at half the rate
     ReverbPool pool_{nullptr, nullptr};

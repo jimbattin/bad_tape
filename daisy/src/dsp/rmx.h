@@ -1,4 +1,4 @@
-// The RMX (reverb_algo 1, factory SW3 middle, while reverb_mid is 0, the default): a native reverb after a reference
+// The RMX (reverb_mid 0, or any position whose parameter picks it): a native reverb after a reference
 // unit's ambience program. The network is that program's microcode decompiled into a float signal graph, not a
 // firmware emulation: its delay times, gains and outputs, and the DECAY, HI and LO coefficient tables of its front
 // panel, are the reference's, read from its loaded program in an emulator. The RMX runs at

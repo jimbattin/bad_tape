@@ -18,7 +18,7 @@ export const ALGO_LABEL: Readonly<Record<AlgoId, string>> = {
 
 /** The factory picks (reverb_down, reverb_mid, reverb_up at their defaults): the positions' algorithms before the
  * table is known, and the fallback for a pick this editor cannot name. */
-const FACTORY_ALGOS: readonly AlgoId[] = ["plate", "rmx", "canyon"];
+const FACTORY_ALGOS: readonly AlgoId[] = ["plate", "hall", "canyon"];
 /** The parameter picking each reverb_algo position's algorithm, in reverb_algo order. */
 const POSITIONS = [
   { name: "reverb_down", pick: "down" },

@@ -10,8 +10,8 @@ namespace {
 
 constexpr uint8_t kMid = 1, kDown = 0;
 
-// The factory middle algorithm's (reverb_algo 1, SW3 middle; reverb_mid's default, the RMX) Space, decay and size.
-constexpr uint8_t kMidSpace = kRmxSpace, kMidDecay = kRmxDecay, kMidSize = kRmxSize;
+// The factory middle algorithm's (reverb_algo 1, SW3 middle; reverb_mid's default, the Hall) Space, decay and size.
+constexpr uint8_t kMidSpace = kHallSpace, kMidDecay = kHallRtMid, kMidSize = kHallSize;
 // The link from the middle Space to target (a compile error when there is none).
 constexpr const Link& MidLink(uint8_t target) {
     size_t i = 0;
@@ -122,20 +122,20 @@ TEST(Store, Knob3DrivesMidSpaceTargets) {
     }
 }
 
-// reverb_mid moves knob 3 from the RMX's Space to the Hall's; the RMX's keeps its value.
+// reverb_mid moves knob 3 from the Hall's Space to the RMX's; the Hall's keeps its value.
 TEST(Store, Knob3FollowsReverbMid) {
     Rig r;
     r.knobs[2] = 0.8f;
     r.Update();
-    r.s.SetFromMidi(kReverbMid, 1.0f, r.knobs);
+    r.s.SetFromMidi(kReverbMid, 0.0f, r.knobs);
     r.Update();
-    EXPECT_EQ(r.s.SlotParam(2), kHallSpace);
+    EXPECT_EQ(r.s.SlotParam(2), kRmxSpace);
     r.knobs[2] = 0.3f;
     r.Update();
-    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 30.0f);
-    EXPECT_FLOAT_EQ(r.s.Value(kRmxSpace), 80.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kRmxSpace), 30.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
     for (const Link& l : kLinks) {
-        if (l.source == kHallSpace) {
+        if (l.source == kRmxSpace) {
             EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 30.0f)) << kParams[l.target].name;
         }
     }
@@ -152,7 +152,7 @@ TEST(Store, Knob3FollowsReverbMidToMassive) {
     r.knobs[2] = 0.3f;
     r.Update();
     EXPECT_FLOAT_EQ(r.s.Value(kMassiveSpace), 30.0f);
-    EXPECT_FLOAT_EQ(r.s.Value(kRmxSpace), 80.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
     for (const Link& l : kLinks) {
         if (l.source == kMassiveSpace) {
             EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 30.0f)) << kParams[l.target].name;

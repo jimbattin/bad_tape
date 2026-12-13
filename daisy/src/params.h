@@ -231,12 +231,13 @@ inline constexpr ParamDef kParams[] = {
     {kDelayTapeDropouts,    "delay_tape_dropouts",    "per minute",    0,    30,    6,      L, 0,  N_, 0,  De},
 
     // Space on the Hall: a macro (a linked reverb mode) that writes hall_rt_mid, hall_size, hall_shape and
-    // hall_spread along LinkValue() (Links, below); the DSP itself ignores it.
-    {kHallSpace,            "hall_space",             "%",             0,    100,   50,     L, 0,  N_, 0,  Ha},
+    // hall_spread along LinkValue() (Links, below); the DSP itself ignores it. CC 16 is the middle algorithm's Space
+    // (FindByCc): this one while reverb_mid is the Hall.
+    {kHallSpace,            "hall_space",             "%",             0,    100,   50,     L, 0,  N_, 16, Ha},
     // Space on the Plate and the Canyon (and rmx_space, flange_space and massive_space, with their algorithms' rows):
     // macros like hall_space, writing their algorithm's size, decay and spread along LinkValue() (Links, below); the
     // DSP ignores them too. Each position's Space CC is its default algorithm's: CC 20 drives the down algorithm's
-    // Space, CC 16 (rmx_space's) the middle's, CC 21 the up's (FindByCc).
+    // Space, CC 16 (hall_space's) the middle's, CC 21 the up's (FindByCc).
     {kPlateSpace,           "plate_space",            "%",             0,    100,   50,     L, 0,  N_, 20, Pl},
     {kCanyonSpace,          "canyon_space",           "%",             0,    100,   50,     L, 0,  N_, 21, Ca},
 
@@ -419,7 +420,7 @@ inline constexpr ParamDef kParams[] = {
     {kDelayTapeSpacing,         "delay_tape_spacing",           "0 RE-201, 1 RE-301, 2 Multivox, 3 Binson", 0, 3, 0, E, 0, N_, 0, De},
     {kDelayTapeRepeatHeads,     "delay_tape_repeat_heads",      "bit mask (bit 0 = head 1)", 0, 15, 1, E, 0, N_, 0, De},
     {kDelayTapeBinsonMode,      "delay_tape_binson_mode",       "0 echo, 1 repeat, 2 swell", 0, 2, 1, E, 0, N_, 0, De},
-    // The RMX (dsp/rmx.h; reverb_mid's default). rmx_decay is the measured RT60 (1 kHz) the coefficients are
+    // The RMX (dsp/rmx.h; reverb_mid 0). rmx_decay is the measured RT60 (1 kHz) the coefficients are
     // interpolated to between the reference's own DECAY rows (its default is the factory 4.0's); rmx_size scales every
     // delay (100 % = the reference's); rmx_hi and rmx_lo are the reference's HI and LO filters (continuous between its
     // steps); rmx_grit adds its 16-bit floor arithmetic and 12-bit gain-ranging A/D.
@@ -429,15 +430,15 @@ inline constexpr ParamDef kParams[] = {
     {kRmxLo,                "rmx_lo",                 "",              -9,   9,     0,      L, 20, N_, 0,  Rx},
     {kRmxSize,              "rmx_size",               "%",             50,   200,   100,    G, 0,  N_, 0,  Rx},
     {kRmxGrit,              "rmx_grit",               "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Rx},
-    // Space on the RMX: writes rmx_decay and rmx_size (Links); the DSP ignores it. CC 16 is the middle algorithm's
-    // Space (FindByCc): this one while reverb_mid is the RMX.
-    {kRmxSpace,             "rmx_space",              "%",             0,    100,   50,     L, 0,  N_, 16, Rx},
+    // Space on the RMX: writes rmx_decay and rmx_size (Links); the DSP ignores it. CC 16 drives it while reverb_mid
+    // is the RMX (FindByCc).
+    {kRmxSpace,             "rmx_space",              "%",             0,    100,   50,     L, 0,  N_, 0,  Rx},
     // The RMX's gate switch (see the gate block above).
     {kRmxGate,              "rmx_gate",               "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Rx},
-    // The middle algorithm (btctl::kMidVerbs; reverb_algo 1, factory SW3 middle): any of the six, the RMX by default.
+    // The middle algorithm (btctl::kMidVerbs; reverb_algo 1, factory SW3 middle): any of the six, the Hall by default.
     // A change while the middle runs switches like a reverb_algo change (fade, pool clear, swap); otherwise it only
     // picks what the middle will run. reverb_down and reverb_up are the same for their positions.
-    {kReverbMid,            "reverb_mid",             "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange", 0, 5, 0, E, 0, N_, 0, Gl},
+    {kReverbMid,            "reverb_mid",             "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange", 0, 5, 1, E, 0, N_, 0, Gl},
     // The Space Flange (dsp/flange.h): six randomly swept delay lines in an orthogonal feedback matrix; the defaults are
     // the reference preset's stored values. 100 % feedback is lossless, as on the reference unit.
     {kFlangeFeedback,        "flange_feedback",         "%",             -100, 100,   -84,    L, 20, N_, 0,  Fl},
@@ -644,9 +645,9 @@ constexpr uint8_t PositionParam(btctl::Algo a) {
     return a == btctl::Algo::kDown ? uint8_t(kReverbDown) : a == btctl::Algo::kUp ? uint8_t(kReverbUp) : uint8_t(kReverbMid);
 }
 // The Space CC of reverb_algo position a: the table's CC of its default algorithm's Space (plate_space's for the
-// down, rmx_space's for the middle, canyon_space's for the up).
+// down, hall_space's for the middle, canyon_space's for the up).
 constexpr uint8_t PositionSpaceCc(btctl::Algo a) {
-    return kParams[a == btctl::Algo::kDown ? kPlateSpace : a == btctl::Algo::kUp ? kCanyonSpace : kRmxSpace].cc;
+    return kParams[a == btctl::Algo::kDown ? kPlateSpace : a == btctl::Algo::kUp ? kCanyonSpace : kHallSpace].cc;
 }
 // The parameter CC cc drives while the positions run down, mid and up, or -1: the table's (FindByCc), a position's
 // Space CC (PositionSpaceCc) driving the Space of the algorithm that position runs.

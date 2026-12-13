@@ -243,7 +243,7 @@ const knob1Drives = (
 
 test("assignValue maps every Space macro to the middle algorithm's Space and refuses a parameter a control owns", () => {
   for (const s of ["plate_space", "hall_space", "rmx_space", "canyon_space", "flange_space", "massive_space"])
-    expect(assignValue(doc, knob1, toCode(knob1, docId(s)))).toBe(docId("rmx_space")); // reverb_mid's default
+    expect(assignValue(doc, knob1, toCode(knob1, docId(s)))).toBe(docId("hall_space")); // reverb_mid's default
   expect(assignValue(doc, knob1, toCode(knob1, docId("reverb_algo")))).toBe(NO_PARAM);
   expect(assignValue(doc, knob1, toCode(knob1, docId("delay_mix")))).toBe(docId("delay_mix"));
   // Without reverb_mid: the Space of the middle algorithm reverb_algo's unit names.

@@ -25,8 +25,9 @@ struct Rig : EngineRig {
     }
 };
 
-// From reverb_algo `algo` (1, the RMX, the factory algorithm) after 0.3 s of noise, id set to v: silent through the
-// clear, then the new algorithm answers an impulse exactly as one set to v before the first Process (no fade, no clear).
+// From reverb_algo `algo` (1, the middle: the Hall at the factory settings) after 0.3 s of noise, id set to v: silent
+// through the clear, then the new algorithm answers an impulse exactly as one set to v before the first Process (no
+// fade, no clear).
 void ExpectOldTailCutNewStartsClean(uint8_t id, float v, float algo = 1.0f) {
     const size_t s = Samples(0.3), at = s + kF + kC + kF;
     std::vector<float> inA = Noise(at + Samples(1.0), 0.5f, 12), yA(inA.size());
@@ -57,8 +58,8 @@ void ExpectOldTailCutNewStartsClean(uint8_t id, float v, float algo = 1.0f) {
 
 TEST(Switch, OldTailCutNewAlgorithmStartsClean) { ExpectOldTailCutNewStartsClean(btparam::kReverbAlgo, 2.0f); }
 
-// reverb_mid while the middle runs: the RMX's tail is cut and the Hall takes over like a reverb_algo change.
-TEST(Switch, MidChangeSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 1.0f); }
+// reverb_mid while the middle runs: the Hall's tail is cut and the RMX takes over like a reverb_algo change.
+TEST(Switch, MidChangeSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 0.0f); }
 // The same to Massive.
 TEST(Switch, MidChangeToMassiveSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 2.0f); }
 
@@ -86,14 +87,14 @@ TEST(Switch, DownChangeSwitchesTheDown) { ExpectOldTailCutNewStartsClean(btparam
 // reverb_mid to an algorithm outside its earlier three (3: the Plate) switches the same way.
 TEST(Switch, MidChangeToPlateSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 3.0f); }
 
-// Two positions on one algorithm (reverb_up 3, the RMX, as the middle's): moving reverb_algo between them changes
+// Two positions on one algorithm (reverb_up 4, the Hall, as the middle's): moving reverb_algo between them changes
 // nothing, the tail included.
 TEST(Switch, PositionsOnOneAlgorithmShareTheTail) {
     const std::vector<float> in = Noise(Samples(0.6), 0.5f, 16);
     std::vector<float> ref(in.size()), y(in.size());
     Rig r0, r;
-    r0.e.SetParam(btparam::kReverbUp, 3.0f);
-    r.e.SetParam(btparam::kReverbUp, 3.0f);
+    r0.e.SetParam(btparam::kReverbUp, 4.0f);
+    r.e.SetParam(btparam::kReverbUp, 4.0f);
     r0.Feed(in, ref, 0, in.size());
     r.Feed(in, y, 0, Samples(0.2));
     r.e.SetParam(btparam::kReverbAlgo, 2.0f);
@@ -103,7 +104,7 @@ TEST(Switch, PositionsOnOneAlgorithmShareTheTail) {
     EXPECT_EQ(std::memcmp(ref.data(), y.data(), ref.size() * sizeof(float)), 0);
 }
 
-// reverb_up while the RMX runs: no fade, no clear, the output unchanged.
+// reverb_up while the Hall runs: no fade, no clear, the output unchanged.
 TEST(Switch, UpChangeOffTheUpChangesNothing) {
     const std::vector<float> in = Noise(Samples(0.6), 0.5f, 15);
     std::vector<float> ref(in.size()), y(in.size());

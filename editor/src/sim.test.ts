@@ -87,9 +87,9 @@ test("the status line names the running reverb, its position's pick", () => {
     return log?.kind === "log" ? /\balgo (\w+)/.exec(log.text)?.[1] : undefined;
   };
   setValue("reverb_algo", 1);
-  expect(algo(1000)).toBe("rmx");
-  setValue("reverb_mid", 1);
-  expect(algo(2000)).toBe("hall");
+  expect(algo(1000)).toBe("hall");
+  setValue("reverb_mid", 0);
+  expect(algo(2000)).toBe("rmx");
   setValue("reverb_mid", 2);
   expect(algo(3000)).toBe("massive");
   setValue("reverb_algo", 2);

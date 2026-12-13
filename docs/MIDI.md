@@ -88,7 +88,7 @@ A GET/SET with an id >= 228 or a wrong length, or a DUMP with a payload, logs `l
 
 What you see is what you get, with exceptions for MIDI, FS2 and remapping:
 
-- Knob slots: `knob_N_primary` and `knob_N_secondary` (parameter ids, 255 = none) choose what knob N drives without FS2 and with FS2 held. Factory primaries: knob 1 `delay_mix`, knob 2 `reverb_mix`, knob 3 `rmx_space`, knob 4 `delay_time`, knob 5 `delay_feedback`, knob 6 `delay_color`; factory secondaries: knob 4 `delay_sos_length` (the others none). Parameters with a factory switch or footswitch (the Factory control column), the assignments and switch positions themselves, `midi_in_channel` and `preset` cannot be assigned (they mean none); a knob would step through the modes those switch. Any `*_space` id means the active algorithm's Space macro.
+- Knob slots: `knob_N_primary` and `knob_N_secondary` (parameter ids, 255 = none) choose what knob N drives without FS2 and with FS2 held. Factory primaries: knob 1 `delay_mix`, knob 2 `reverb_mix`, knob 3 `hall_space`, knob 4 `delay_time`, knob 5 `delay_feedback`, knob 6 `delay_color`; factory secondaries: knob 4 `delay_sos_length` (the others none). Parameters with a factory switch or footswitch (the Factory control column), the assignments and switch positions themselves, `midi_in_channel` and `preset` cannot be assigned (they mean none); a knob would step through the modes those switch. Any `*_space` id means the active algorithm's Space macro.
 - Expression pedal (a BurningBungalow only; a HotHouse or Terrarium ignores `pedal_assign`): `pedal_assign` chooses the parameter it drives (factory none), heel to toe = 0..1 along the parameter's taper (the wiper's 0.03..0.92 of its range maps to 0..1). It is a primary knob: what you see is what you get, held by a MIDI write until it moves more than 3 % (the log shows `pedal takes NAME`), sets its parameter at power-up (an empty jack reads about 1 %), drives with or without FS2 and never cancels the FS2 tap.
 - Primaries are what you see is what you get. A MIDI or SysEx write to a parameter on a slot holds it until that slot's knob moves more than 3 % of its travel from where it was at the write; then the knob takes the parameter back (the log shows `knob N takes NAME`, or `knob N fs2 takes NAME` for a secondary).
 - FS2: pressed after 5 ms of steady contact, released after 30 ms. While it is held a knob drives only its secondary, once the knob has moved more than 3 % from where it was at the press. A knob moved more than 3 % while FS2 was held keeps its primary until it moves more than 3 % from where it was at the release.
@@ -216,7 +216,7 @@ Ids are fixed (new parameters are appended). Smoothing is the one-pole time cons
 |94|`delay_tape_bump`|dB|0|6|3|linear|||20|delay|
 |95|`delay_tape_hiss`|dBFS RMS|-90|-40|-60|linear|||20|delay|
 |96|`delay_tape_dropouts`|per minute|0|30|6|linear|||0|delay|
-|97|`hall_space`|%|0|100|50|linear|||0|hall|
+|97|`hall_space`|%|0|100|50|linear||16|0|hall|
 |98|`plate_space`|%|0|100|50|linear||20|0|plate|
 |99|`canyon_space`|%|0|100|50|linear||21|0|canyon|
 |100|`delay_type`|0 bbd, 1 tape, 2 digital|0|2|1|enum|SW2|23|0|delay|
@@ -302,9 +302,9 @@ Ids are fixed (new parameters are appended). Smoothing is the one-pole time cons
 |180|`rmx_lo`||-9|9|0|linear|||20|rmx|
 |181|`rmx_size`|%|50|200|100|log|||0|rmx|
 |182|`rmx_grit`|0 off, 1 on|0|1|0|enum|||0|rmx|
-|183|`rmx_space`|%|0|100|50|linear||16|0|rmx|
+|183|`rmx_space`|%|0|100|50|linear|||0|rmx|
 |184|`rmx_gate`|0 off, 1 on|0|1|0|enum|||0|rmx|
-|185|`reverb_mid`|0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange|0|5|0|enum|||0|global|
+|185|`reverb_mid`|0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange|0|5|1|enum|||0|global|
 |186|`flange_feedback`|%|-100|100|-84|linear|||20|flange|
 |187|`flange_master_delay`|%|0|100|100|linear|||0|flange|
 |188|`flange_master_rate`|%|0|100|3|linear|||20|flange|

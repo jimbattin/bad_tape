@@ -44,7 +44,7 @@ TEST(Positions, OutOfRangeIsTheDefault) {
     EXPECT_EQ(ToDelayMode(3), DelayMode::kOff);
     EXPECT_EQ(ToDelayType(3), DelayType::kTape);
     EXPECT_EQ(ToAlgo(3), Algo::kMid);
-    EXPECT_EQ(ToVerb(3, 2, 6, 2), Verb::kRmx);
+    EXPECT_EQ(ToVerb(3, 2, 6, 2), Verb::kHall);
     EXPECT_EQ(ToVerb(0, 6, 1, 1), Verb::kPlate);
     EXPECT_EQ(ToVerb(2, 0, 0, 6), Verb::kCanyon);
 }

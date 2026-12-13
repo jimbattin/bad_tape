@@ -129,7 +129,17 @@ TEST(Lookup, PositionUnitsNameTheirAlgorithms) {
         EXPECT_EQ(unit, d.unit) << d.name;
         EXPECT_EQ(d.min, 0.0f);
         EXPECT_EQ(d.max, float(btctl::kVerbs - 1));
-        EXPECT_EQ(d.def, 0.0f);
+    }
+}
+
+// The factory positions run the Plate (down), the Hall (middle) and the Canyon (up).
+TEST(Lookup, FactoryPositionsRunPlateHallCanyon) {
+    float values[kParamCount];
+    for (const ParamDef& d : kParams) values[d.id] = d.def;
+    const btctl::Verb want[] = {btctl::Verb::kPlate, btctl::Verb::kHall, btctl::Verb::kCanyon};
+    for (int a = 0; a < 3; ++a) {
+        values[kReverbAlgo] = float(a);
+        EXPECT_EQ(RunningVerb(values), want[a]) << a;
     }
 }
 

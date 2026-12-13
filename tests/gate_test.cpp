@@ -49,7 +49,7 @@ std::vector<float> Closing() {
 TEST(Gate, OtherAlgorithmsGatesAreBitIdentical) {
     const std::vector<float> in = Sine(Samples(1.0), 220.0f, kAmp);
     const Out ref = Through(in, {});
-    const Out y = Through(in, {{kPlateGate, 1.0f}, {kCanyonGate, 1.0f}});
+    const Out y = Through(in, {{kPlateGate, 1.0f}, {kCanyonGate, 1.0f}, {kRmxGate, 1.0f}});
     EXPECT_TRUE(BitIdentical(y.l, ref.l));
     EXPECT_TRUE(BitIdentical(y.r, ref.r));
 }
@@ -57,7 +57,7 @@ TEST(Gate, OtherAlgorithmsGatesAreBitIdentical) {
 TEST(Gate, OpenIsBitIdentical) {
     const std::vector<float> in = Sine(Samples(1.0), 220.0f, kAmp);
     const Out ref = Through(in, {});
-    const Out y = Through(in, {{kRmxGate, 1.0f}});
+    const Out y = Through(in, {{kHallGate, 1.0f}});
     EXPECT_TRUE(BitIdentical(y.l, ref.l, Samples(0.01)));
     EXPECT_TRUE(BitIdentical(y.r, ref.r, Samples(0.01)));
 }
@@ -65,7 +65,7 @@ TEST(Gate, OpenIsBitIdentical) {
 TEST(Gate, ClosesAfterHoldAndRelease) {
     const std::vector<float> in = Closing();
     const Out ref = Through(in, {});
-    const Out y = Through(in, {{kRmxGate, 1.0f}, {kReverbGateHold, 100.0f}, {kReverbGateRelease, 5.0f}});
+    const Out y = Through(in, {{kHallGate, 1.0f}, {kReverbGateHold, 100.0f}, {kReverbGateRelease, 5.0f}});
     EXPECT_TRUE(BitIdentical(y.l, ref.l, Samples(0.01), Samples(0.29)));
     EXPECT_GT(MaxAbs(ref.l, Samples(0.31), Samples(0.8)), 1e-3f);
     EXPECT_EQ(MaxAbs(y.l, Samples(0.31), Samples(0.8)), 0.0f);
@@ -75,7 +75,7 @@ TEST(Gate, ClosesAfterHoldAndRelease) {
 TEST(Gate, HoldSetsTheLength) {
     const std::vector<float> in = Closing();
     const Out ref = Through(in, {});
-    const Out y = Through(in, {{kRmxGate, 1.0f}, {kReverbGateHold, 300.0f}, {kReverbGateRelease, 5.0f}});
+    const Out y = Through(in, {{kHallGate, 1.0f}, {kReverbGateHold, 300.0f}, {kReverbGateRelease, 5.0f}});
     EXPECT_TRUE(BitIdentical(y.l, ref.l, Samples(0.01), Samples(0.49)));
     EXPECT_EQ(MaxAbs(y.l, Samples(0.51), Samples(0.8)), 0.0f);
     EXPECT_EQ(MaxAbs(y.r, Samples(0.51), Samples(0.8)), 0.0f);
@@ -84,7 +84,7 @@ TEST(Gate, HoldSetsTheLength) {
 TEST(Gate, QuietInputNeverOpens) {
     const std::vector<float> in = Sine(Samples(1.0), 220.0f, 0.005f);  // -46 dBFS, below -40
     const Out ref = Through(in, {});
-    const Out y = Through(in, {{kRmxGate, 1.0f}});
+    const Out y = Through(in, {{kHallGate, 1.0f}});
     EXPECT_GT(MaxAbs(ref.l, 0, in.size()), 1e-5f);
     EXPECT_EQ(MaxAbs(y.l, 0, in.size()), 0.0f);
     EXPECT_EQ(MaxAbs(y.r, 0, in.size()), 0.0f);
@@ -93,13 +93,13 @@ TEST(Gate, QuietInputNeverOpens) {
 TEST(Gate, ClockSyncHoldsSixteenths) {
     const std::vector<float> in = Closing();
     // Eight sixteenths of a 50 ms beat (100 ms) override the 300 ms hold.
-    const Out synced = Through(in, {{kRmxGate, 1.0f}, {kReverbGateSync, 8.0f}, {kReverbGateHold, 300.0f}}, 50.0f);
-    const Out ms100 = Through(in, {{kRmxGate, 1.0f}, {kReverbGateHold, 100.0f}});
+    const Out synced = Through(in, {{kHallGate, 1.0f}, {kReverbGateSync, 8.0f}, {kReverbGateHold, 300.0f}}, 50.0f);
+    const Out ms100 = Through(in, {{kHallGate, 1.0f}, {kReverbGateHold, 100.0f}});
     EXPECT_TRUE(BitIdentical(synced.l, ms100.l));
     EXPECT_TRUE(BitIdentical(synced.r, ms100.r));
     // No clock measured: the ms hold.
-    const Out noClock = Through(in, {{kRmxGate, 1.0f}, {kReverbGateSync, 8.0f}, {kReverbGateHold, 300.0f}});
-    const Out ms300 = Through(in, {{kRmxGate, 1.0f}, {kReverbGateHold, 300.0f}});
+    const Out noClock = Through(in, {{kHallGate, 1.0f}, {kReverbGateSync, 8.0f}, {kReverbGateHold, 300.0f}});
+    const Out ms300 = Through(in, {{kHallGate, 1.0f}, {kReverbGateHold, 300.0f}});
     EXPECT_TRUE(BitIdentical(noClock.l, ms300.l));
     EXPECT_TRUE(BitIdentical(noClock.r, ms300.r));
     EXPECT_FALSE(BitIdentical(ms100.l, ms300.l));

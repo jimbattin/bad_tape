@@ -39,7 +39,7 @@ test("every block jumps to a tab, sub-tab and section the layout has", () => {
 const algoTable = (unit: string): ParamInfo[] => [
   { id: 0, name: "reverb_algo", unit, taper: 2, control: 3, group: 0, defCode: 0, min: 0, max: 2 },
 ];
-/** reverb_algo and reverb_mid as params.h has them. */
+/** reverb_algo and a reverb_mid of three algorithms, the RMX its default (an earlier build's table). */
 const midTable = (): ParamInfo[] => [
   ...algoTable("0 plate, 1 middle, 2 canyon"),
   {
@@ -80,7 +80,7 @@ test("the sub-tabs are in their enum's value order", () => {
   const order = (unit: string) => reverb && subPages(reverb, algoTable(unit)).map((p) => p.id);
   expect(order("0 plate, 1 rmx, 2 canyon")).toEqual(["plate", "rmx", "canyon"]);
   expect(order("0 plate, 1 hall, 2 canyon")).toEqual(["plate", "hall", "canyon"]);
-  expect(reverb && subPages(reverb, []).map((p) => p.id)).toEqual(["plate", "rmx", "canyon"]); // before the dump
+  expect(reverb && subPages(reverb, []).map((p) => p.id)).toEqual(["plate", "hall", "canyon"]); // before the dump
 });
 
 test("the middle reverb sub-tab is the algorithm reverb_mid selects", () => {
@@ -107,7 +107,7 @@ test("every position picks any algorithm; positions sharing one share its sub-ta
   if (!reverb) throw new Error("no reverb sub-tabs");
   const doc = parseParamTable(MIDI_DOC);
   const order = (down?: number, mid?: number, up?: number) => subPages(reverb, doc, { down, mid, up }).map((p) => p.id);
-  expect(order()).toEqual(["plate", "rmx", "canyon"]); // the factory defaults
+  expect(order()).toEqual(["plate", "hall", "canyon"]); // the factory defaults
   // params.h's units: reverb_down "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange", reverb_mid
   // "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange", reverb_up "0 canyon, 1 flange, 2 plate, 3 rmx, ...".
   expect(order(5, 4, 2)).toEqual(["flange", "canyon", "plate"]);
