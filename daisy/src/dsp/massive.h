@@ -235,8 +235,13 @@ public:
         for (int u = 0; u < 4; ++u) pre_[u].Snap(preT_[u]);
         for (int j = 0; j < 3; ++j) ev_[j].Snap(evT_[j]);
         for (float& v : key_) v = __builtin_nanf("");  // recompute everything
+        for (float& v : poleKey_) v = __builtin_nanf("");
+        for (float& v : levelKey_) v = __builtin_nanf("");
         Update();
-        for (ReverbTickRamp& r : k_) r.Snap();
+        for (int j = 0; j < kKCount; ++j) {
+            k_[j].Snap();
+            kv_[j] = k_[j].v;
+        }
         moving_ = false;
     }
 
@@ -248,13 +253,11 @@ public:
                 ctl_ = kReverbControlInterval;
                 Tick();
             }
-            // 1. The coefficient ramps, the predelay taps and the excursions.
-            float c[kKCount];
-            if (moving_) {
-                for (int j = 0; j < kKCount; ++j) c[j] = k_[j].Step();
-            } else {
-                for (int j = 0; j < kKCount; ++j) c[j] = k_[j].v;
-            }
+            // 1. The coefficient ramps (kv_ holds their values: at rest nothing is copied), the predelay taps and the
+            // excursions.
+            if (moving_)
+                for (int j = 0; j < kKCount; ++j) kv_[j] = k_[j].Step();
+            const float* const c = kv_;
             float pre[4];
             for (int u = 0; u < 4; ++u)
                 pre[u] = Tap(in_, pre_[u].Process(preT_[u], gc_.a, gc_.b, kGlideMaxRate, 1e-3f), 1.0f);
@@ -877,8 +880,8 @@ private:
         Update();
     }
 
-    // The law-driven coefficients from the smoothed macros; recomputed only when one of them changed, otherwise only
-    // the ramps' targets are re-issued.
+    // The law-driven coefficients from the smoothed macros, recomputed only when one of them changed: the pole pairs
+    // (powf) only when damping or bandwidth did, the level gains only when a level did.
     BT_ITCM_REVERB(massive) void Update() {
         using namespace btparam;
         const float decay = p_.Smoothed(kMassiveDecay), damping = p_.Smoothed(kMassiveHfDamping),
@@ -888,30 +891,39 @@ private:
         if (!Changed({decay, damping, bandwidth, level[0], level[1], level[2], level[3]}, key_)) {
             // The last tick's ramps have run their kReverbControlInterval steps: at rest, they stop stepping.
             if (moving_) {
-                for (ReverbTickRamp& r : k_) r.Snap();
+                for (int j = 0; j < kKCount; ++j) {
+                    k_[j].Snap();
+                    kv_[j] = k_[j].v;
+                }
                 moving_ = false;
             }
             return;
         }
         moving_ = true;
+        const bool poles = Changed({damping, bandwidth}, poleKey_);
+        const bool levels = Changed({level[0], level[1], level[2], level[3]}, levelKey_);
         for (int u = 0; u < 4; ++u) {
             const MassiveUnit& m = kMassiveUnits[u];
             ReverbTickRamp* k = k_ + kKUnit[u];
             const float idx = Clamp(m.decay + decay, 0.0f, 127.0f);
             k[kO6E].Set(idx * (1.0f / 128.0f));
-            const float h = Clamp(m.damping + damping, 0.0f, 127.0f);
-            const Pole dp = Convert((127.0f - h) * (1.0f / 128.0f), h * (1.0f / 128.0f));
-            k[kO6C].Set(dp.a);
-            k[kO6D].Set(dp.b);
-            const float bw = Clamp(m.bandwidth + bandwidth, 2.0f, 127.0f);
-            const Pole bp = Convert(bw * (1.0f / 128.0f), (127.0f - bw) * (1.0f / 128.0f));
-            k[kO73].Set(bp.a);
-            k[kO74].Set(bp.b);
+            if (poles) {
+                const float h = Clamp(m.damping + damping, 0.0f, 127.0f);
+                dp_[u] = Convert((127.0f - h) * (1.0f / 128.0f), h * (1.0f / 128.0f));
+                const float bw = Clamp(m.bandwidth + bandwidth, 2.0f, 127.0f);
+                bp_[u] = Convert(bw * (1.0f / 128.0f), (127.0f - bw) * (1.0f / 128.0f));
+            }
+            k[kO6C].Set(dp_[u].a);
+            k[kO6D].Set(dp_[u].b);
+            k[kO73].Set(bp_[u].a);
+            k[kO74].Set(bp_[u].b);
             if (u != 1) {  // A, C, D: the diffusers and the LF decay follow the decay too
                 k[kO6F].Set(Clamp(idx, 12.0f, 64.0f) * (1.0f / 128.0f));
                 k[kO5B].Set(Clamp(m.lfDecay, -idx, 127.0f - idx) * (1.0f / 128.0f));
             }
-            k_[kKGain + u].Set(level[u] <= kParams[kMassiveLevelA].min ? 0.0f : DbToGain(level[u]));
+            // The smoother stalls a few ULPs above the table's -40 (off), so off is anything within 1e-3 dB of it.
+            if (levels) gain_[u] = level[u] < kParams[kMassiveLevelA].min + 1e-3f ? 0.0f : DbToGain(level[u]);
+            k_[kKGain + u].Set(gain_[u]);
         }
     }
 
@@ -927,8 +939,11 @@ private:
     int ctl_ = 1;
     // Coefficients (Update), ramped across the tick; the inputs they were computed from.
     ReverbTickRamp k_[kKCount];
-    bool moving_ = false;  // a ramp is between its value and its target
-    float key_[7] = {};
+    float kv_[kKCount] = {};  // k_'s values: what the units read
+    bool moving_ = false;     // a ramp is between its value and its target
+    float key_[7] = {}, poleKey_[2] = {}, levelKey_[4] = {};
+    Pole dp_[4], bp_[4];       // per unit: the damping and bandwidth pairs, converted
+    float gain_[4] = {};       // per unit: the level as a gain, 0 off
     Pole lf_[3];         // A, C, D: the fixed LF pairs, converted
     float k6A_[3] = {};  // A, C, D: the LFO increments, converted
     // The units' registers.

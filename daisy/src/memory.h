@@ -26,7 +26,7 @@
 // ITCM and DTCM are linked to run in the TCMs and loaded in SRAM; memory.cpp copies them from their SRAM load image
 // in .preinit_array, after startup's .data/.bss init and before any C++ constructor or main(). Calls between ITCM
 // (0x00000000) and SRAM (0x24000000) are out of BL range; GNU ld inserts long-branch veneers for them.
-// On the host (tests, render) the macros are empty and LoadReverbCode does nothing.
+// On the host (tests, render) the macros are empty and LoadReverbCode only records its argument (gLoadedReverb).
 #pragma once
 
 #include "controls.h"
@@ -58,7 +58,8 @@ namespace btmem {
 #if defined(__arm__)
 void LoadReverbCode(btctl::Verb v);
 #else
-inline void LoadReverbCode(btctl::Verb) {}
+inline btctl::Verb gLoadedReverb = btctl::Verb::kHall;  // the tests' view of the slot
+inline void LoadReverbCode(btctl::Verb v) { gLoadedReverb = v; }
 #endif
 
 }  // namespace btmem

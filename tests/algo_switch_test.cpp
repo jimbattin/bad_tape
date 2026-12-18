@@ -63,6 +63,24 @@ TEST(Switch, MidChangeSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btpara
 // The same to Massive.
 TEST(Switch, MidChangeToMassiveSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 2.0f); }
 
+// The ITCM slot holds the running algorithm's code: the new one is loaded halfway through the clear, and a switch
+// to a third after that reloads at the clear's end.
+TEST(Switch, CodeInSlotFollowsTheSwitch) {
+    const std::vector<float> in = Noise(Samples(0.1) + 3 * (kF + kC), 0.5f, 15);
+    std::vector<float> y(in.size());
+    Rig r;
+    size_t at = Samples(0.1);
+    r.Feed(in, y, 0, at);
+    EXPECT_EQ(btmem::gLoadedReverb, btctl::Verb::kHall);
+    r.e.SetParam(btparam::kReverbAlgo, 2.0f);  // the Canyon
+    r.Feed(in, y, at, at + kF + 3 * kC / 4);
+    at += kF + 3 * kC / 4;
+    EXPECT_EQ(btmem::gLoadedReverb, btctl::Verb::kCanyon);
+    r.e.SetParam(btparam::kReverbAlgo, 0.0f);  // the Plate, mid-clear
+    r.Feed(in, y, at, in.size());
+    EXPECT_EQ(btmem::gLoadedReverb, btctl::Verb::kPlate);
+}
+
 // reverb_mid while the Plate runs: no fade, no clear, the output unchanged.
 TEST(Switch, MidChangeOffTheMiddleChangesNothing) {
     const std::vector<float> in = Noise(Samples(0.6), 0.5f, 14);

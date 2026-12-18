@@ -95,6 +95,19 @@ TEST(Massive, LevelsOffAreSilent) {
     }
 }
 
+// The levels turned off while it runs: the smoothers stall just above -40 dB, which must still mute.
+TEST(Massive, LevelsTurnedOffWhileRunningMute) {
+    MassiveRig r;
+    std::vector<float> l, rr;
+    r.Render(Noise(Samples(0.5, kReverbFs), 0.5f, 3), l, rr);
+    for (uint8_t id : kLevels) r.Set(id, -40.0f);
+    r.Render(Noise(Samples(1.0, kReverbFs), 0.5f, 4), l, rr);
+    for (size_t i = l.size() / 2; i < l.size(); ++i) {
+        ASSERT_EQ(l[i], 0.0f) << i;
+        ASSERT_EQ(rr[i], 0.0f) << i;
+    }
+}
+
 // kMassiveOutGain: the fold's RMS equals the input's on noise at the defaults.
 TEST(Massive, WetLevelMatchesInputAtDefaults) {
     MassiveRig r;
