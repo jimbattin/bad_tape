@@ -362,6 +362,21 @@ The reverb audit (2026-12-12, the bench image on the HotHouse, 60500dc against 6
 |`engine rev massive tape mvx`|755.8 / 802.1|755.0 / 793.5|
 |`engine eq sweep rev massive tape mvx launch`|811.3 / 872.4|811.2 / 874.6|
 
+The six reverbs (build 18224d6, the bench image on the BurningBungalow, 2026-12-18, avg the median of passes 2–4, max the highest): every gate holds, the highest `engine eq sweep rev massive tape mvx launch` 877.8 ‰ (under 900) and `engine rev massive tape mvx` 794.6 ‰ (under 850). The Space Flange is the lightest algorithm with the Canyon, its per-sample `double` walks included.
+
+|Stage|avg / max ‰|
+|---|---|
+|`plate` / `rmx` / `hall` `worst`|179.0 / 186.2, 135.3 / 144.8, 155.8 / 190.7|
+|`canyon` / `flange` / `massive` `worst`|62.6 / 66.4, 60.7 / 63.4, 200.6 / 215.2|
+|`reverb code load`|40.3 / 54.6|
+|`engine rev` plate / rmx / hall|631.0 / 665.2, 586.4 / 619.7, 608.6 / 658.6|
+|`engine rev` canyon / flange / massive|513.7 / 545.4, 511.7 / 544.3, 653.4 / 687.8|
+|`engine sw3 switch`|634.0 / 666.0|
+|`engine eq sweep rev plate tape mvx launch`|788.2 / 849.4|
+|`engine eq sweep rev massive tape mvx launch`|812.7 / 877.8|
+
+On the pedal (the BurningBungalow image of the same build): `kWorst` and `delay_mode` rev set over SysEx, `reverb_algo` 1 with `reverb_mid` picking each algorithm, 9 s of log per row, the first two status lines dropped (not flip-timed), avg range (max): plate 662–665 ‰ (710), rmx 606–609 ‰ (654), hall 652–655 ‰ (711), canyon 537–540 ‰ (588), flange 539–542 ‰ (588), massive 677–681 ‰ (726); `underruns 0` on every row.
+
 ### Reverb pool placement
 
 The fast region (then 61 440 floats, now 57 645: the largest algorithm's lines, the Space Flange's) in D2 SRAM against the same region in SDRAM, each reverb alone at `kWorst`, cycles per 48-sample block (measured with the chain at 48 kHz; the reverbs still run at 48 kHz):
@@ -460,10 +475,11 @@ Knob 3 space macros, Plate and Canyon (host renders of the impulse, `--set rever
 
 RT60 rises with space on both; the Canyon's values above 10 s are the fitted slope of a 10 s render. Its FEEDBACK stops at 98.5 % (`kCanyonFbMax`), so from about 69 % of space on only the longer lines lengthen the decay.
 
-The Plate rows of the bench tables above (`plate default|worst`, `engine * plate`) were measured on the earlier Plate (an earlier set of lengths) and not repeated.
+The Plate rows of the bench tables above (`plate default|worst`, `engine * plate`) were measured on the earlier Plate (an earlier set of lengths); the current Plate's are in "The six reverbs".
 
 The Canyon's sweep moves each line's read distance at a constant speed, `kCanyonSlope` × `canyon_rate_N` × `canyon_master_rate` (3.32e-5 s/s per unit, a measured law), turning at random points of its range (`canyon_depth_N` × `canyon_master_depth`): a pitch of ±1731 × the speed in cents that flips sign at every turn, adding on every pass round the loop. At the defaults line 2 (the left output) bends ±3.7 cents and line 3, the steepest, ±8.3 cents, over 0.4 ms of travel.
 
 ## Open questions
 
-1. The `nm -u` heap check covers the project's own objects (`daisy/build/hothouse/*.o`). The linked image still contains newlib's `_malloc_r`, pulled in by `vsnprintf` but not called for a fixed buffer.
+1. A preset recall from `kWorst` overruns the callback: from `kWorst` with `delay_mode` rev, recalling preset 1 read `max` 1025–1107 ‰ and 1–60 underruns on the BurningBungalow, the same on 257b1dc (before the six reverbs) as on 18224d6, with the Plate or the Hall running (Massive too on 18224d6). The reverb switch alone stays under 700 ‰; the same 47 changes sent as SETs (no preset glide) peaked at 980 ‰ with no underrun, and `delay_type` alone at 811–828 ‰ (the delay type's crossfade). Recalls between the factory presets peaked at 645–822 ‰ with no underrun.
+2. The `nm -u` heap check covers the project's own objects (`daisy/build/hothouse/*.o`). The linked image still contains newlib's `_malloc_r`, pulled in by `vsnprintf` but not called for a fixed buffer.
