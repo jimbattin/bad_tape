@@ -157,6 +157,16 @@ BT_ITCM void blockEngineTimeSweep(int k, const float* in) {
     if (k % kSweepBlocks == 0) gEngine.SetParam(btparam::kDelayTime, (k / kSweepBlocks) & 1 ? 10.0f : 2000.0f);
     gEngine.Process(in, gOut, gOutR, kBlockSize);
 }
+// The whole chain, the running reverb's SIZE (gSizeId) flipped between its range's ends every kSweepBlocks: it glides
+// throughout, its reads interpolated and its coefficients recomputed on every tick.
+uint8_t gSizeId = btparam::kRmxSize;
+BT_ITCM void blockEngineSizeSweep(int k, const float* in) {
+    if (k % kSweepBlocks == 0) {
+        const btparam::ParamDef& p = btparam::kParams[gSizeId];
+        gEngine.SetParam(gSizeId, (k / kSweepBlocks) & 1 ? p.min : p.max);
+    }
+    gEngine.Process(in, gOut, gOutR, kBlockSize);
+}
 // The whole chain, the EQ's five gains flipped between +-12 dB every kSweepBlocks.
 BT_ITCM void blockEngineEqSweep(int k, const float* in) {
     if (k % kSweepBlocks == 0) {
@@ -342,6 +352,14 @@ void runPass(unsigned pass) {
         initEngine(2, Verb::kRmx);
         gEngine.SetParam(btparam::kDelayType, float(uint8_t(type)));
         timeStage(name, blockEngineTimeSweep);
+    }
+    // SIZE (knob 3's Space moves it) gliding throughout, reverse: the RMX and the Plate off their exact reads.
+    for (const auto& sz : {std::pair{Verb::kRmx, btparam::kRmxSize}, std::pair{Verb::kPlate, btparam::kPlateSize}}) {
+        char name[40];
+        snprintf(name, sizeof name, "engine size sweep rev %s", btctl::Name(sz.first));
+        initEngine(0, sz.first);
+        gSizeId = sz.second;
+        timeStage(name, blockEngineSizeSweep);
     }
     // The EQ's gains flipped every 20 ms inside the whole chain (reverse, Plate: the pedal's worst row).
     initEngine(0, Verb::kPlate);

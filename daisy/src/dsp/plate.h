@@ -42,9 +42,10 @@
 // sample, so a SIZE change bends the tail's pitch slightly and never clears it. Every line's read distance (the
 // diffusers' included) moves linearly with the glide from where it is to its length at the target SIZE rounded to a
 // whole sample, and the first tick after the glide comes to rest sets them to those whole samples exactly: at rest
-// every read is exact, and the diffusers read without interpolation. A fractional loop read interpolates, which would
-// low-pass the loop on every pass (an 8 kHz RT60 of 1.4-1.7 s against 2.4 s at MID DECAY 2.4 s). plate_space (knob 3)
-// is not a DSP parameter: the store turns it into MID and LF DECAY, SIZE and DEPTH (params.h Links).
+// every read is exact, and every read but the two modulated ones reads its word without interpolation. A fractional
+// loop read interpolates, which would low-pass the loop on every pass (an 8 kHz RT60 of 1.4-1.7 s against 2.4 s at MID
+// DECAY 2.4 s). plate_space (knob 3) is not a DSP parameter: the store turns it into MID and LF DECAY, SIZE and DEPTH
+// (params.h Links).
 // Everything counts samples, so the output does not depend on how the caller splits its blocks. No libDaisy, no
 // allocation.
 #pragma once
@@ -236,20 +237,12 @@ public:
             if (Below(env_, thr_)) quiet_ = std::min(quiet_ + 1, kQuietMax);  // thr_ > 0
             else quiet_ = 0;
 
-            // 3. Input diffusers (exact reads at rest, interpolated while SIZE glides); R inverted.
+            // 3. Input diffusers; R inverted.
             float xL = xp, xR = xp;
-            if (reads_.gliding) {
-                for (int j = 0; j < 3; ++j) {
-                    const int kl = kPlateDiffL0 + j, kr = kPlateDiffR0 + j;
-                    xL = unit_[kl].Feed(xL, Ln(kl).Read(reads_.Dist(kl, ds)), gD_[0][j]);
-                    xR = unit_[kr].Feed(xR, Ln(kr).Read(reads_.Dist(kr, ds)), gD_[1][j]);
-                }
-            } else {
-                for (int j = 0; j < 3; ++j) {
-                    const int kl = kPlateDiffL0 + j, kr = kPlateDiffR0 + j;
-                    xL = unit_[kl].Feed(xL, Ln(kl).ReadAt(diffLen_[j]), gD_[0][j]);
-                    xR = unit_[kr].Feed(xR, Ln(kr).ReadAt(diffLen_[3 + j]), gD_[1][j]);
-                }
+            for (int j = 0; j < 3; ++j) {
+                const int kl = kPlateDiffL0 + j, kr = kPlateDiffR0 + j;
+                xL = unit_[kl].Feed(xL, Rd(kl, ds), gD_[0][j]);
+                xR = unit_[kr].Feed(xR, Rd(kr, ds), gD_[1][j]);
             }
             xR = -xR;
 
@@ -258,17 +251,15 @@ public:
             const float amp = amp_.Step();
             const float r1a = Ln(kPlateD1A).Read(reads_.Dist(kPlateD1A, ds) + amp * (1.0f - lfo_[0].c));
             const float r1b = Ln(kPlateD1B).Read(reads_.Dist(kPlateD1B, ds) + amp * (1.0f - lfo_[1].c));
-            const float r2a = Ln(kPlateD2A).Read(reads_.Dist(kPlateD2A, ds));
-            const float r2b = Ln(kPlateD2B).Read(reads_.Dist(kPlateD2B, ds));
-            const float r3a = Ln(kPlateD3A).Read(reads_.Dist(kPlateD3A, ds));
+            const float r2a = Rd(kPlateD2A, ds), r2b = Rd(kPlateD2B, ds), r3a = Rd(kPlateD3A, ds);
             const float g = c_;
-            Ln(kPlateD1A).Write(Flush(unit_[kPlateAp1A].Process(xL - g_[4] * r2b, reads_.Dist(kPlateAp1A, ds), g)));
-            Ln(kPlateD1B).Write(Flush(unit_[kPlateAp1B].Process(xR + g_[2] * r3a, reads_.Dist(kPlateAp1B, ds), g)));
+            Ln(kPlateD1A).Write(Flush(unit_[kPlateAp1A].Feed(xL - g_[4] * r2b, Rd(kPlateAp1A, ds), g)));
+            Ln(kPlateD1B).Write(Flush(unit_[kPlateAp1B].Feed(xR + g_[2] * r3a, Rd(kPlateAp1B, ds), g)));
             const float t1a = tr_[0].Process(r1a, aTr_), t1b = tr_[1].Process(r1b, aTr_);
             const float a1 = g_[0] * t1a + (gl_ - g_[0]) * lp_.Process(t1a, aX_);
-            Ln(kPlateD2A).Write(Flush(unit_[kPlateAp2A].Process(a1, reads_.Dist(kPlateAp2A, ds), g)));
-            Ln(kPlateD2B).Write(Flush(unit_[kPlateAp2B].Process(g_[3] * t1b, reads_.Dist(kPlateAp2B, ds), g)));
-            Ln(kPlateD3A).Write(Flush(unit_[kPlateAp3A].Process(g_[1] * r2a, reads_.Dist(kPlateAp3A, ds), g)));
+            Ln(kPlateD2A).Write(Flush(unit_[kPlateAp2A].Feed(a1, Rd(kPlateAp2A, ds), g)));
+            Ln(kPlateD2B).Write(Flush(unit_[kPlateAp2B].Feed(g_[3] * t1b, Rd(kPlateAp2B, ds), g)));
+            Ln(kPlateD3A).Write(Flush(unit_[kPlateAp3A].Feed(g_[1] * r2a, Rd(kPlateAp3A, ds), g)));
 
             // 5. Output: the taps, the attack, the tone one-pole.
             const float y0 = Taps<0>(s, std::make_index_sequence<kPlateTaps>{});
@@ -286,10 +277,16 @@ private:
 
     BT_ITCM_REVERB(plate) Line& Ln(int k) { return unit_[k].line; }
 
-    // SIZE at rest: every read distance on its whole sample at the current s, the diffusers read exactly.
+    // Line k's read at ds into the SIZE glide; at rest on its whole sample, exactly as the interpolated read there.
+    [[gnu::always_inline]] inline float Rd(int k, float ds) const {
+        const Line& l = unit_[k].line;
+        return reads_.gliding ? l.Read(reads_.Dist(k, ds)) : l.ReadAt(rest_[k]);
+    }
+
+    // SIZE at rest: every read distance on its whole sample at the current s.
     BT_ITCM_REVERB(plate) void Settle() {
         reads_.Settle(size_.Value(), [](int k) { return float(kPlateLen[k]); });
-        for (int j = 0; j < 6; ++j) diffLen_[j] = int(reads_.d0[kPlateDiffL0 + j]);
+        for (int k = 0; k < kPlateLines; ++k) rest_[k] = int(reads_.d0[k]);
     }
 
     // Side's output taps at SIZE scale s, summed in table order; compile-time indices, so the line, delay and gain of
@@ -422,9 +419,9 @@ private:
     float sizeT_ = 1.0f, preT_ = 0.0f;  // glides: scale, samples
     Glide size_, pre_;
     GlideCoefs gc_;
-    // Read distances following the SIZE glide; the diffusers' whole-sample lengths at rest.
+    // Read distances following the SIZE glide.
     SizeReads<kPlateLines> reads_;
-    int diffLen_[6] = {};
+    int rest_[kPlateLines] = {};  // reads_'s distances at rest (Settle), whole samples
     float rel_ = 0.0f, thr_ = 0.0f;
     int ctl_ = 1;
     // Coefficients (Update).
