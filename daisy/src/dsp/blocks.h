@@ -303,7 +303,10 @@ struct Line {
     // sample it delays by exactly d.
     BT_ITCM float Read(float d) const {
         const int di = int(d);
-        const float f = d - float(di);
+        return ReadSplit(di, d - float(di));
+    }
+    // Read(di + f), 0 <= f < 1, with the split precomputed by the caller.
+    BT_ITCM float ReadSplit(int di, float f) const {
         int i0 = w - di;
         if (i0 < 0) i0 += cap;
         int i1 = i0 - 1;

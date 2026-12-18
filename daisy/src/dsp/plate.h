@@ -283,20 +283,33 @@ private:
         return reads_.gliding ? l.Read(reads_.Dist(k, ds)) : l.ReadAt(rest_[k]);
     }
 
-    // SIZE at rest: every read distance on its whole sample at the current s.
+    // SIZE at rest: every read distance on its whole sample at the current s, and the output taps' distances at the s
+    // Process runs at, split as Line::Read splits them.
     BT_ITCM_REVERB(plate) void Settle() {
         reads_.Settle(size_.Value(), [](int k) { return float(kPlateLen[k]); });
         for (int k = 0; k < kPlateLines; ++k) rest_[k] = int(reads_.d0[k]);
+        const float s = Clamp(size_.Value(), kPlateSizeMin, kPlateSizeMax);
+        for (int side = 0; side < 2; ++side)
+            for (int t = 0; t < kPlateTaps; ++t) {
+                const float d = float(kPlateTapTable[side][t].delay) * s;
+                tapI_[side][t] = int(d);
+                tapF_[side][t] = d - float(tapI_[side][t]);
+            }
     }
 
     // Side's output taps at SIZE scale s, summed in table order; compile-time indices, so the line, delay and gain of
-    // each tap are constants.
+    // each tap are constants. At rest the distances are Settle's, bit for bit the same reads.
     template <int Side, size_t... I>
     [[gnu::always_inline]] inline float Taps(float s, std::index_sequence<I...>) {
         float acc = 0.0f;
-        ((acc += kPlateTapTable[Side][I].gain *
-                 Ln(kPlateTapTable[Side][I].line).Read(float(kPlateTapTable[Side][I].delay) * s)),
-         ...);
+        if (reads_.gliding)
+            ((acc += kPlateTapTable[Side][I].gain *
+                     Ln(kPlateTapTable[Side][I].line).Read(float(kPlateTapTable[Side][I].delay) * s)),
+             ...);
+        else
+            ((acc += kPlateTapTable[Side][I].gain *
+                     Ln(kPlateTapTable[Side][I].line).ReadSplit(tapI_[Side][I], tapF_[Side][I])),
+             ...);
         return acc;
     }
 
@@ -422,6 +435,8 @@ private:
     // Read distances following the SIZE glide.
     SizeReads<kPlateLines> reads_;
     int rest_[kPlateLines] = {};  // reads_'s distances at rest (Settle), whole samples
+    int tapI_[2][kPlateTaps] = {};    // the output taps' distances at rest (Settle): whole samples
+    float tapF_[2][kPlateTaps] = {};  // and fractions
     float rel_ = 0.0f, thr_ = 0.0f;
     int ctl_ = 1;
     // Coefficients (Update).
