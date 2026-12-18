@@ -328,7 +328,7 @@ TEST(EqPlacement, BypassPassesTheDryUnequalised) {
             r.Set(kDelayFeedback, 50.0f);
             r.Set(kDelayMix, 50.0f);
             r.Set(kReverbMix, 50.0f);
-            r.Set(kRmxDecay, 1.0f);
+            r.Set(kHallRtMid, 1.0f);
             std::vector<float> y(n);
             r.Feed(in, y, 0, engage);
             r.Set(kBypass, 1.0f);

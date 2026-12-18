@@ -122,7 +122,7 @@ TEST(Routing, BypassIsInputPlusTailsThatDie) {
             r.e.SetParam(btparam::kDelayFeedback, 50.0f);
             r.e.SetParam(btparam::kDelayMix, 50.0f);
             r.e.SetParam(btparam::kReverbMix, 50.0f);
-            r.e.SetParam(btparam::kRmxDecay, 1.0f);
+            r.e.SetParam(btparam::kHallRtMid, 1.0f);
             std::vector<float> y(n);
             r.Feed(in, y, 0, engage);
             r.e.SetParam(btparam::kBypass, 1.0f);
