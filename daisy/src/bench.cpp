@@ -120,9 +120,9 @@ BT_ITCM void blockDelayAll(int, const float* in) {
 }
 // gStageReverb alone, at kReverbRate: half a block's samples, the block period's worth.
 BT_ITCM void blockReverb(int, const float* in) { gStageReverb->Process(in, gL, gR, kBlockSize / 2); }
-// A reverb switch's code load: Massive's code (the largest) into the ITCM reverb slot, then the Plate's, alternately.
+// A reverb switch's code load: the RMX's code (the largest) into the ITCM reverb slot, then the Plate's, alternately.
 BT_ITCM void blockReverbLoad(int k, const float*) {
-    btmem::LoadReverbCode(k & 1 ? btctl::Verb::kPlate : btctl::Verb::kMassive);
+    btmem::LoadReverbCode(k & 1 ? btctl::Verb::kPlate : btctl::Verb::kRmx);
 }
 // The half-band resampler around a reverb that costs nothing.
 BT_ITCM void blockResample(int, const float* in) { gResample.Process(gPassReverb, in, gOut, kBlockSize); }

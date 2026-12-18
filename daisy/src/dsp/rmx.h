@@ -43,13 +43,13 @@
 // above 20 Hz.
 // Updates: rmx_decay (as a decay rate, 1 / RT), rmx_hi and rmx_lo smooth at the control rate (every
 // kReverbControlInterval samples); a tick recomputes the coefficients only when one of them or the SIZE glide changed
-// bit for bit, and the coefficients ramp across the tick. SIZE (kSizeGlideS: at most 5 % read speed) and PREDELAY glide
-// per sample; every read distance moves linearly with the SIZE glide from where it is to its whole-sample length at the
-// target, and the first tick after the glide comes to rest sets them to those whole samples exactly, so at rest every
-// read is exact (a fractional loop read would low-pass the loop on every pass). rmx_space (knob 3) is not a DSP
-// parameter: the store turns it into rmx_decay and rmx_size (params.h Links). rmx_grit applies from the next Process
-// call. Everything counts samples, so the output does not depend on how the caller splits its blocks. No libDaisy, no
-// allocation.
+// bit for bit, and the coefficients ramp across that tick (at rest they stop stepping). SIZE (kSizeGlideS: at most 5 %
+// read speed) and PREDELAY glide per sample; every read distance moves linearly with the SIZE glide from where it is to
+// its whole-sample length at the target, and the first tick after the glide comes to rest sets them to those whole
+// samples exactly, so at rest every read is exact (a fractional loop read would low-pass the loop on every pass) and
+// reads its word directly, without the interpolation's arithmetic. rmx_space (knob 3) is not a DSP parameter: the
+// store turns it into rmx_decay and rmx_size (params.h Links). rmx_grit applies from the next Process call. Everything
+// counts samples, so the output does not depend on how the caller splits its blocks. No libDaisy, no allocation.
 #pragma once
 
 #include <algorithm>
@@ -251,11 +251,15 @@ public:
     void Snap() override {
         p_.Snap(fs_, [](int i) { return Params::Smooths(i); }, [this](int i) { return Target(i); });
         size_.Snap(sizeT_);
-        reads_.Settle(size_.Value(), [](int k) { return RmxBase(k); });
+        Settle();
         pre_.Snap(preT_);
         for (float& v : key_) v = __builtin_nanf("");  // recompute everything
         Update();
-        for (ReverbTickRamp& r : k_) r.Snap();
+        for (int j = 0; j < kKCount; ++j) {
+            k_[j].Snap();
+            kv_[j] = k_[j].v;
+        }
+        moving_ = false;
     }
 
     BT_ITCM_REVERB(rmx) void Process(const float* in, float* outL, float* outR, size_t n) override {
@@ -269,9 +273,18 @@ private:
     // The ramped coefficients: the cells' gains (kRmxCells order), then c57, the HI pole (c0 = c18) and Lp's (c53).
     enum { kKLo = kRmxCells, kKHi, kKLp, kKCount };
 
-    // Read k at ds = s - reads_.s0 into the SIZE glide (its allpass tap one sample further: ap).
+    // Read k at ds = s - reads_.s0 into the SIZE glide (its allpass tap one sample further: ap); at rest on its whole
+    // sample, exactly as the interpolated read there.
     template <int K, int Ap = 0> [[gnu::always_inline]] inline float Rd(float ds) const {
-        return ln_[kRmxReadLine[K]].Read(reads_.Dist(K, ds) + float(Ap));
+        const Line& l = ln_[kRmxReadLine[K]];
+        if (!reads_.gliding) return l.ReadAt(rest_[K] + Ap);
+        return l.Read(reads_.Dist(K, ds) + float(Ap));
+    }
+
+    // SIZE at rest: every read on its whole sample at the current s.
+    BT_ITCM_REVERB(rmx) void Settle() {
+        reads_.Settle(size_.Value(), [](int k) { return RmxBase(k); });
+        for (int k = 0; k < kRmxReads; ++k) rest_[k] = int(reads_.d0[k]);
     }
 
     // The unit's 12-bit gain-ranging A/D on a 16-bit word: the smallest shift (1-4) that fits the word in 12 bits,
@@ -303,8 +316,9 @@ private:
             const float s = Clamp(size_.Process(sizeT_, gc_.aSize, gc_.b, sizeRate, 1e-7f), kRmxSizeMin, kRmxSizeMax);
             const float ds = s - reads_.s0;
             const float pd = Max(1.0f, pre_.Process(preT_, gc_.a, gc_.b, kGlideMaxRate, 1e-3f));
-            float c[kKCount];
-            for (int j = 0; j < kKCount; ++j) c[j] = k_[j].Step();
+            if (moving_)  // kv_ holds the ramps' values: at rest nothing is stepped
+                for (int j = 0; j < kKCount; ++j) kv_[j] = k_[j].Step();
+            const float* const c = kv_;
             const float bHi = c[kKHi], bL = c[kKLp];
 
             // 2. Input.
@@ -379,7 +393,7 @@ private:
 
     BT_ITCM_REVERB(rmx) void Tick() {
         p_.Tick([](int i) { return Params::Smooths(i); }, [this](int i) { return Target(i); });
-        if (reads_.Arrived(size_, sizeT_)) reads_.Settle(size_.Value(), [](int k) { return RmxBase(k); });
+        if (reads_.Arrived(size_, sizeT_)) Settle();
         Update();
     }
 
@@ -394,16 +408,23 @@ private:
         return kRmxKnots[kRmxKnotCount - 1].pos;
     }
 
-    // The coefficients from the smoothed values and the current SIZE; recomputed only when one of them changed,
-    // otherwise only the ramps' targets are re-issued.
+    // The coefficients from the smoothed values and the current SIZE; recomputed only when one of them changed.
     BT_ITCM_REVERB(rmx) void Update() {
         using namespace btparam;
         const float rate = p_.Smoothed(kRmxDecay), hi = p_.Smoothed(kRmxHi), lo = p_.Smoothed(kRmxLo);
         const float s = Clamp(size_.Value(), kRmxSizeMin, kRmxSizeMax);
         if (!Changed({rate, hi, lo, s}, key_)) {
-            for (ReverbTickRamp& r : k_) r.Set(r.t);
+            // The last tick's ramps have run their kReverbControlInterval steps: at rest, they stop stepping.
+            if (moving_) {
+                for (int j = 0; j < kKCount; ++j) {
+                    k_[j].Snap();
+                    kv_[j] = k_[j].v;
+                }
+                moving_ = false;
+            }
             return;
         }
+        moving_ = true;
         // Delays scale with s, so a row's RT does too.
         const float pos = RowPosition(1.0f / (rate * s));
         const int k0 = std::min(int(pos), kRmxRows - 2);
@@ -440,9 +461,12 @@ private:
     GlideCoefs gc_;
     bool grit_ = false;
     SizeReads<kRmxReads> reads_;  // read distances following the SIZE glide
+    int rest_[kRmxReads] = {};    // reads_'s distances at rest (Settle), whole samples
     int ctl_ = 1;
     // Coefficients (Update), ramped across the tick; the inputs they were computed from (1 / RT, HI, LO, s).
     ReverbTickRamp k_[kKCount];
+    float kv_[kKCount] = {};  // k_'s values: what the nodes read
+    bool moving_ = false;     // a ramp is between its value and its target
     float key_[4] = {};
     float aDc_ = 0.0f, bO_ = 0.0f;
     // State.
