@@ -120,6 +120,25 @@ TEST(Rmx, GritAddsOnlyQuantisationNoise) {
     EXPECT_GT(diff, 1e-5 * ref);
 }
 
+// A SIZE glide that comes to rest settles every read on its whole sample: an impulse after gliding 140 -> 70 % (and
+// the tail dying out) answers bit for bit as one at 70 % from the start.
+TEST(Rmx, SizeGlideSettlesOnExactReads) {
+    const auto rig = [](RmxRig& r, float size) {
+        r.Set(btparam::kRmxDecay, 0.5f);
+        r.Set(btparam::kRmxSize, size);
+    };
+    const std::vector<float> in = Impulse(Samples(1.0, kReverbFs), 0.5f);
+    RmxRig fresh;
+    rig(fresh, 70.0f);
+    const std::vector<float> want = fresh.Render(in);
+    RmxRig glided;
+    rig(glided, 140.0f);
+    glided.Render(Impulse(Samples(0.1, kReverbFs), 0.5f));
+    glided.Set(btparam::kRmxSize, 70.0f);
+    glided.Render(std::vector<float>(Samples(12.0, kReverbFs) / kBlock * kBlock, 0.0f));
+    EXPECT_EQ(glided.Render(in), want);
+}
+
 TEST(Rmx, SizeGlidesKeepingTheTail) {
     RmxRig r;
     r.Set(btparam::kRmxSize, 50.0f);
