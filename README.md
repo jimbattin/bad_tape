@@ -67,6 +67,14 @@ The Digital sub-tab's Glitch section:
 ### Reverb
 ![Reverb tab](docs/reverb.png)
 
+Down, Middle and Up pick the algorithm each SW3 position runs; here Massive down and FlangeVerb up, with Massive running:
+
+![Reverb tab running Massive](docs/massive.png)
+
+The FlangeVerb sub-tab:
+
+![FlangeVerb sub-tab](docs/flangeverb.png)
+
 ### EQ
 ![EQ tab](docs/eq.png)
 
