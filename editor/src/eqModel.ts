@@ -4,7 +4,7 @@
 // specification.
 
 export type BandId = "low" | "mid1" | "mid2" | "mid3" | "high";
-export type Kind = "lowShelf" | "bell" | "highShelf";
+type Kind = "lowShelf" | "bell" | "highShelf";
 
 /** The firmware's audio rate (Hz). */
 const FS = 96000;
@@ -19,7 +19,6 @@ export const SHELF_Q = Math.SQRT1_2;
 export interface BandDef {
   id: BandId;
   kind: Kind;
-  /** The handle's letter. */
   letter: string;
   label: string;
   /** The parameters (params.h) behind the band; q is null for the shelves. */

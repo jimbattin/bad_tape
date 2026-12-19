@@ -1,7 +1,8 @@
-// The editor's view of the pedal: what its messages and the user's edits leave behind (App's reducer).
+// The editor's view of the pedal: what its messages and the user's edits leave behind (usePedal's reducer).
 import { type Controls, controlMark, controlsOf } from "./controls";
 import { type LinkSnapshot, NO_LINK } from "./link";
 import { type DeviceMessage, droppedSince, GROUP, type ParamInfo, type PedalLoad, parseLoad } from "./protocol";
+import { type AlgoPicks, picksOf } from "./reverbs";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 const LOG_LINES = 1000;
@@ -147,7 +148,7 @@ function applyMessage(s: State, m: DeviceMessage, now: number): State {
     case "savedEnd":
       return { ...s, savedDone: true };
     case "store":
-      return s; // App awaits it
+      return s; // usePedal awaits it
     case "log": {
       const log = [...s.log, { t: now, text: m.text }].slice(-LOG_LINES);
       const load = parseLoad(m.text);
@@ -242,8 +243,15 @@ export function shownValue(s: State, name: string, now: number): number | undefi
   return p && fromCode(p.info, p.code);
 }
 
-/** The reverb algorithm shown (reverb_algo: 0 plate, 1 hall, 2 canyon); undefined until the DUMP delivers it. */
+/** The reverb_algo position shown (0 down, 1 middle, 2 up: reverbs.ts positionAlgos names their algorithms); undefined
+ * until the DUMP delivers it. */
 export function shownAlgo(s: State, now: number): number | undefined {
   const v = shownValue(s, "reverb_algo", now);
   return v === undefined ? undefined : Math.round(v);
+}
+
+/** The values shown of reverb_down, reverb_mid and reverb_up, the algorithms the reverb_algo positions run (their
+ * units name them); each undefined until the DUMP delivers it, and on older firmware, which lacks the parameter. */
+export function shownPicks(s: State, now: number): AlgoPicks {
+  return picksOf((name) => shownValue(s, name, now));
 }

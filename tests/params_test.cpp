@@ -119,6 +119,30 @@ TEST(Cc, TwoValueEnumSplitsAt64) {
     EXPECT_EQ(FromCc(d, 64), 1.0f);
 }
 
+// reverb_down's, reverb_mid's and reverb_up's units name the algorithm each value runs (the editor reads them).
+TEST(Lookup, PositionUnitsNameTheirAlgorithms) {
+    for (btctl::Algo a : {btctl::Algo::kDown, btctl::Algo::kMid, btctl::Algo::kUp}) {
+        const ParamDef& d = kParams[PositionParam(a)];
+        std::string unit;
+        for (int v = 0; v < btctl::kVerbs; ++v)
+            unit += (v ? ", " : "") + std::to_string(v) + " " + btctl::Name(btctl::PositionVerb(a, uint8_t(v)));
+        EXPECT_EQ(unit, d.unit) << d.name;
+        EXPECT_EQ(d.min, 0.0f);
+        EXPECT_EQ(d.max, float(btctl::kVerbs - 1));
+    }
+}
+
+// The factory positions run the Plate (down), the Hall (middle) and the Canyon (up).
+TEST(Lookup, FactoryPositionsRunPlateHallCanyon) {
+    float values[kParamCount];
+    for (const ParamDef& d : kParams) values[d.id] = d.def;
+    const btctl::Verb want[] = {btctl::Verb::kPlate, btctl::Verb::kHall, btctl::Verb::kCanyon};
+    for (int a = 0; a < 3; ++a) {
+        values[kReverbAlgo] = float(a);
+        EXPECT_EQ(RunningVerb(values), want[a]) << a;
+    }
+}
+
 TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_EQ(FindByName("delay_time"), kDelayTime);
     EXPECT_EQ(FindByName("nope"), -1);
@@ -126,13 +150,31 @@ TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_EQ(FindByCc(0), -1);
     EXPECT_EQ(FindByCc(99), -1);
     EXPECT_EQ(FindByCc(20), kPlateSpace);
-    EXPECT_EQ(ResolveSlot(kHallSpace, btctl::Algo::kPlate), kPlateSpace);
-    EXPECT_EQ(ResolveSlot(kCanyonSpace, btctl::Algo::kHall), kHallSpace);
-    EXPECT_EQ(ResolveSlot(kDelayTime, btctl::Algo::kHall), kDelayTime);
-    EXPECT_EQ(ResolveSlot(kBypass, btctl::Algo::kHall), kNoParam);
-    EXPECT_EQ(ResolveSlot(kKnob2Primary, btctl::Algo::kHall), kNoParam);
-    EXPECT_EQ(ResolveSlot(kNoParam, btctl::Algo::kHall), kNoParam);
-    EXPECT_EQ(ResolveSlot(kMidiInChannel, btctl::Algo::kHall), kNoParam);
+    using btctl::Verb;
+    // CC 20, 16 and 21: the Space of the algorithm the down, middle and up positions run.
+    EXPECT_EQ(FindByCc(20, Verb::kPlate, Verb::kRmx, Verb::kCanyon), kPlateSpace);
+    EXPECT_EQ(FindByCc(20, Verb::kMassive, Verb::kRmx, Verb::kCanyon), kMassiveSpace);
+    EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kRmx, Verb::kCanyon), kRmxSpace);
+    EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kHall, Verb::kFlange), kHallSpace);
+    EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kFlange, Verb::kCanyon), kFlangeSpace);
+    EXPECT_EQ(FindByCc(21, Verb::kPlate, Verb::kRmx, Verb::kCanyon), kCanyonSpace);
+    EXPECT_EQ(FindByCc(21, Verb::kPlate, Verb::kRmx, Verb::kPlate), kPlateSpace);
+    EXPECT_EQ(FindByCc(17, Verb::kHall, Verb::kHall, Verb::kHall), kDelayTime);
+    EXPECT_EQ(FindByCc(99, Verb::kPlate, Verb::kHall, Verb::kCanyon), -1);
+    EXPECT_EQ(FindByCc(0, Verb::kPlate, Verb::kHall, Verb::kCanyon), -1);
+    EXPECT_EQ(ResolveSlot(kHallSpace, btctl::Verb::kPlate), kPlateSpace);
+    EXPECT_EQ(ResolveSlot(kCanyonSpace, btctl::Verb::kRmx), kRmxSpace);
+    EXPECT_EQ(ResolveSlot(kCanyonSpace, btctl::Verb::kFlange), kFlangeSpace);
+    EXPECT_EQ(ResolveSlot(kFlangeSpace, btctl::Verb::kPlate), kPlateSpace);
+    EXPECT_EQ(ResolveSlot(kPlateSpace, btctl::Verb::kHall), kHallSpace);
+    EXPECT_EQ(ResolveSlot(kRmxSpace, btctl::Verb::kCanyon), kCanyonSpace);
+    EXPECT_EQ(ResolveSlot(kMassiveSpace, btctl::Verb::kPlate), kPlateSpace);
+    EXPECT_EQ(ResolveSlot(kRmxSpace, btctl::Verb::kMassive), kMassiveSpace);
+    EXPECT_EQ(ResolveSlot(kDelayTime, btctl::Verb::kHall), kDelayTime);
+    EXPECT_EQ(ResolveSlot(kBypass, btctl::Verb::kHall), kNoParam);
+    EXPECT_EQ(ResolveSlot(kKnob2Primary, btctl::Verb::kHall), kNoParam);
+    EXPECT_EQ(ResolveSlot(kNoParam, btctl::Verb::kHall), kNoParam);
+    EXPECT_EQ(ResolveSlot(kMidiInChannel, btctl::Verb::kHall), kNoParam);
     EXPECT_EQ(SlotAssignId(kPedalSlot), kPedalAssign);
     EXPECT_EQ(SlotControl(kPedalSlot), kPedalControl);
     EXPECT_EQ(SlotControl(kKnobs + 3), 3);
@@ -181,11 +223,11 @@ TEST(Lookup, NameCcSlotAssignment) {
 }
 
 TEST(Lookup, FactoryLayout) {
-    const uint8_t expected[kSlots] = {kDelayMix, kReverbMix, kHallSpace, kDelayTime,      kDelayFeedback, kDelayColor,
+    const uint8_t expected[kSlots] = {kDelayMix, kReverbMix, kRmxSpace, kDelayTime,       kDelayFeedback, kDelayColor,
                                       kNoParam,  kNoParam,   kNoParam,   kDelaySosLength, kNoParam,       kNoParam,
                                       kNoParam};  // the pedal: none
     for (int s = 0; s < kSlots; ++s)
-        EXPECT_EQ(ResolveSlot(kParams[SlotAssignId(s)].def, btctl::Algo::kHall), expected[s]) << "slot " << s;
+        EXPECT_EQ(ResolveSlot(kParams[SlotAssignId(s)].def, btctl::Verb::kRmx), expected[s]) << "slot " << s;
 }
 
 // The pedal boots with every parameter at its default and the knob then moves the source: the source's default must
@@ -197,11 +239,17 @@ TEST(Links, SourceDefaultGivesTargetDefaults) {
     }
 }
 
-// Every macro runs small/short -> large/long: no target ever falls as its source rises.
-TEST(Links, LawsRiseWithSource) {
+// Every macro runs small/short -> large/long: no target shrinks in magnitude as its source rises (a negative feedback
+// rings longer as it grows more negative), except flange_out_trim, the wet level compensation, which falls, and
+// massive_decay, an offset in steps from the units' stored decays, which rises through 0.
+TEST(Links, LawsRunSmallToLarge) {
     for (const Link& l : kLinks) {
         SCOPED_TRACE(kParams[l.target].name);
-        for (int v = 1; v <= 100; ++v) EXPECT_GE(LinkValue(l, float(v)), LinkValue(l, float(v - 1))) << v;
-        EXPECT_GT(LinkValue(l, 100.0f), LinkValue(l, 0.0f));
+        const auto m = [&](float v) {
+            const float x = LinkValue(l, v);
+            return l.target == kFlangeOutTrim ? -x : l.target == kMassiveDecay ? x : std::fabs(x);
+        };
+        for (int v = 1; v <= 100; ++v) EXPECT_GE(m(float(v)), m(float(v - 1))) << v;
+        EXPECT_GT(m(100.0f), m(0.0f));
     }
 }

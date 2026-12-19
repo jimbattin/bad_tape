@@ -11,14 +11,13 @@ interface Props {
 /** A Platinum bevel-button group: one pressed button per choice. */
 export function Segmented({ label, options, value, disabled, onSelect }: Props) {
   return (
-    <div class="segmented" role="radiogroup" aria-label={label}>
+    // biome-ignore lint/a11y/useSemanticElements: a bevel-button group laid out like BitMask, not a form fieldset
+    <div class="segmented" role="group" aria-label={label}>
       {options.map((name, i) => (
-        // biome-ignore lint/a11y/useSemanticElements: a bevel button in a segmented group, not a form field
         <button
           key={name}
           type="button"
-          role="radio"
-          aria-checked={i === value}
+          aria-pressed={i === value}
           data-on={i === value}
           disabled={disabled}
           title={name}

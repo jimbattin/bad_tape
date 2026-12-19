@@ -1,18 +1,12 @@
-// The Presets tab's rules: name checks (link.h PRESET SAVE/NAME; preset_store.h ValidName), the slot texts, and the
-// preset files: `.syx` files of PRESET WRITE frames (link.h), which a SysEx librarian can also send as is.
-import { LINK_HEADER, PRESET_NAME_CHARS, PRESET_STATUS, PRESET_WRITE_CMD, PRESETS, presetWrite } from "./protocol";
+// The Presets tab's rules: the slot texts and the preset files: `.syx` files of PRESET WRITE frames (link.h), which a
+// SysEx librarian can also send as is.
+import { decodePresetBody } from "./presetBody";
+import { CMD, LINK_HEADER, PRESET_STATUS, PRESETS, presetWrite } from "./protocol";
 import type { PresetEntry } from "./state";
-
-/** Why name cannot be a preset name (at most PRESET_NAME_CHARS code points, no control characters), or null. */
-export function presetNameError(name: string): string | null {
-  if ([...name].length > PRESET_NAME_CHARS) return `${PRESET_NAME_CHARS} characters at most`;
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what it rejects
-  if (/[\u0000-\u001f\u007f]/.test(name)) return "No control characters";
-  return null;
-}
+import { errorText } from "./status";
 
 /** The slot's shown name: its stored name, else "Preset N". */
-export const presetLabel = (slot: number, entry: PresetEntry | undefined): string =>
+export const presetLabel = (slot: number, entry: { name: string } | undefined): string =>
   entry?.name ? entry.name : `Preset ${slot}`;
 
 /** The slot's status text. */
@@ -30,44 +24,14 @@ export function presetStatusText(entry: PresetEntry | undefined): string {
 }
 
 /** The slot holds a preset the pedal can recall and export (stored or an older format). */
-export const isReadable = (entry: PresetEntry | undefined): boolean =>
+export const isReadable = (entry: { status: number } | undefined): boolean =>
   entry?.status === PRESET_STATUS.stored || entry?.status === PRESET_STATUS.older;
 
 /** One preset of a preset file: the slot its frame names, its name and its PRESET WRITE body. */
-export interface PresetFileEntry {
+interface PresetFileEntry {
   slot: number;
   name: string;
   body: Uint8Array;
-}
-
-/** A body entry: <id hi> <id lo> and the value's five float32 bytes (link.h kPresetEntryBytes). */
-const ENTRY_BYTES = 7;
-/** A preset name's longest UTF-8 length (preset_store.h kNameBytes). */
-const NAME_BYTES = 96;
-
-/**
- * The name of a PRESET WRITE body (link.h: <fmt hi> <fmt lo> <name len> <name> <entries>); throws for a body the pedal
- * refuses for its shape (it also refuses a format newer than its own).
- */
-function bodyName(body: Uint8Array): string {
-  const nameLen = body[2] ?? 0;
-  const entries = body.length - 3 - 2 * nameLen;
-  if (body.length < 3 || ((body[0]! << 7) | body[1]!) < 1 || nameLen > NAME_BYTES || entries < 0)
-    throw new Error("malformed preset");
-  if (entries % ENTRY_BYTES !== 0) throw new Error("malformed preset values");
-  const pairs = Array.from({ length: nameLen }, (_, i) => (body[3 + 2 * i]! << 7) | body[4 + 2 * i]!);
-  let name: string;
-  try {
-    if (pairs.some((b) => b > 0xff)) throw new Error();
-    name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(pairs));
-  } catch {
-    throw new Error("malformed preset name");
-  }
-  const nameError = presetNameError(name);
-  if (nameError) throw new Error(`preset name: ${nameError}`);
-  for (let e = 3 + 2 * nameLen; e < body.length; e += ENTRY_BYTES)
-    if (body[e + 2]! > 0x0f) throw new Error("malformed preset values");
-  return name;
 }
 
 /** The preset file of these presets (PRESET DATA answers): a PRESET WRITE frame each, to its own slot. */
@@ -85,16 +49,16 @@ export function parsePresetFile(bytes: Uint8Array): PresetFileEntry[] {
     const m = bytes.subarray(i, end + 1);
     i = end + 1;
     if (m.subarray(1, -1).some((b) => b > 0x7f)) throw new Error("Not a SysEx file");
-    if (m.length < 7 || LINK_HEADER.some((b, k) => m[k] !== b) || m[4] !== PRESET_WRITE_CMD)
+    if (m.length < 7 || LINK_HEADER.some((b, k) => m[k] !== b) || m[4] !== CMD.presetWrite)
       throw new Error(`Message ${n} is not a Bad Tape preset`);
     const slot = m[5]!;
     if (slot < 1 || slot > PRESETS) throw new Error(`Message ${n}: no preset slot ${slot}`);
     if (out.some((e) => e.slot === slot)) throw new Error(`Preset ${slot} is in the file twice`);
     const body = m.slice(6, -1);
     try {
-      out.push({ slot, name: bodyName(body), body });
+      out.push({ slot, name: decodePresetBody(body).name, body });
     } catch (e) {
-      throw new Error(`Message ${n}: ${(e as Error).message}`);
+      throw new Error(`Message ${n}: ${errorText(e)}`);
     }
   }
   if (out.length === 0) throw new Error("No presets in the file");
@@ -115,9 +79,11 @@ export function importPlan(
   return [{ slot, entry: entries[0]! }];
 }
 
-/** A preset file's name: one preset's slot and name, or the bank's (slot null). */
-export function presetFileName(slot: number | null, name: string): string {
-  if (slot === null) return "bad-tape-presets.syx";
+/** The file name of every stored preset's file (Export all). */
+export const PRESETS_FILE_NAME = "bad-tape-presets.syx";
+
+/** One preset's file name, from its slot and name. */
+export function presetFileName(slot: number, name: string): string {
   const safe = name.replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "");
   return `bad-tape-preset-${slot}${safe ? `-${safe}` : ""}.syx`;
 }

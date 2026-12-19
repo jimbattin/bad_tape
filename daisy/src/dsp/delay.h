@@ -339,8 +339,9 @@ private:
         bool on = false;
     };
 
-    // Starts a grain at the newest recorded sample; the previous one fades out over fadeLen_ samples.
-    BT_ITCM void Launch() {
+    // Starts a grain at the newest recorded sample; the previous one fades out over fadeLen_ samples. always_inline (also
+    // Delay::ReadSos): GCC's unit growth limit otherwise leaves it out of line.
+    [[gnu::always_inline]] BT_ITCM void Launch() {
         const int k = newest_ ^ 1;
         grain_[k] = Grain{first_, true};
         newest_ = k;
@@ -693,8 +694,9 @@ public:
     // short line, dropouts, saturation, HF loss, bump, hiss), bitcrush (delay_crush_scope all, with its bit inversion)
     // and BBD (delay_bbd_scope all, crossfaded with the BBD stage, through its de-emphasis); x exactly while all three
     // are off. Once per sample, before Process, whatever the scopes: the wobble ramps count samples (an idle tape or
-    // crush runs no filters and starts them warm). Settings move on Process's control ticks.
-    BT_ITCM float ColorInput(float x) {
+    // crush runs no filters and starts them warm). Settings move on Process's control ticks. always_inline: GCC's unit
+    // growth limit otherwise leaves it out of the engine's per-sample loop.
+    [[gnu::always_inline]] BT_ITCM float ColorInput(float x) {
         const float off = tapeIn_.ReadOffset();
         const float span = tapeIn_.WobbleSpan();
         const float drop = tapeIn_.Dropout();
@@ -1000,7 +1002,7 @@ private:
     }
 
     // The SOS line d samples behind the slot about to be written, 2 <= d <= sosN_ - 3; exactly a sample at whole d.
-    BT_ITCM float ReadSos(float d) const {
+    [[gnu::always_inline]] BT_ITCM float ReadSos(float d) const {
         const size_t di = size_t(d);
         const float f = d - float(di);
         const size_t i1 = sosW_ >= di ? sosW_ - di : sosW_ + sosN_ - di;

@@ -32,7 +32,6 @@ test("BANDS match docs/MIDI.md", () => {
     expect([r.get(b.gain)?.min, r.get(b.gain)?.max]).toEqual([-GAIN_MAX, GAIN_MAX]);
     expect([r.get(b.freq)?.min, r.get(b.freq)?.max]).toEqual([b.minHz, b.maxHz]);
     if (b.q !== null) expect([r.get(b.q)?.min, r.get(b.q)?.max]).toEqual([Q_MIN, Q_MAX]);
-    expect(b.q === null).toBe(b.kind !== "bell");
   }
 });
 

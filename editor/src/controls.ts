@@ -1,13 +1,8 @@
-// The pedal's controls and what they drive: the knob slots (daisy/src/params.h knob_N_primary / knob_N_secondary),
-// each holding the id of the parameter knob N drives without FS2 (primary) or with FS2 held (secondary); the
-// expression pedal's slot (pedal_assign, a BurningBungalow only); the switch and FS2 tap assignments
-// (sw1_assign-sw3_assign, plus sw4_assign on a Terrarium, and fs2_assign), holding the id of the enum the switches set
-// from their position (2-3 values) and the one an FS2 tap steps (2-5 values); a Terrarium's sw1_positions-sw4_positions
-// (the two values an on/on switch gives a 3-value enum). The preset parameter goes on the FS2 tap only, whatever its
-// value count (a tap steps to the next stored preset). A port of params.h IsAssignable, IsEnumAssignable,
-// ResolveSlot and ResolveEnum.
-import { ALGO_TABS, DELAY_TABS, PAGES, type PageId } from "./layout";
-import { BOARD, CONTROL, GROUP, isBurningBungalow, type ParamInfo, PRESET_PARAM } from "./protocol";
+// The pedal's controls: what each knob slot, the expression pedal, the switches and the FS2 tap drive (a port of
+// params.h IsAssignable, ResolveSlot and ResolveEnum).
+import { isPlaced, PAGES, placeLabel } from "./layout";
+import { BOARD, CONTROL, GROUP, isBurningBungalow, type ParamInfo, PRESET_PARAM, TAPER } from "./protocol";
+import { ALGO_IDS, type AlgoPicks, picksOf, runningAlgo } from "./reverbs";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
 export const NO_PARAM = 255;
@@ -21,9 +16,18 @@ export const PEDAL_SLOT = 2 * KNOBS;
 export const SLOTS = 2 * KNOBS + 1;
 export const slotName = (s: number): string =>
   s === PEDAL_SLOT ? "pedal_assign" : s < KNOBS ? `knob_${s + 1}_primary` : `knob_${s - KNOBS + 1}_secondary`;
-/** The Space macros; index = reverb_algo. */
-export const SPACE: readonly string[] = ALGO_TABS.map((t) => `${t}_space`);
+/** The Space macro of the running algorithm (runningAlgo: reverb_algo's value `algo`, the positions' `picks`;
+ * params.h SpaceParam). */
+export const spaceOf = (params: ParamTable, algo: number, picks: AlgoPicks = {}): string =>
+  `${runningAlgo(params, algo, picks)}_space`;
+const SPACES: ReadonlySet<string> = new Set(ALGO_IDS.map((t) => `${t}_space`));
 type CodeOf = (id: number) => number | undefined;
+/** An enum's value by name, rounded; undefined while unknown or not in the table. */
+const enumValueOf = (params: ParamTable, codeOf: CodeOf, name: string): number | undefined => {
+  const p = paramNamed(params, name);
+  const code = p && codeOf(p.id);
+  return p && code !== undefined ? Math.round(fromCode(p, code)) : undefined;
+};
 
 const isAssignable = (p: ParamInfo): boolean =>
   p.control === CONTROL.none && p.group !== GROUP.knobs && p.group !== GROUP.midi && p.name !== PRESET_PARAM;
@@ -32,14 +36,14 @@ const isAssignable = (p: ParamInfo): boolean =>
 export const SWITCHES = 4;
 /** The pedal's switch count: four on/on switches on a Terrarium, else three on/off/on toggles (also while the board
  * is unknown). */
-export const switchCount = (board: number | null): number => (board === BOARD.terrarium ? 4 : 3);
+const switchCount = (board: number | null): number => (board === BOARD.terrarium ? SWITCHES : 3);
 /** Switch t's assignment parameter (t 0-3: SW1-SW4). */
 export const switchName = (t: number): string => `sw${t + 1}_assign`;
 /** Switch t's positions parameter (a Terrarium's; t 0-3: SW1-SW4). */
 export const positionsName = (t: number): string => `sw${t + 1}_positions`;
-const POSITIONS: ReadonlySet<string> = new Set(Array.from({ length: SWITCHES }, (_, t) => positionsName(t)));
+const SWITCH_POSITIONS: ReadonlySet<string> = new Set(Array.from({ length: SWITCHES }, (_, t) => positionsName(t)));
 /** An assignment parameter (an id a knob, pedal, switch or FS2 drives): the Controls group but the switch positions. */
-export const isAssignment = (p: ParamInfo): boolean => p.group === GROUP.knobs && !POSITIONS.has(p.name);
+export const isAssignment = (p: ParamInfo): boolean => p.group === GROUP.knobs && !SWITCH_POSITIONS.has(p.name);
 export const FS2_ASSIGN = "fs2_assign";
 /** What an assignment parameter drives: a knob or pedal slot, a switch (2-3 values) or the FS2 tap (2-5). */
 export type AssignKind = "knob" | "switch" | "fs2";
@@ -47,39 +51,46 @@ const SWITCH_ASSIGN: ReadonlySet<string> = new Set(Array.from({ length: SWITCHES
 export const assignKind = (name: string): AssignKind =>
   name === FS2_ASSIGN ? "fs2" : SWITCH_ASSIGN.has(name) ? "switch" : "knob";
 /** An enum's number of values (params.h EnumValues); 0 for other tapers. */
-export const enumValues = (p: ParamInfo): number => (p.taper === 2 ? p.max - p.min + 1 : 0);
+export const enumValues = (p: ParamInfo): number => (p.taper === TAPER.enum ? p.max - p.min + 1 : 0);
 const fits = (kind: AssignKind, p: ParamInfo): boolean => {
   if (p.name === PRESET_PARAM) return kind === "fs2";
   if (kind === "knob") return isAssignable(p);
   const n = enumValues(p);
   return p.group !== GROUP.knobs && n >= 2 && n <= (kind === "switch" ? 3 : 5);
 };
-/** One of the three `*_space` macros: on a slot it means the active algorithm's Space. */
-export const isSpace = (name: string): boolean => SPACE.includes(name);
+/** One of the `*_space` macros: on a slot it means the active algorithm's Space. */
+export const isSpace = (name: string): boolean => SPACES.has(name);
 
 /**
  * The assignment's parameter id (a select value): NO_PARAM for none or anything its kind (assignKind) cannot drive;
- * any *_space id → hall_space's id.
+ * any *_space id → the middle algorithm's Space id (spaceOf 1, at reverb_mid's factory default), the id of the
+ * menus' "Space (active reverb)".
  */
 export function assignValue(params: ParamTable, info: ParamInfo, code: number): number {
   const v = Math.round(fromCode(info, code));
   const p = params[v];
   if (!p || !fits(assignKind(info.name), p)) return NO_PARAM;
-  return isSpace(p.name) ? (paramNamed(params, "hall_space")?.id ?? v) : v;
+  return isSpace(p.name) ? (paramNamed(params, spaceOf(params, 1))?.id ?? v) : v;
 }
 
 /** Each slot's driven parameter (index = slot); undefined = none or not yet dumped. */
-export type Slots = readonly (ParamInfo | undefined)[];
+type Slots = readonly (ParamInfo | undefined)[];
 
 /**
- * Each slot's driven parameter, as params.h ResolveSlot (Space → SPACE[reverb_algo]); the pedal slot only when the
- * pedal has the jack (`pedal`: a BurningBungalow), as param_store.h.
+ * Each slot's driven parameter, as params.h ResolveSlot (Space → the running algorithm's, spaceOf reverb_algo and
+ * the positions' picks); the pedal slot only when the pedal has the jack (`pedal`: a BurningBungalow), as
+ * param_store.h.
  */
 export function slotParams(params: ParamTable, codeOf: CodeOf, pedal: boolean): Slots {
-  const algoInfo = paramNamed(params, "reverb_algo");
-  const algoCode = algoInfo && codeOf(algoInfo.id);
-  const algo = algoInfo && algoCode !== undefined ? Math.round(fromCode(algoInfo, algoCode)) : 1;
-  const space = paramNamed(params, SPACE[algo] ?? "hall_space");
+  const algo = enumValueOf(params, codeOf, "reverb_algo") ?? 1;
+  const space = paramNamed(
+    params,
+    spaceOf(
+      params,
+      algo,
+      picksOf((name) => enumValueOf(params, codeOf, name)),
+    ),
+  );
   return Array.from({ length: SLOTS }, (_, s) => {
     if (s === PEDAL_SLOT && !pedal) return undefined;
     const info = paramNamed(params, slotName(s));
@@ -127,6 +138,9 @@ export interface Controls {
   /** The FS2 tap's parameter (fs2Param). */
   fs2: ParamInfo | undefined;
 }
+/** The switches (SW1-SW4) set to `name`'s parameter. */
+export const switchIds = (switches: readonly (ParamInfo | undefined)[], name: string): string[] =>
+  switches.flatMap((p, t) => (p?.name === name ? [`SW${t + 1}`] : []));
 /** What board's controls drive (board: the Identity board byte, null while unknown). */
 export const controlsOf = (params: ParamTable, codeOf: CodeOf, board: number | null): Controls => ({
   slots: slotParams(params, codeOf, isBurningBungalow(board)),
@@ -143,33 +157,6 @@ export function controlMark(c: Controls, id: number): ControlMark | undefined {
   const t = c.switches.findIndex((p) => p?.id === id);
   return t < 0 ? undefined : { kind: "switch", n: t + 1 };
 }
-
-/** The Delay tab's pages, whose rows' places need no page name. */
-const DELAY_PAGES: ReadonlySet<PageId> = new Set(["delay", ...DELAY_TABS]);
-
-/** Each laid-out row's place: name → "<section> · <row>" on the Delay tab's pages and in a section titled as its
- * page, "<page> <section> · <row>" elsewhere. */
-const PLACE = new Map(
-  PAGES.flatMap((pg) =>
-    pg.sections.flatMap((sec) =>
-      sec.rows.map((r) => {
-        const place = `${sec.title} · ${r.label}`;
-        return [r.name, DELAY_PAGES.has(pg.id) || sec.title === pg.label ? place : `${pg.label} ${place}`] as const;
-      }),
-    ),
-  ),
-);
-
-/** Labels of the parameters with no layout row that a switch or FS2 can drive. */
-const FIXED_LABEL: Record<string, string> = {
-  bypass: "Bypass",
-  delay_sos: "Sound on sound",
-  preset: "Preset (next stored)",
-};
-
-/** A parameter's place in the layout (layout.ts PAGES): "<section> · <row>" or "<page> <section> · <row>"; bypass
- * and delay_sos by name; else its parameter name. */
-export const placeLabel = (name: string): string => PLACE.get(name) ?? FIXED_LABEL[name] ?? name;
 
 /** "None", "Space (active reverb)", else the parameter's place (placeLabel). */
 export function assignLabel(name: string): string {
@@ -189,12 +176,12 @@ export interface AssignGroup {
  * the parameters of that kind with no layout row (bypass, delay_sos), if any.
  */
 export function assignGroups(params: ParamTable, kind: AssignKind): AssignGroup[] {
-  const hallSpace = kind === "knob" ? paramNamed(params, "hall_space") : undefined;
+  const space = kind === "knob" ? paramNamed(params, spaceOf(params, 1)) : undefined;
   const first: AssignGroup = {
     label: "",
     options: [
       { id: NO_PARAM, label: assignLabel("") },
-      ...(hallSpace ? [{ id: hallSpace.id, label: assignLabel(hallSpace.name) }] : []),
+      ...(space ? [{ id: space.id, label: assignLabel(space.name) }] : []),
     ],
   };
   const pages = PAGES.map((pg) => ({
@@ -209,7 +196,7 @@ export function assignGroups(params: ParamTable, kind: AssignKind): AssignGroup[
   const other: AssignGroup = {
     label: "Other",
     options: params.flatMap((p) =>
-      p && fits(kind, p) && !PLACE.has(p.name) ? [{ id: p.id, label: assignLabel(p.name) }] : [],
+      p && fits(kind, p) && !isPlaced(p.name) ? [{ id: p.id, label: assignLabel(p.name) }] : [],
     ),
   };
   return [first, ...pages.filter((g) => g.options.length > 0), ...(other.options.length > 0 ? [other] : [])];

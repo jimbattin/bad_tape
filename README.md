@@ -7,10 +7,10 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 ## Features
 
 - **Delay**, forward or reverse, 10–2000 ms, in three types with a color knob: BBD (after the Deluxe Memory Man, each repeat darker than the last; the knob degrades the samples), tape (tape age) or digital (bitcrush). Optional **ducking** per type: the repeats duck under your playing and swell back between phrases.
-- **Tape heads** on the tape delay, after the Roland Space Echo, the Multivox MX-201/312 and the Binson Echorec: pick the model in the editor's Tape tab. The delay time is the farthest head's, so knob 4 sets the longest echo and the nearer heads sit at the model's spacing inside it; out of the box the tape plays the farthest head alone, an echo at the delay time. RE-201 (1 : 1.90 : 2.75) and RE-301 (1 : 2 : 5.33): any of three playback heads, all feeding back like the original, so more heads build denser, quicker-to-oscillate repeats. Multivox (1 : 2 : 3 : 4): four evenly spaced heads, with separate Repeat heads choosing what feeds back, as on the MX-312. Binson (1 : 2 : 3 : 4): the Echorec's four drum heads with no wow, flutter or dropouts, and its drum mode: Echo (one repeat per head), Repeat (the heads you hear feed back) or Swell (all four heads feed back, for a dense, building wash).
+- **Tape heads** on the tape delay, after the Roland Space Echo, the Multivox MX-201/312 and the Binson Echorec: pick the model in the editor (Delay tab, Tape sub-tab). The delay time is the farthest head's, so knob 4 sets the longest echo and the nearer heads sit at the model's spacing inside it; out of the box the tape plays the farthest head alone, an echo at the delay time. RE-201 (1 : 1.90 : 2.75) and RE-301 (1 : 2 : 5.33): any of three playback heads, all feeding back like the original, so more heads build denser, quicker-to-oscillate repeats. Multivox (1 : 2 : 3 : 4): four evenly spaced heads, with separate Repeat heads choosing what feeds back, as on the MX-312. Binson (1 : 2 : 3 : 4): the Echorec's four drum heads with no wow, flutter or dropouts, and its drum mode: Echo (one repeat per head), Repeat (the heads you hear feed back) or Swell (all four heads feed back, for a dense, building wash).
 - **Glitches** on the digital delay: short bursts of heavier bitcrush, at random a set number of times a minute or every few beats of the MIDI clock, lasting a set time or a number of beats.
 - **Sound on sound** on every delay type: hear what you played 10–120 s ago (301), add a far echo head (501), or loop and layer (overdub). See [docs/SOS.md](docs/SOS.md).
-- **Reverb**, three native algorithms: Hall (after the Lexicon 480L Random Hall), Plate (after the Lexicon 224XL Rich Plate) and Canyon (after the Eventide H3000 Breathing Canyon). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
+- **Reverb**, six native algorithms: Plate (a bright, dense figure-8 plate), RMX (a dense ambience), Hall (a randomly modulated hall), Massive (four reverbs, hall, plate, large and small room, in parallel), Canyon (six slowly swept delay lines: deep and breathing) and FlangeVerb (a swirling flange with a flanged echo tail; knob 3 deepens the flange up to noon, then grows the tail). Each SW3 position runs any of the six, picked from a menu in the editor (`reverb_down`, `reverb_mid`, `reverb_up`; by default Plate down, Hall middle, Canyon up). Optional **gate** per algorithm, held for a set time or for sixteenths of the MIDI clock.
 - **EQ**, a five-band parametric (±12 dB, 40 Hz–16 kHz), before the delay or after the reverb; off by default.
 - **Two outputs**: OUT L carries the pedal; OUT R copies it, or carries only the reverb, only the delay or the dry input, for wet/dry rigs. A Terrarium has one output jack: mono in, mono out.
 - **Presets**: 10 named presets with the whole setup (the control layout included), recalled from the editor, Program Change 0–9 or the footswitches, with an optional glide between them; export and import them as `.syx` files.
@@ -31,7 +31,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 |---|---|---|---|
 |SW1: delay direction|Forward|Off: no new input, repeats ring out|Reverse: every repeat plays backwards, and sound on sound too|
 |SW2: delay type|Digital: clean, knob 6 adds bitcrush|Tape: wow, flutter, saturation; knob 6 ages the tape|BBD: repeats that darken with every pass; knob 6 lowers the clock (aliasing) and adds overload and noise|
-|SW3: reverb|Canyon: deep, modulated|Hall: large, smooth|Plate: bright, dense|
+|SW3: reverb|Canyon: deep, modulated (`reverb_up`: any algorithm)|Hall: large, smooth (`reverb_mid`: any algorithm)|Plate: bright, dense (`reverb_down`: any algorithm)|
 
 A Terrarium's four switches are up or down, with no middle:
 
@@ -39,8 +39,8 @@ A Terrarium's four switches are up or down, with no middle:
 |---|---|---|
 |SW1: delay direction|Forward|Reverse|
 |SW2: delay type|Digital|Tape|
-|SW3: reverb|Canyon|Plate|
-|SW4: reverb|Hall|SW3 chooses|
+|SW3: reverb|Canyon (`reverb_up`: any algorithm)|Plate (`reverb_down`: any algorithm)|
+|SW4: reverb|Hall (`reverb_mid`: any algorithm)|SW3 chooses|
 
 ### Footswitches and LEDs
 
@@ -80,7 +80,7 @@ Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… 
 
 [`factory-presets.syx`](factory-presets.syx) holds ten presets for slots 1–10; load them with Import all:
 
-1. **Noodle Canyon**: a homage to the H3000's Breathing Canyon reverb.
+1. **Noodle Canyon**: a deep, breathing Canyon reverb.
 2. **Chore Us**: a classic chorus sound whose depth the color knob controls.
 3. **Hot Plate**: a nice plate reverb sound with some tape echo.
 4. **Deluxe Forgetory Man**: the classic EHX BBD sound.
@@ -88,7 +88,7 @@ Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… 
 6. **Ugly Ducking**: a tape-like ducking delay, similar to the TC 2290's preset 82 (Dyn Delay Trig).
 7. **No Haire Tonight**: an '80s-style gated reverb.
 8. **Glitch Witch**: randomized bit-crunch with reverb.
-9. **Multivox Hall**: Multivox tape echo and Lexicon 480L Hall reverb.
+9. **Multivox Hall**: Multivox tape echo and the Hall reverb.
 10. **If I Could Turn Baq Time**: a long reversed digital delay.
 
 ## Firmware

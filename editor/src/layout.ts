@@ -4,18 +4,18 @@
 // selects it (delay_type's types, reverb_algo's algorithms). A saveable parameter missing here still shows, in the
 // "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
+import { ALGO_IDS, ALGO_LABEL, type AlgoId, type AlgoPicks, positionAlgos, runningAlgo } from "./reverbs";
+import type { ParamTable } from "./values";
 
 export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "presets" | "log";
 /** The Delay tab's sub-tabs, one per delay type. */
-export type DelayTypeId = "bbd" | "tape" | "digital";
-/** The Reverb tab's sub-tabs, one per algorithm. */
-export type AlgoId = "plate" | "hall" | "canyon";
+type DelayTypeId = "bbd" | "tape" | "digital";
+/** A sub-tab: a delay type, or an algorithm a reverb_algo position runs. */
 export type SubId = DelayTypeId | AlgoId;
 /** A page of sections: a tab's own, or one of its sub-tabs. */
 export type PageId = TabId | SubId;
 
 export interface RowDef {
-  /** The parameter's name (params.h). */
   name: string;
   label: string;
   /** The reverb's Space macro (a `*_space` parameter) that writes this one when Space changes. */
@@ -31,20 +31,29 @@ export interface RowDef {
   maskWhen?: { name: string; values: readonly number[]; bits?: number; why: string };
   /** The parameter does nothing while every condition holds: the row is dimmed but stays editable, titled `why`. */
   idleWhen?: { all: readonly ParamIs[]; why: string };
+  /** The parameter is this algorithm's (its gate): dimmed like idleWhen while no reverb_algo position runs it. */
+  algo?: AlgoId;
   /** Shown only on a pedal whose Identity board byte is one of these (protocol.ts BOARD); hidden while the board is
    * unknown. */
   boards?: readonly number[];
 }
 
 /** An enum parameter's condition: it has one of `values` (`not`: none of them). */
-export interface ParamIs {
+interface ParamIs {
   name: string;
   values: readonly number[];
   not?: boolean;
 }
 
-/** The row's idleWhen `why` while every condition holds; undefined while one fails or its value is unknown. */
-export function idleReason(c: RowDef, value: (name: string) => number | undefined): string | undefined {
+/** The row's idleWhen `why` while every condition holds, or while its `algo` is in none of `positions` (the
+ * algorithms the reverb_algo positions run: positionAlgos); undefined while one fails or its value is unknown. */
+export function idleReason(
+  c: RowDef,
+  value: (name: string) => number | undefined,
+  positions: readonly AlgoId[] = [],
+): string | undefined {
+  if (c.algo && positions.length > 0 && !positions.includes(c.algo))
+    return `${ALGO_LABEL[c.algo]} not selected for Down, Middle or Up`;
   const w = c.idleWhen;
   if (!w) return undefined;
   for (const cond of w.all) {
@@ -70,12 +79,13 @@ export interface PageDef<T extends PageId = PageId> {
   sections: SectionDef[];
 }
 
-/** A tab's sub-tabs, one per value of an enum parameter, in its value order. */
+/** A tab's sub-tabs, one per value of an enum parameter (subPages: in its value order). */
 export interface SubTabs {
   /** The enum whose value is the index of the sub-tab the pedal runs. */
   param: string;
   /** The sub-tab list's accessible name. */
   label: string;
+  /** Every sub-tab page; subPages gives the ones the pedal runs, in the enum's value order. */
   pages: PageDef<SubId>[];
 }
 
@@ -112,9 +122,6 @@ const GLITCH_LENGTH_OPTIONS = [
   "Shortest–Longest",
   ...Array.from({ length: 8 }, (_, i) => `${i + 1} beat${i ? "s" : ""}`),
 ];
-
-/** The algorithm sub-tabs in `reverb_algo` order (params.h: 0 plate, 1 hall, 2 canyon). */
-export const ALGO_TABS = ["plate", "hall", "canyon"] as const satisfies readonly AlgoId[];
 
 /** The delay type sub-tabs in `delay_type` order (params.h: 0 bbd, 1 tape, 2 digital). */
 export const DELAY_TABS = ["bbd", "tape", "digital"] as const satisfies readonly DelayTypeId[];
@@ -259,13 +266,21 @@ export const TABS: TabDef[] = [
     id: "reverb",
     label: "Reverb",
     sections: [
-      { title: "Reverb", rows: [row("reverb_algo", "Algorithm"), row("routing", "Input"), row("reverb_mix", "Mix")] },
+      {
+        title: "Reverb",
+        rows: [
+          row("reverb_algo", "Algorithm"),
+          { ...row("reverb_down", "Down"), menu: true },
+          { ...row("reverb_mid", "Middle"), menu: true },
+          { ...row("reverb_up", "Up"), menu: true },
+          row("routing", "Input"),
+          row("reverb_mix", "Mix"),
+        ],
+      },
       {
         title: "Gate",
         rows: [
-          row("plate_gate", "Plate"),
-          row("hall_gate", "Hall"),
-          row("canyon_gate", "Canyon"),
+          ...ALGO_IDS.map((a): RowDef => ({ ...row(`${a}_gate`, ALGO_LABEL[a]), algo: a })),
           row("reverb_gate_threshold", "Threshold"),
           row("reverb_gate_hold", "Hold"),
           { name: "reverb_gate_sync", label: "Clock hold", options: GATE_SYNC_OPTIONS },
@@ -279,7 +294,7 @@ export const TABS: TabDef[] = [
       pages: [
         {
           id: "plate",
-          label: "Plate",
+          label: ALGO_LABEL.plate,
           sections: [
             {
               title: "Decay",
@@ -317,7 +332,7 @@ export const TABS: TabDef[] = [
         },
         {
           id: "hall",
-          label: "Hall",
+          label: ALGO_LABEL.hall,
           sections: [
             {
               title: "Decay",
@@ -351,8 +366,48 @@ export const TABS: TabDef[] = [
           ],
         },
         {
+          id: "rmx",
+          label: ALGO_LABEL.rmx,
+          sections: [
+            {
+              title: "Decay",
+              rows: [row("rmx_decay", "Decay", "rmx_space"), row("rmx_hi", "HI"), row("rmx_lo", "LO")],
+            },
+            {
+              title: "Space",
+              rows: [row("rmx_space", "Macro"), row("rmx_size", "Size", "rmx_space"), row("rmx_predelay", "Predelay")],
+            },
+            { title: "Character", rows: [row("rmx_grit", "Grit")] },
+          ],
+        },
+        {
+          id: "massive",
+          label: ALGO_LABEL.massive,
+          sections: [
+            {
+              title: "Decay",
+              rows: [
+                row("massive_decay", "Decay", "massive_space"),
+                row("massive_hf_damping", "HF damping"),
+                row("massive_hf_bandwidth", "HF bandwidth"),
+              ],
+            },
+            { title: "Space", rows: [row("massive_space", "Macro"), row("massive_predelay", "Predelay")] },
+            { title: "Character", rows: [row("massive_detune", "Detune")] },
+            {
+              title: "Units",
+              rows: [
+                row("massive_level_a", "Hall"),
+                row("massive_level_b", "Large plate"),
+                row("massive_level_c", "Large room"),
+                row("massive_level_d", "Small room"),
+              ],
+            },
+          ],
+        },
+        {
           id: "canyon",
-          label: "Canyon",
+          label: ALGO_LABEL.canyon,
           sections: [
             {
               title: "Master",
@@ -377,6 +432,42 @@ export const TABS: TabDef[] = [
                 ...numbered("canyon_delay", "Delay", 6),
                 ...numbered("canyon_rate", "Rate", 6),
                 ...numbered("canyon_depth", "Depth", 6),
+              ],
+            },
+          ],
+        },
+        {
+          id: "flange",
+          label: ALGO_LABEL.flange,
+          sections: [
+            {
+              title: "Master",
+              rows: [
+                row("flange_space", "Space macro"),
+                row("flange_feedback", "Feedback", "flange_space"),
+                row("flange_master_delay", "Delay"),
+                row("flange_master_rate", "Rate"),
+                row("flange_master_depth", "Depth", "flange_space"),
+                row("flange_glide_rate", "Glide rate"),
+                row("flange_delay_gliding", "Gliding"),
+              ],
+            },
+            {
+              title: "Levels",
+              rows: [
+                row("flange_mix", "Mix"),
+                row("flange_in_trim", "In trim"),
+                row("flange_out_trim", "Out trim", "flange_space"),
+              ],
+            },
+            {
+              title: "Lines",
+              rows: [
+                ...numbered("flange_delay", "Delay", 6).map((r) =>
+                  r.name === "flange_delay_5" ? { ...r, link: "flange_space" } : r,
+                ),
+                ...numbered("flange_rate", "Rate", 6),
+                ...numbered("flange_depth", "Depth", 6),
               ],
             },
           ],
@@ -440,11 +531,30 @@ export const TABS: TabDef[] = [
   { id: "log", label: "Log", sections: [] },
 ];
 
+/** A tab's sub-tab pages in its enum's value order: for reverb_algo the algorithms its positions run
+ * (positionAlgos, with `picks`), each once. */
+export function subPages(subs: SubTabs, params: ParamTable, picks: AlgoPicks = {}): readonly PageDef<SubId>[] {
+  if (subs.param !== "reverb_algo") return subs.pages;
+  return [...new Set(positionAlgos(params, picks))].flatMap((id) => subs.pages.filter((p) => p.id === id));
+}
+
+/** The position in subPages of the sub-tab enum value `v` selects (for reverb_algo: the page of the algorithm its
+ * position `v` runs); -1 if none. */
+export function subIndex(subs: SubTabs, params: ParamTable, v: number, picks: AlgoPicks = {}): number {
+  if (subs.param !== "reverb_algo") return v;
+  const id = runningAlgo(params, v, picks);
+  return subPages(subs, params, picks).findIndex((p) => p.id === id);
+}
+
 /** Every page, each tab's before its sub-tabs, in tab order. */
 export const PAGES: readonly PageDef[] = TABS.flatMap((t) => [t, ...(t.subs?.pages ?? [])]);
 
 /** A page's label: its tab or sub-tab's. */
 export const pageLabel = (id: PageId): string => PAGES.find((p) => p.id === id)?.label ?? id;
+
+/** An enum option's name as shown: the page's label when the option names a page (BBD, RMX), otherwise capitalised. */
+export const optionLabel = (s: string): string =>
+  PAGES.find((p) => p.id === s)?.label ?? s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A section's element id, the target of the signal flow's jumps. */
 export const sectionId = (page: PageId, title: string): string =>
@@ -452,7 +562,36 @@ export const sectionId = (page: PageId, title: string): string =>
 
 /** Every laid-out row, in page order. */
 export const ROWS: readonly RowDef[] = PAGES.flatMap((p) => p.sections.flatMap((s) => s.rows));
-const PLACED = new Set(ROWS.map((r) => r.name));
+
+/** The Delay tab's pages, whose rows' places need no page name. */
+const DELAY_PAGES: ReadonlySet<PageId> = new Set(["delay", ...DELAY_TABS]);
+
+/** Each laid-out row's place: name → "<section> · <row>" on the Delay tab's pages and in a section titled as its
+ * page, "<page> <section> · <row>" elsewhere. */
+const PLACE = new Map(
+  PAGES.flatMap((pg) =>
+    pg.sections.flatMap((sec) =>
+      sec.rows.map((r) => {
+        const place = `${sec.title} · ${r.label}`;
+        return [r.name, DELAY_PAGES.has(pg.id) || sec.title === pg.label ? place : `${pg.label} ${place}`] as const;
+      }),
+    ),
+  ),
+);
+
+/** Labels of the parameters with no layout row that a switch or FS2 can drive. */
+const FIXED_LABEL: Record<string, string> = {
+  bypass: "Bypass",
+  delay_sos: "Sound on sound",
+  preset: "Preset (next stored)",
+};
+
+/** A parameter's place in the layout: "<section> · <row>" or "<page> <section> · <row>"; bypass, delay_sos and
+ * preset by name; else its parameter name. */
+export const placeLabel = (name: string): string => PLACE.get(name) ?? FIXED_LABEL[name] ?? name;
+
+/** The layout has a row for the parameter. */
+export const isPlaced = (name: string): boolean => PLACE.has(name);
 
 /** The page of a group's parameters that the layout does not place. */
 const PAGE_OF_GROUP: Record<number, PageId> = {
@@ -464,13 +603,16 @@ const PAGE_OF_GROUP: Record<number, PageId> = {
   [GROUP.eq]: "eq",
   [GROUP.knobs]: "controls",
   [GROUP.midi]: "controls",
+  [GROUP.rmx]: "rmx",
+  [GROUP.flange]: "flange",
+  [GROUP.massive]: "massive",
 };
 
 /** Saveable parameters the layout does not place, by their group's page, labelled with their name. */
 export function unplacedRows(saveable: readonly ParamInfo[]): Map<PageId, RowDef[]> {
   const byPage = new Map<PageId, RowDef[]>();
   for (const p of saveable) {
-    if (PLACED.has(p.name)) continue;
+    if (isPlaced(p.name)) continue;
     const page = PAGE_OF_GROUP[p.group] ?? "delay";
     const rows = byPage.get(page) ?? [];
     rows.push({ name: p.name, label: p.name });

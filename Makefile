@@ -1,5 +1,6 @@
 # Host builds, no libDaisy: `make host` -> build/host/tests and build/host/render; `make test` runs the tests in
 # parallel and checks docs/MIDI.md is current; `make midi-doc` regenerates docs/MIDI.md from daisy/src/params.h.
+
 HOST_DIR := build/host
 HOST_CXXFLAGS := -std=gnu++17 -O2 -g -Wall -Wextra -Werror -Idaisy/src -Ihost
 GTEST_CFLAGS := $(shell pkg-config --cflags gtest_main)

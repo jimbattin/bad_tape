@@ -54,6 +54,9 @@ export class PedalLink {
   private inputPref = "";
   private outputPref = "";
 
+  /** `requestAccess` replaces the browser's Web MIDI (the simulated pedal, `sim.ts`). */
+  constructor(private readonly requestAccess?: () => Promise<MIDIAccess>) {}
+
   onMessage(f: (m: DeviceMessage) => void): () => void {
     this.msgListeners.add(f);
     return () => this.msgListeners.delete(f);
@@ -79,15 +82,19 @@ export class PedalLink {
   }
 
   async start(): Promise<void> {
-    if (!navigator.requestMIDIAccess) {
-      this.setStatus(
-        window.isSecureContext ? "WEB MIDI UNAVAILABLE - USE CHROME" : "WEB MIDI NEEDS HTTPS OR LOCALHOST",
-      );
-      return;
+    let request = this.requestAccess;
+    if (!request) {
+      if (!navigator.requestMIDIAccess) {
+        this.setStatus(
+          window.isSecureContext ? "WEB MIDI UNAVAILABLE - USE CHROME" : "WEB MIDI NEEDS HTTPS OR LOCALHOST",
+        );
+        return;
+      }
+      request = () => navigator.requestMIDIAccess({ sysex: true });
     }
     let access: MIDIAccess;
     try {
-      access = await navigator.requestMIDIAccess({ sysex: true });
+      access = await request();
     } catch {
       if (!this.stopped) this.setStatus("NO MIDI ACCESS - CONNECT THE PEDAL, ALLOW MIDI, RELOAD");
       return;

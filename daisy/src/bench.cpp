@@ -53,15 +53,22 @@ constexpr struct {
     {btparam::kEqMidGain1, 12},         {btparam::kEqMidGain2, 12},        {btparam::kEqMidGain3, 12},
     {btparam::kEqHighGain, 12},         {btparam::kDelaySosMode, 2},       {btparam::kDelaySos, 1},
     {btparam::kDelaySosRatio, 4},       {btparam::kDelayBbdDuck, 1},       {btparam::kPlateGate, 1},
-    {btparam::kHallGate, 1},            {btparam::kCanyonGate, 1},
+    {btparam::kHallGate, 1},            {btparam::kCanyonGate, 1},         {btparam::kFlangeMasterDelay, 100},
+    {btparam::kFlangeMasterDepth, 100}, {btparam::kFlangeFeedback, 100},   {btparam::kFlangeGate, 1},
+    {btparam::kRmxSize, 200},           {btparam::kRmxDecay, 30},          {btparam::kRmxGrit, 1},
+    {btparam::kRmxGate, 1},             {btparam::kMassiveDecay, 64},      {btparam::kMassiveDetune, 64},
+    {btparam::kMassivePredelay, 300},   {btparam::kMassiveGate, 1},
 };
 
 btboard::Board hw;
 BT_DTCM btdsp::Engine gEngine;
 BT_DTCM btdsp::Delay gDelay;
 BT_DTCM btdsp::Plate gPlate;
+BT_DTCM btdsp::Rmx gRmx;
 BT_DTCM btdsp::Hall gHall;
 BT_DTCM btdsp::Canyon gCanyon;
+BT_DTCM btdsp::Flange gFlange;
+BT_DTCM btdsp::Massive gMassive;
 BT_DTCM btdsp::Eq gEq;
 // The resample stage's reverb: its folded wet is its input (L = R = in / (2 kReverbFold)).
 struct PassReverb final : btdsp::Reverb {
@@ -70,7 +77,7 @@ struct PassReverb final : btdsp::Reverb {
     void SetParam(uint8_t, float) override {}
     void Snap() override {}
     BT_ITCM void Process(const float* in, float* outL, float* outR, size_t n) override {
-        for (size_t i = 0; i < n; ++i) outL[i] = outR[i] = in[i] * (0.5f / btdsp::kReverbFold);
+        for (size_t i = 0; i < n; ++i) outL[i] = outR[i] = in[i] * btdsp::kReverbDry;
     }
 };
 BT_DTCM PassReverb gPassReverb;
@@ -113,6 +120,10 @@ BT_ITCM void blockDelayAll(int, const float* in) {
 }
 // gStageReverb alone, at kReverbRate: half a block's samples, the block period's worth.
 BT_ITCM void blockReverb(int, const float* in) { gStageReverb->Process(in, gL, gR, kBlockSize / 2); }
+// A reverb switch's code load: the RMX's code (the largest) into the ITCM reverb slot, then the Plate's, alternately.
+BT_ITCM void blockReverbLoad(int k, const float*) {
+    btmem::LoadReverbCode(k & 1 ? btctl::Verb::kPlate : btctl::Verb::kRmx);
+}
 // The half-band resampler around a reverb that costs nothing.
 BT_ITCM void blockResample(int, const float* in) { gResample.Process(gPassReverb, in, gOut, kBlockSize); }
 // gEq alone.
@@ -135,7 +146,8 @@ BT_ITCM void blockEqSweep(int k, const float* in) {
 }
 // The whole chain.
 BT_ITCM void blockEngine(int, const float* in) { gEngine.Process(in, gOut, gOutR, kBlockSize); }
-// The whole chain, reverb_algo moved to the Plate at measured block 0.
+// The whole chain, reverb_algo moved to the down position (reverb_down's default, the Plate) at measured block 0 (the
+// switch loads the Plate's code).
 BT_ITCM void blockEngineSw3(int k, const float* in) {
     if (k == 0) gEngine.SetParam(btparam::kReverbAlgo, 0.0f);
     gEngine.Process(in, gOut, gOutR, kBlockSize);
@@ -143,6 +155,16 @@ BT_ITCM void blockEngineSw3(int k, const float* in) {
 // The whole chain, knob 4 swept 10 <-> 2000 ms every kSweepBlocks.
 BT_ITCM void blockEngineTimeSweep(int k, const float* in) {
     if (k % kSweepBlocks == 0) gEngine.SetParam(btparam::kDelayTime, (k / kSweepBlocks) & 1 ? 10.0f : 2000.0f);
+    gEngine.Process(in, gOut, gOutR, kBlockSize);
+}
+// The whole chain, the running reverb's SIZE (gSizeId) flipped between its range's ends every kSweepBlocks: it glides
+// throughout, its reads interpolated and its coefficients recomputed on every tick.
+uint8_t gSizeId = btparam::kRmxSize;
+BT_ITCM void blockEngineSizeSweep(int k, const float* in) {
+    if (k % kSweepBlocks == 0) {
+        const btparam::ParamDef& p = btparam::kParams[gSizeId];
+        gEngine.SetParam(gSizeId, (k / kSweepBlocks) & 1 ? p.min : p.max);
+    }
     gEngine.Process(in, gOut, gOutR, kBlockSize);
 }
 // The whole chain, the EQ's five gains flipped between +-12 dB every kSweepBlocks.
@@ -216,9 +238,11 @@ void stageDelay(const char* name, bool reverse, btctl::DelayType type, bool all 
     timeStage(name, all ? blockDelayAll : blockDelay);
 }
 
-void stageReverb(const char* name, btdsp::Reverb& r, bool worst, float* fast) {
+// Reverb v (r) alone, its code loaded into the ITCM reverb slot; worst: at kWorst.
+void stageReverb(const char* name, btctl::Verb v, btdsp::Reverb& r, bool worst, float* fast) {
     const btdsp::ReverbPool pool{fast, gReverbSlow};
     btdsp::ClearPool(pool, 0, btdsp::kReverbPoolFloats);
+    btmem::LoadReverbCode(v);
     r.Init(btdsp::kReverbRate, pool);
     if (worst)  // the other groups' ids are ignored
         for (const auto& s : kWorst) r.SetParam(s.id, btparam::Clamp(btparam::kParams[s.id], s.v));
@@ -236,20 +260,23 @@ void stageEq(const char* name, bool sweep) {
     timeStage(name, sweep ? blockEqSweep : blockEq);
 }
 
-// The engine at the worst settings (the BBD, the heaviest delay type, at full color), delay_mode = mode, reverb_algo =
-// algo.
-void initEngine(int mode, int algo) {
+// The engine at the worst settings (the BBD, the heaviest delay type, at full color), delay_mode = mode, running
+// reverb v (reverb_algo at its factory middle, reverb_mid picking v).
+void initEngine(int mode, btctl::Verb v) {
     gEngine.Init(btdsp::kSampleRate, gDelayMem, btdsp::SosLine{gSosMem, btdsp::kSosSamples},
                  btdsp::ReverbPool{gReverbFast, gReverbSlow});
     for (const auto& s : kWorst) gEngine.SetParam(s.id, s.v);
     gEngine.SetParam(btparam::kDelayMode, float(mode));
-    gEngine.SetParam(btparam::kReverbAlgo, float(algo));
+    gEngine.SetParam(btparam::kReverbAlgo, float(btctl::Algo::kMid));
+    int mid = 0;
+    while (btctl::kMidVerbs[mid] != v) ++mid;
+    gEngine.SetParam(btparam::kReverbMid, float(mid));
 }
 
 // initEngine with the tape at full color, every head playing and feeding the loop at delay_tape_spacing spacing (RE-301:
 // three heads, head 3 at 2 s, head 1 at 375 ms; Multivox: four, head 4 at 2 s, head 1 at 500 ms), ducking on.
-void initEngineHeads(int mode, int algo, int spacing) {
-    initEngine(mode, algo);
+void initEngineHeads(int mode, btctl::Verb v, int spacing) {
+    initEngine(mode, v);
     gEngine.SetParam(btparam::kDelayType, 1.0f);
     gEngine.SetParam(btparam::kDelayTapeDuck, 1.0f);
     gEngine.SetParam(btparam::kDelayTapeHeads, 15.0f);
@@ -285,66 +312,85 @@ void runPass(unsigned pass) {
     stageDelay("delay fwd tape mvx", false, btctl::DelayType::kTape, false, 2);
     stageDelay("delay rev tape mvx", true, btctl::DelayType::kTape, false, 2);
 
-    stageReverb("plate default", gPlate, false, gReverbFast);
-    stageReverb("plate worst", gPlate, true, gReverbFast);
-    stageReverb("plate worst sdram", gPlate, true, gFastInSdram);
-    stageReverb("hall default", gHall, false, gReverbFast);
-    stageReverb("hall worst", gHall, true, gReverbFast);
-    stageReverb("hall worst sdram", gHall, true, gFastInSdram);
-    stageReverb("canyon default", gCanyon, false, gReverbFast);
-    stageReverb("canyon worst", gCanyon, true, gReverbFast);
-    stageReverb("canyon worst sdram", gCanyon, true, gFastInSdram);
+    using btctl::Verb;
+    const struct {
+        Verb v;
+        btdsp::Reverb& r;
+    } reverbs[] = {{Verb::kPlate, gPlate}, {Verb::kRmx, gRmx}, {Verb::kHall, gHall}, {Verb::kCanyon, gCanyon},
+                   {Verb::kFlange, gFlange}, {Verb::kMassive, gMassive}};
+    for (const auto& rv : reverbs) {
+        for (int k = 0; k < 3; ++k) {
+            static const char* const kSuffix[3] = {"default", "worst", "worst sdram"};
+            char name[32];
+            snprintf(name, sizeof name, "%s %s", btctl::Name(rv.v), kSuffix[k]);
+            stageReverb(name, rv.v, rv.r, k > 0, k == 2 ? gFastInSdram : gReverbFast);
+        }
+    }
+    timeStage("reverb code load", blockReverbLoad);
     gResample.Reset();
     timeStage("resample", blockResample);
     stageEq("eq worst", false);
     stageEq("eq sweep", true);
 
-    static const char* const kEngineNames[3][3] = {
-        {"engine rev plate", "engine rev hall", "engine rev canyon"},
-        {"engine off plate", "engine off hall", "engine off canyon"},
-        {"engine fwd plate", "engine fwd hall", "engine fwd canyon"}};
     for (int mode = 2; mode >= 0; --mode) {
-        for (int algo = 0; algo < 3; ++algo) {
-            initEngine(mode, algo);
-            timeStage(kEngineNames[mode][algo], blockEngine);
+        for (const auto& rv : reverbs) {
+            char name[32];
+            snprintf(name, sizeof name, "engine %s %s", btctl::Name(btctl::DelayMode(mode)), btctl::Name(rv.v));
+            initEngine(mode, rv.v);
+            timeStage(name, blockEngine);
         }
     }
 
-    // reverb_algo Hall -> Plate at measured block 0: the fade-out, the pool clear and the fade-in are inside the run.
-    initEngine(0, 1);
+    // reverb_algo middle -> Plate at measured block 0: the fade-out, the pool clear, the code load and the fade-in are
+    // inside the run.
+    initEngine(0, Verb::kRmx);
     timeStage("engine sw3 switch", blockEngineSw3);
     // Knob 4 swept 10 <-> 2000 ms every 20 ms: tape and BBD glide, digital crossfades.
     for (btctl::DelayType type : kDelayTypes) {
         char name[40];
         snprintf(name, sizeof name, "engine time sweep %s", btctl::Name(type));
-        initEngine(2, 1);
+        initEngine(2, Verb::kRmx);
         gEngine.SetParam(btparam::kDelayType, float(uint8_t(type)));
         timeStage(name, blockEngineTimeSweep);
     }
+    // SIZE (knob 3's Space moves it) gliding throughout, reverse: the RMX and the Plate off their exact reads.
+    for (const auto& sz : {std::pair{Verb::kRmx, btparam::kRmxSize}, std::pair{Verb::kPlate, btparam::kPlateSize}}) {
+        char name[40];
+        snprintf(name, sizeof name, "engine size sweep rev %s", btctl::Name(sz.first));
+        initEngine(0, sz.first);
+        gSizeId = sz.second;
+        timeStage(name, blockEngineSizeSweep);
+    }
     // The EQ's gains flipped every 20 ms inside the whole chain (reverse, Plate: the pedal's worst row).
-    initEngine(0, 0);
+    initEngine(0, Verb::kPlate);
     timeStage("engine eq sweep rev plate", blockEngineEqSweep);
     // The same from 3 s after the flip (an untimed pre-roll): the measured run holds the 20 ms in which the main head's
     // and the SOS head's grains (its 4 s turnaround grain, 8 s back, ends with a 2 s main window) both crossfade.
-    initEngine(0, 0);
+    initEngine(0, Verb::kPlate);
     preRoll(kLaunchPreBlocks);
     timeStage("engine eq sweep rev plate launch", blockEngineEqSweep);
     // The tape's three heads at RE-301 spacing in the worst rows (kWorst but the tape type, its ducker on).
-    initEngineHeads(0, 0, 1);
+    initEngineHeads(0, Verb::kPlate, 1);
     timeStage("engine rev plate tape heads", blockEngine);
-    initEngineHeads(0, 0, 1);
+    initEngineHeads(0, Verb::kPlate, 1);
     timeStage("engine eq sweep rev plate tape heads", blockEngineEqSweep);
-    initEngineHeads(0, 0, 1);
+    initEngineHeads(0, Verb::kPlate, 1);
     preRoll(kLaunchPreBlocks);
     timeStage("engine eq sweep rev plate tape heads launch", blockEngineEqSweep);
     // The same with four heads at Multivox spacing (head 4 at 8 s), all four feeding the loop.
-    initEngineHeads(0, 0, 2);
+    initEngineHeads(0, Verb::kPlate, 2);
     timeStage("engine rev plate tape mvx", blockEngine);
-    initEngineHeads(0, 0, 2);
+    initEngineHeads(0, Verb::kPlate, 2);
     timeStage("engine eq sweep rev plate tape mvx", blockEngineEqSweep);
-    initEngineHeads(0, 0, 2);
+    initEngineHeads(0, Verb::kPlate, 2);
     preRoll(kLaunchPreBlocks);
     timeStage("engine eq sweep rev plate tape mvx launch", blockEngineEqSweep);
+    // The same with Massive (its four networks) instead of the Plate.
+    initEngineHeads(0, Verb::kMassive, 2);
+    timeStage("engine rev massive tape mvx", blockEngine);
+    initEngineHeads(0, Verb::kMassive, 2);
+    preRoll(kLaunchPreBlocks);
+    timeStage("engine eq sweep rev massive tape mvx launch", blockEngineEqSweep);
 
     btusb::Log("bench pass %u done", pass);
     btusb::ServeHelloDfuFor(kPassGapMs, logBoot);

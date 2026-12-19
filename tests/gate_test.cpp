@@ -4,9 +4,6 @@
 // clock's beat once a clock has been measured.
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <cmath>
-#include <cstring>
 #include <initializer_list>
 #include <utility>
 #include <vector>
@@ -18,19 +15,7 @@ namespace {
 using namespace bttest;
 using namespace btparam;
 
-float MaxAbs(const std::vector<float>& y, size_t from, size_t to) {
-    float m = 0.0f;
-    for (size_t i = from; i < to; ++i) m = std::max(m, std::fabs(y[i]));
-    return m;
-}
-
-bool BitIdentical(const std::vector<float>& a, const std::vector<float>& b, size_t from = 0, size_t to = 0) {
-    if (a.size() != b.size()) return false;
-    if (to == 0) to = a.size();
-    return std::memcmp(a.data() + from, b.data() + from, (to - from) * sizeof(float)) == 0;
-}
-
-// The reverb's wet alone (no delay, reverb mix 100 %), the Hall; OUT R the reverb's 100 % wet.
+// The reverb's wet alone (no delay, reverb mix 100 %), the middle algorithm; OUT R the reverb's 100 % wet.
 struct GateRig : EngineRig {
     GateRig() {
         Set(kDelayMix, 0.0f);
@@ -64,7 +49,7 @@ std::vector<float> Closing() {
 TEST(Gate, OtherAlgorithmsGatesAreBitIdentical) {
     const std::vector<float> in = Sine(Samples(1.0), 220.0f, kAmp);
     const Out ref = Through(in, {});
-    const Out y = Through(in, {{kPlateGate, 1.0f}, {kCanyonGate, 1.0f}});
+    const Out y = Through(in, {{kPlateGate, 1.0f}, {kCanyonGate, 1.0f}, {kRmxGate, 1.0f}});
     EXPECT_TRUE(BitIdentical(y.l, ref.l));
     EXPECT_TRUE(BitIdentical(y.r, ref.r));
 }

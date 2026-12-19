@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
 import type { ControlMark } from "../controls";
+import { optionLabel } from "../layout";
 import type { ParamInfo } from "../protocol";
 import type { SavedEntry } from "../state";
-import { codeToNorm, enumCode, enumIndex, enumLabels, formatCode, maskShape, normToCode } from "../values";
+import { codeToNorm, enumCode, enumIndex, enumLabels, formatNamed, maskShape, normToCode } from "../values";
 import { BitMask } from "./BitMask";
 import { Lamp } from "./Lamp";
 import { Segmented } from "./Segmented";
@@ -26,6 +27,9 @@ export interface ParamRowProps {
   idle?: string;
   /** An enum's option names, overriding its unit's (enumLabels): shown as a menu. */
   options?: string[];
+  /** An enum's value names, overriding its unit's (enumLabels): the choice buttons (optionLabel) and the readouts
+   * (reverb_algo's, the algorithms its positions run: reverbs.ts algoNames). */
+  names?: readonly string[];
   /** The control that owns this parameter (controls.ts controlMark), if any. */
   control?: ControlMark;
   /** The current code; undefined until the pedal has reported it. */
@@ -50,8 +54,6 @@ const PEDAL_TITLE =
 const switchTitle = (t: number): string =>
   `On SW${t} (what you see is what you get): a value set here holds until the switch changes position; at power-up the switch sets it`;
 
-const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-
 /** One saveable parameter on one line: edited lamp, name, control, current, factory and saved values, memory buttons. */
 export function ParamRow(p: ParamRowProps) {
   const { info, code, saved, enabled, control } = p;
@@ -69,13 +71,10 @@ export function ParamRow(p: ParamRowProps) {
   const edited = code !== undefined && code !== p.powerUp;
   // Amber only when the value differs from the power-up value; a control's parameter is the control's, never edited.
   const showEdited = edited && !onControl;
-  const text =
-    p.format ??
-    (p.options
-      ? (c: number) => p.options?.[enumIndex(info, c)] ?? formatCode(info, c)
-      : (c: number) => formatCode(info, c));
+  const names = p.options ?? p.names;
+  const text = p.format ?? ((c: number) => formatNamed(info, c, names));
   const mask = maskShape(info);
-  const labels = p.options ?? enumLabels(info);
+  const labels = names ?? enumLabels(info);
   const index = code === undefined ? -1 : enumIndex(info, code);
   // A mask's disabled bits do nothing on the pedal: the readout shows the bits in use (the toggles show them off).
   const readout = code === undefined ? "—" : mask && p.offBits ? mask.text(index & ~p.offBits) : text(code);
@@ -117,14 +116,14 @@ export function ParamRow(p: ParamRowProps) {
               {index < 0 && <option value="-1">—</option>}
               {labels.map((name, i) => (
                 <option key={name} value={String(i)}>
-                  {capitalise(name)}
+                  {optionLabel(name)}
                 </option>
               ))}
             </select>
           ) : labels ? (
             <Segmented
               label={p.label}
-              options={labels.map(capitalise)}
+              options={labels.map(optionLabel)}
               value={index}
               disabled={off}
               onSelect={(i) => p.onEdit(enumCode(info, i))}

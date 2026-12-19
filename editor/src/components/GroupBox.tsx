@@ -2,7 +2,6 @@ import type { ComponentChildren } from "preact";
 
 interface Props {
   title: ComponentChildren;
-  /** Extra class on the box. */
   class?: string;
   /** The box's element id (layout.ts sectionId). */
   id?: string;

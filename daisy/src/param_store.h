@@ -2,7 +2,7 @@
 //
 // Knob slots (params.h): slot s < 6 is knob s+1's primary, slot s >= 6 the FS2 secondary of knob s-5; each drives the
 // parameter its assignment parameter (knob_N_primary/secondary) resolves to (ResolveSlot: a Space id follows
-// reverb_algo).
+// the running reverb, reverb_algo with reverb_mid).
 // - Primaries are what you see is what you get. A MIDI/SysEx write to a parameter on a slot holds it until that
 //   slot's knob moves more than kPickup from where it was at the write; then the knob takes it back.
 // - FS2 (shift, btctl::ShiftFilter): while it is held a knob drives only its secondary, once the knob has moved more
@@ -77,7 +77,7 @@ public:
         for (uint8_t& p : switchParam_) p = kNoParam;
         tapped_ = kNoParam;
         cancelTap_ = false;
-        active_ = btctl::ToAlgo(uint8_t(value_[kReverbAlgo]));
+        active_ = RunningVerb(value_);
     }
 
     float Value(uint8_t id) const { return id < kParamCount ? value_[id] : 0.0f; }
@@ -137,7 +137,7 @@ public:
             value_[id] = twoWay_ ? TwoWaySwitchValue(id, toggles) : SwitchValue(kParams[id], toggles[t]);
             HoldSlots(id, controls);  // a knob on the same parameter waits until it moves more than kPickup
         }
-        active_ = btctl::ToAlgo(uint8_t(value_[kReverbAlgo]));
+        active_ = RunningVerb(value_);
 
         // Resolve the slots: a slot that changes parameter is held when its assignment changed (a new assignment
         // keeps the value) or the parameter was written over MIDI while on no slot; a held parameter leaving its slot
@@ -329,7 +329,7 @@ private:
     uint8_t switchParam_[kSwitches];  // each switch's resolved parameter as of the last Update (kNoParam = none)
     uint8_t tapped_;                  // the parameter the last Update's FS2 tap stepped, or kNoParam
     bool cancelTap_;                  // CancelTap since the last Update
-    btctl::Algo active_;
+    btctl::Verb active_;
 };
 
 }  // namespace btparam

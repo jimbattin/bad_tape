@@ -22,7 +22,8 @@ const char* ControlName(Control c) {
 }
 
 const char* GroupName(Group g) {
-    static const char* const kNames[] = {"global", "delay", "hall", "plate", "canyon", "eq", "knobs", "midi"};
+    static const char* const kNames[] = {"global", "delay", "hall",  "plate", "canyon",
+                                         "eq",     "knobs", "midi",  "rmx",   "flange", "massive"};
     return kNames[int(g)];
 }
 
@@ -60,7 +61,18 @@ int main() {
     std::printf("|CC|Parameter|Factory control|\n|---|---|---|\n");
     for (int cc = 0; cc < 128; ++cc) {
         const int id = FindByCc(uint8_t(cc));
-        if (id >= 0) std::printf("|%d|`%s`|%s|\n", cc, kParams[id].name, ControlName(kParams[id].control));
+        if (id < 0) continue;
+        // A position's Space CC (FindByCc with reverb_down, reverb_mid and reverb_up).
+        const btctl::Algo positions[] = {btctl::Algo::kDown, btctl::Algo::kMid, btctl::Algo::kUp};
+        const char* const positionNames[] = {"down", "middle", "up"};
+        int position = -1;
+        for (int a = 0; a < 3; ++a)
+            if (cc == PositionSpaceCc(positions[a])) position = a;
+        if (position >= 0)
+            std::printf("|%d|the `*_space` of the %s algorithm (`%s`'s)|%s|\n", cc, positionNames[position],
+                        kParams[PositionParam(positions[position])].name, ControlName(kParams[id].control));
+        else
+            std::printf("|%d|`%s`|%s|\n", cc, kParams[id].name, ControlName(kParams[id].control));
     }
     std::printf("\n");
 
@@ -182,7 +194,7 @@ int main() {
                 "3 audio; "
                 "control (the factory control) 0 none, 1-3 SW1-SW3, 4 FS1, 5 FS2; group 0 global, 1 delay, 2 hall, "
                 "3 plate, 4 canyon, 5 eq, "
-                "6 knobs, 7 midi.\n\n",
+                "6 knobs, 7 midi, 8 rmx, 9 flange, 10 massive.\n\n",
                 int(kParamCount));
 
     const int pickup = int(std::lround(kPickup * 100.0f));
@@ -194,8 +206,12 @@ int main() {
     std::printf("- Knob slots: `knob_N_primary` and `knob_N_secondary` (parameter ids, %d = none) choose what knob "
                 "N drives without FS2 and with FS2 held. Factory primaries:",
                 int(kNoParam));
+    // A Space default reads as the default algorithm's.
+    const btctl::Verb defVerb = btctl::ToVerb(uint8_t(kParams[kReverbAlgo].def), uint8_t(kParams[kReverbDown].def),
+                                              uint8_t(kParams[kReverbMid].def), uint8_t(kParams[kReverbUp].def));
     for (int s = 0; s < kKnobs; ++s)
-        std::printf("%s knob %d `%s`", s ? "," : "", s + 1, kParams[int(kParams[SlotAssignId(s)].def)].name);
+        std::printf("%s knob %d `%s`", s ? "," : "", s + 1,
+                    kParams[ResolveSlot(kParams[SlotAssignId(s)].def, defVerb)].name);
     std::printf("; factory secondaries:");
     bool anySecondary = false;
     for (int s = kKnobs; s < kKnobSlots; ++s) {
@@ -253,20 +269,28 @@ int main() {
     for (int t = 0; t < kSwitches; ++t)
         std::printf("%s SW%d %s", t ? "," : "", t + 1, kPositions[int(kParams[SwitchPositionsId(t)].def)]);
     std::printf(". Switches on the same parameter combine: the highest-numbered switch that is up gives its up value; "
-                "with all of them down, the lowest gives its down value (factory: SW4 up Hall; SW4 down, SW3 up Canyon "
-                "or down Plate). A new positions value takes effect when its switch next moves. The Terrarium has no "
-                "OUT R: `out_r` is ignored there, and both outputs carry OUT L.\n");
+                "with all of them down, the lowest gives its down value (factory: SW4 up the middle algorithm; SW4 "
+                "down, SW3 up the up algorithm or down the down algorithm). A new positions value takes effect when "
+                "its switch next moves. "
+                "The Terrarium has no OUT R: `out_r` is ignored there, and both outputs carry OUT L.\n");
     std::printf("- A switch that changes position always sets its parameter; a switch that has not moved leaves a "
                 "MIDI value alone. A switch or FS2 write to a parameter on a knob slot holds it like a MIDI write. "
                 "FS1 toggles bypass, except while FS2 is held (Presets). Releasing FS2 is a tap when no knob moved "
                 "more than %d %% while FS2 was held, no switch changed position and FS1 was not pressed; a tap on "
                 "`delay_sos` does nothing while `delay_sos_mode` is off.\n",
                 pickup);
-    std::printf("- A Space slot drives the active reverb algorithm's macro (`reverb_algo`, factory SW3): `%s` "
-                "(plate), `%s` (hall) or `%s` (canyon). The others keep their last value. A held Space parameter stays "
-                "held when its algorithm becomes active, until its knob moves more than %d %%.\n",
-                kParams[SpaceParam(btctl::Algo::kPlate)].name, kParams[SpaceParam(btctl::Algo::kHall)].name,
-                kParams[SpaceParam(btctl::Algo::kCanyon)].name, pickup);
+    std::printf("- A Space slot drives the running reverb's macro (`reverb_algo`, factory SW3, its down, middle and "
+                "up positions the algorithms `reverb_down`, `reverb_mid` and `reverb_up` select): `%s` (plate), `%s` "
+                "(rmx), `%s` (hall), `%s` (canyon), `%s` (flange) or `%s` (massive). The "
+                "others keep their last value. A held Space parameter stays held when its algorithm becomes active, "
+                "until its knob moves more than %d %%. CC %d, %d and %d likewise drive the down, middle and up "
+                "algorithms' Space. A position can run any algorithm, and two positions the same one: moving "
+                "`reverb_algo` between them keeps the tail.\n",
+                kParams[SpaceParam(btctl::Verb::kPlate)].name, kParams[SpaceParam(btctl::Verb::kRmx)].name,
+                kParams[SpaceParam(btctl::Verb::kHall)].name, kParams[SpaceParam(btctl::Verb::kCanyon)].name,
+                kParams[SpaceParam(btctl::Verb::kFlange)].name, kParams[SpaceParam(btctl::Verb::kMassive)].name,
+                pickup, int(PositionSpaceCc(btctl::Algo::kDown)), int(PositionSpaceCc(btctl::Algo::kMid)),
+                int(PositionSpaceCc(btctl::Algo::kUp)));
     std::printf("- Parameters on no slot keep whatever MIDI last set (default or saved value at power-on).\n");
     std::printf("- Saved values apply at power-up; the knob or the pedal replaces the saved value of a parameter on a "
                 "primary slot, and a switch that of its parameter. A saved link target is held like a MIDI write, "

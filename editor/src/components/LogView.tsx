@@ -14,7 +14,7 @@ const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
 export function LogView({ lines }: Props) {
   const box = useRef<HTMLPreElement>(null);
   const follow = useRef(true);
-  // The app renders several times a second; format the (up to 1000) lines only when they change.
+  // The app renders several times a second; format the lines only when they change.
   const text = useMemo(() => lines.map(({ t, text }) => `${TIME.format(t)}  ${text}`).join("\n"), [lines]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after each new text to keep the end in view
   useLayoutEffect(() => {

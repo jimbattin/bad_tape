@@ -1,21 +1,19 @@
 // The pedal's parameters: a port of daisy/src/params.h (lookup, tapers, codes) and the readouts the editor shows.
-import { CODE_MAX, CONTROL, type ParamInfo, PRESET_PARAM } from "./protocol";
+import { CODE_MAX, CONTROL, type ParamInfo, PRESET_PARAM, TAPER } from "./protocol";
 
 /** The pedal's parameter table by id; an id stays undefined until the DUMP delivers it. */
 export type ParamTable = readonly (ParamInfo | undefined)[];
 
-/** The parameter with this name (params.h), or undefined. */
 export const paramNamed = (params: ParamTable, name: string): ParamInfo | undefined =>
   params.find((p) => p?.name === name);
 
-/** v limited to lo..hi. */
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
 
 /** v along p's taper as 0..1 (clamped). */
 function toNorm(p: ParamInfo, v: number): number {
   const c = clamp(v, p.min, p.max);
-  if (p.taper === 1) return Math.log(c / p.min) / Math.log(p.max / p.min);
-  if (p.taper === 3) return Math.log2(1 + (31 * (c - p.min)) / (p.max - p.min)) / 5;
+  if (p.taper === TAPER.log) return Math.log(c / p.min) / Math.log(p.max / p.min);
+  if (p.taper === TAPER.audio) return Math.log2(1 + (31 * (c - p.min)) / (p.max - p.min)) / 5;
   return (c - p.min) / (p.max - p.min);
 }
 
@@ -23,9 +21,9 @@ function toNorm(p: ParamInfo, v: number): number {
 function fromNorm(p: ParamInfo, n: number): number {
   if (!(n > 0)) return p.min;
   if (n >= 1) return p.max;
-  if (p.taper === 1) return p.min * (p.max / p.min) ** n;
-  if (p.taper === 3) return p.min + ((p.max - p.min) * (2 ** (5 * n) - 1)) / 31;
-  if (p.taper === 2) return p.min + Math.round(n * (p.max - p.min));
+  if (p.taper === TAPER.log) return p.min * (p.max / p.min) ** n;
+  if (p.taper === TAPER.audio) return p.min + ((p.max - p.min) * (2 ** (5 * n) - 1)) / 31;
+  if (p.taper === TAPER.enum) return p.min + Math.round(n * (p.max - p.min));
   return p.min + n * (p.max - p.min);
 }
 
@@ -55,7 +53,7 @@ export interface MaskShape {
 }
 
 /** An 8-bit mask (delay_crush_mask): bit 7 (the MSB) first, numbered 8..1, shown as `0000 1100`. */
-export const BYTE_MASK: MaskShape = {
+const BYTE_MASK: MaskShape = {
   bits: [7, 6, 5, 4, 3, 2, 1, 0],
   button: (b) => String(b + 1),
   title: (b) => `Bit ${b + 1}${b === 7 ? " (MSB)" : ""}`,
@@ -88,8 +86,8 @@ function headsShape(noun: string, n: number): MaskShape {
 }
 
 /**
- * The mask shape of a mask parameter (its unit "bit mask …"), else undefined. A head mask has as many heads as its
- * max has bits: 3, or 4 on firmware with the Multivox spacing.
+ * The shape of a mask parameter (delay_crush_mask, a tape head mask), else undefined. A head mask has as many heads
+ * as its max has bits: 3, or 4 on firmware with the Multivox spacing.
  */
 export const maskShape = (p: ParamInfo): MaskShape | undefined => {
   if (p.name === "delay_crush_mask") return BYTE_MASK;
@@ -110,7 +108,7 @@ export const maskShape = (p: ParamInfo): MaskShape | undefined => {
  * null (also for a mask, whose values are bits, not names).
  */
 export function enumLabels(p: ParamInfo): string[] | null {
-  if (p.taper !== 2 || maskShape(p)) return null;
+  if (p.taper !== TAPER.enum || maskShape(p)) return null;
   return p.unit.split(",").map((s) => s.trim().replace(/^-?\d+\s+/, ""));
 }
 
@@ -129,13 +127,16 @@ export function formatValue(p: ParamInfo, v: number): string {
   if (p.unit.includes("= off") && v <= p.min) return "off";
   // "dB (-60 = off)" and "dBFS RMS" print only their first word.
   if (p.unit.startsWith("dB")) {
-    const tenths = Math.round(v * 10) / 10; // a code's float noise around 0 prints as 0.0, never +0.0 or -0.0
-    return `${tenths > 0 ? "+" : ""}${(tenths === 0 ? 0 : tenths).toFixed(1)} ${p.unit.split(" ")[0]}`;
+    const tenths = Math.round(v * 10) / 10;
+    return `${tenths > 0 ? "+" : ""}${tenths.toFixed(1)} ${p.unit.split(" ")[0]}`;
   }
   if (p.unit === "Hz" && v >= 1000) return `${fmtNumber(v / 1000)} kHz`;
   const text = p.unit === "%" || p.unit === "ms" ? v.toFixed(Math.abs(v) >= 10 ? 0 : 1) : fmtNumber(v);
   return p.unit ? `${text} ${p.unit}` : text;
 }
 
-/** A code as the editor shows it. */
 export const formatCode = (p: ParamInfo, code: number): string => formatValue(p, fromCode(p, code));
+
+/** A code as shown, by its name in `names` (index = value − min) when given, else formatCode. */
+export const formatNamed = (p: ParamInfo, code: number, names: readonly string[] | undefined): string =>
+  names?.[enumIndex(p, code)] ?? formatCode(p, code);

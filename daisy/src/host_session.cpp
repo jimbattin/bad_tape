@@ -349,7 +349,8 @@ void handleHost(const uint8_t* m, size_t n) {
 }
 
 // One Control Change (USB: any channel; MIDI IN: midi_in_channel): NRPN data entry for any parameter, or a parameter's
-// own CC. nrpn: the NRPN state of the stream c came from.
+// own CC (CC 20, 16 and 21: the Space of the algorithm reverb_down, reverb_mid and reverb_up select). nrpn: the NRPN
+// state of the stream c came from.
 void handleCc(const btmidi::Cc& c, btmidi::NrpnDecoder& nrpn) {
     uint16_t number, code;
     if (nrpn.Feed(c, number, code)) {
@@ -358,7 +359,10 @@ void handleCc(const btmidi::Cc& c, btmidi::NrpnDecoder& nrpn) {
         applyMidi(id, btparam::FromCode(kParams[id], code));
         return;
     }
-    const int id = btparam::FindByCc(c.number);
+    const auto verb = [](btctl::Algo a) {
+        return btctl::PositionVerb(a, uint8_t(gStore->Value(btparam::PositionParam(a))));
+    };
+    const int id = btparam::FindByCc(c.number, verb(btctl::Algo::kDown), verb(btctl::Algo::kMid), verb(btctl::Algo::kUp));
     if (id < 0) return;
     applyMidi(uint8_t(id), btparam::FromCc(kParams[id], c.value));
 }

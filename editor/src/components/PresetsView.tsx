@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "preact/hooks";
-import { isReadable, presetLabel, presetNameError, presetStatusText } from "../presets";
-import { PRESET_PARAM, PRESET_STATUS, PRESETS } from "../protocol";
+import { useRef, useState } from "preact/hooks";
+import { presetNameError } from "../presetBody";
+import { isReadable, presetLabel, presetStatusText } from "../presets";
+import { PRESET_PARAM, PRESET_SLOTS, PRESET_STATUS } from "../protocol";
 import { type State, shownValue } from "../state";
 import { paramNamed } from "../values";
 import { GroupBox } from "./GroupBox";
@@ -22,15 +23,14 @@ interface Props {
   onImport: (file: File, slot: number | null) => void;
 }
 
-const SLOTS = Array.from({ length: PRESETS }, (_, i) => i + 1);
-
 /**
  * The Presets tab's slot list: a name, a status and Recall, Save, Rename, Clear, Export and Import per slot; then
  * Export all and Import all.
  */
 export function PresetsView(props: Props) {
   const { s, now, enabled, onRecall, onSave, onRename, onClear, onExport, onExportAll, onImport } = props;
-  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  // A name typed into a slot's field, with the stored name it was typed over: a draft ends when the pedal's name moves.
+  const [drafts, setDrafts] = useState<Record<number, { from: string | undefined; text: string }>>({});
   const fileInput = useRef<HTMLInputElement>(null);
   // The slot the picked file goes to; null: each preset to its own slot.
   const importTarget = useRef<number | null>(null);
@@ -38,13 +38,6 @@ export function PresetsView(props: Props) {
     importTarget.current = slot;
     fileInput.current?.click();
   };
-  // A draft the pedal now stores is no longer a draft.
-  useEffect(() => {
-    setDrafts((d) => {
-      const next = Object.fromEntries(Object.entries(d).filter(([k, v]) => s.presets.get(Number(k))?.name !== v));
-      return Object.keys(next).length === Object.keys(d).length ? d : next;
-    });
-  }, [s.presets]);
 
   if (s.dumped && paramNamed(s.params, PRESET_PARAM) === undefined)
     return (
@@ -82,17 +75,21 @@ export function PresetsView(props: Props) {
         </ul>
       </div>
       <GroupBox title="Presets">
-        {SLOTS.map((slot) => {
+        {PRESET_SLOTS.map((slot) => {
           const entry = s.presets.get(slot);
           const status = entry?.status ?? PRESET_STATUS.empty;
           const recallable = isReadable(entry);
-          const draft = drafts[slot] ?? entry?.name ?? "";
+          const d = drafts[slot];
+          const draft = d && d.from === entry?.name ? d.text : (entry?.name ?? "");
           const error = presetNameError(draft);
           const label = presetLabel(slot, entry);
           return (
             <div class="preset-row" key={slot}>
               <Lamp color={selected === slot ? "green" : null} />
-              <span>{slot}</span>
+              <span>
+                {slot}
+                {selected === slot && <span class="visually-hidden"> (selected)</span>}
+              </span>
               <input
                 type="text"
                 class="preset-name"
@@ -101,7 +98,7 @@ export function PresetsView(props: Props) {
                 value={draft}
                 onInput={(e) => {
                   const v = e.currentTarget.value;
-                  setDrafts((d) => ({ ...d, [slot]: v }));
+                  setDrafts((all) => ({ ...all, [slot]: { from: entry?.name, text: v } }));
                 }}
               />
               {error ? <span class="preset-error">{error}</span> : <span>{presetStatusText(entry)}</span>}
@@ -168,7 +165,7 @@ export function PresetsView(props: Props) {
           <button
             type="button"
             class="btn small"
-            disabled={!enabled || !SLOTS.some((n) => isReadable(s.presets.get(n)))}
+            disabled={!enabled || !PRESET_SLOTS.some((n) => isReadable(s.presets.get(n)))}
             onClick={onExportAll}
           >
             Export all

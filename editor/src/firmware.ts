@@ -25,7 +25,6 @@ export const kindLabel: Record<FirmwareKind, string> = {
 const u32At = (b: Uint8Array, i: number): number =>
   (b[i]! | (b[i + 1]! << 8) | (b[i + 2]! << 16) | (b[i + 3]! << 24)) >>> 0;
 
-/** The bytes contain the ASCII string s. */
 function hasAscii(b: Uint8Array, s: string): boolean {
   const first = s.charCodeAt(0);
   const last = b.length - s.length;

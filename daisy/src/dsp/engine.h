@@ -24,12 +24,14 @@
 // input is above the threshold (duck.h); the delay mix, OUT R's delay wet, the reverb's input and bypass tails all take
 // the ducked wet.
 //
-// Mixes: the delay mixed by delay_mix, then the reverb reverb_algo selects (plate.h, hall.h or canyon.h) mixed by
-// reverb_mix. Both are equal-power: sqrt(1 - t) dry + sqrt(t) wet, t = delay_mix for knob 1 and t = reverb_mix ^
-// kReverbMixExp for knob 2 (dry and wet equal at reverb_mix 75 %); the gains (not t) are smoothed; 0 % and 100 % target
-// exactly 1 and 0. The reverb runs at kReverbRate (half the chain's rate) inside a half-band decimator and interpolator
-// (halfband.h HalfRateReverb); its wet is kReverbFold * (L + R) back at the chain's rate. The gate (gate.h; plate_gate,
-// hall_gate, canyon_gate for the reverb_algo algorithm; reverb_gate_threshold, _hold, _release, _sync) silences that
+// Mixes: the delay mixed by delay_mix, then the reverb reverb_algo selects (its position's algorithm: reverb_down's,
+// reverb_mid's or reverb_up's, any of plate.h, rmx.h, hall.h, massive.h, canyon.h and flange.h) mixed by reverb_mix.
+// Both are equal-power: sqrt(1 - t) dry + sqrt(t)
+// wet, t = delay_mix for knob 1 and t = reverb_mix ^ kReverbMixExp for knob 2 (dry and wet equal at reverb_mix 75 %);
+// the gains (not t) are smoothed; 0 % and 100 % target exactly 1 and 0. The reverb runs at kReverbRate (half the
+// chain's rate) inside a half-band decimator and interpolator (halfband.h HalfRateReverb); its wet is
+// kReverbFold * (L + R) back at the chain's rate. The gate (gate.h; plate_gate, rmx_gate, hall_gate, canyon_gate,
+// flange_gate or massive_gate, the running algorithm's; reverb_gate_threshold, _hold, _release, _sync) silences that
 // wet after the reverb (the tank rings on underneath) once the raw input has stayed below the threshold for the hold;
 // knob 2's wet, OUT R's reverb wet and the bypass tail all take the gated wet.
 //
@@ -40,10 +42,13 @@
 // (its input still follows routing), after neither knob 2 nor a post EQ; the delay's 100 % wet, before the mixes and a
 // post EQ; or the raw input (no EQ, no input colors). Bypass does not change it: the wets carry the spilling tails.
 //
-// Algorithm switch: the three algorithms share one pool (reverb_pool.h), which the engine owns: it zeroes it at Init,
-// and a reverb_algo change ramps the reverb's input and wet down over kAlgoFadeSamples, zeroes the pool in slices of
-// kPoolClearPerSample floats per sample (kAlgoClearSamples, the wet silent; the old tail is lost), swaps the algorithm
-// (Reset, Snap) and ramps both back up (the new algorithm's input starts from 0, so a running signal does not enter it
+// Algorithm switch: the six algorithms share one pool (reverb_pool.h), which the engine owns, and one ITCM slot for
+// their hot code (../memory.h BT_ITCM_REVERB). The engine zeroes the pool at Init, and a change of the running
+// algorithm (reverb_algo between positions running different algorithms, or the running position's reverb_down,
+// reverb_mid or reverb_up) ramps the reverb's input and wet down over
+// kAlgoFadeSamples, zeroes the pool in slices of kPoolClearPerSample floats per sample (kAlgoClearSamples, the wet
+// silent, no algorithm running; the old tail is lost), loads the new algorithm's code into the slot, swaps the
+// algorithm (Reset, Snap) and ramps both back up (the new algorithm's input starts from 0, so a running signal does not enter it
 // as a step). Returning to the running algorithm during the fade-out ramps straight back up with no clear; a change
 // during the clear is honoured when it ends. Every algorithm receives its parameters all the time, so the one switched
 // in starts at its current settings.
@@ -78,26 +83,29 @@ class Engine {
 public:
     static constexpr int kAlgoFadeSamples = int(0.02f * kSampleRate);  // the switch's wet ramp down and back up (20 ms)
     static constexpr size_t kPoolClearPerSample = 64;  // the switch's pool floats zeroed per sample of the clear
-    // The switch's clear length, ceil((58 076 + 33 604) / kPoolClearPerSample) = 1 433 samples (~15 ms at 96 kHz).
+    // The switch's clear length, ceil((57 645 + 33 604) / kPoolClearPerSample) = 1 426 samples (~15 ms at 96 kHz):
+    // the Space Flange's fast region and the Hall's slow one.
     static constexpr int kAlgoClearSamples =
         int((kReverbPoolFloats + kPoolClearPerSample - 1) / kPoolClearPerSample);
 
     // Every parameter at its table default. delayMem: btdsp::kDelaySamples floats; sosMem: the sound-on-sound line
     // (btdsp::kSosSamples on the Seed); reverbMem: the reverb pool (reverb_pool.h); all owned by the caller. The
-    // reverbs run at sampleRate / 2.
+    // reverbs run at sampleRate / 2. Never while Process may run: it loads each algorithm's code in turn (Init calls
+    // its Snap), then the default's.
     void Init(float sampleRate, float* delayMem, SosLine sosMem, const ReverbPool& reverbMem) {
+        using btctl::Verb;
         fs_ = sampleRate;
         for (const btparam::ParamDef& d : btparam::kParams) param_[d.id] = d.def;
         delay_.Init(sampleRate, delayMem, sosMem);
-        plate_.Init(sampleRate * 0.5f, reverbMem);
-        hall_.Init(sampleRate * 0.5f, reverbMem);
-        canyon_.Init(sampleRate * 0.5f, reverbMem);
-        rs_.Reset();
+        for (int v = 0; v < btctl::kVerbs; ++v) {
+            LoadCode(Verb(v));
+            algos_[v]->Init(sampleRate * 0.5f, reverbMem);
+        }
         eq_.Init(sampleRate);
         ClearPool(reverbMem, 0, kReverbPoolFloats);
         pool_ = reverbMem;
-        active_ = btctl::Algo::kHall;
-        reverb_ = &hall_;
+        want_ = btparam::RunningVerb(param_);
+        Activate(want_);
         fade_ = kAlgoFadeSamples;
         clearPos_ = -1;
         primed_ = false;
@@ -112,10 +120,9 @@ public:
         if (id >= btparam::kParamCount) return;
         param_[id] = btparam::Clamp(btparam::kParams[id], v);
         const Group g = btparam::kParams[id].group;
-        if (g == Group::kHall) hall_.SetParam(id, param_[id]);
-        else if (g == Group::kPlate) plate_.SetParam(id, param_[id]);
-        else if (g == Group::kCanyon) canyon_.SetParam(id, param_[id]);
-        else if (g == Group::kEq) eq_.SetParam(id, param_[id]);
+        for (int a = 0; a < btctl::kVerbs; ++a)
+            if (g == btparam::kVerbParams[a].group) return algos_[a]->SetParam(id, param_[id]);
+        if (g == Group::kEq) eq_.SetParam(id, param_[id]);
     }
     float Param(uint8_t id) const { return id < btparam::kParamCount ? param_[id] : 0.0f; }
     // The MIDI clock's quarter note (ms), 0 none: reverb_gate_sync's beat. Any time; applies at the next Process.
@@ -286,11 +293,9 @@ private:
         outRevT_ = r == btctl::OutR::kReverbWet ? 1.0f : 0.0f;
         outDelT_ = r == btctl::OutR::kDelayWet ? 1.0f : 0.0f;
         outDryT_ = r == btctl::OutR::kDry ? 1.0f : 0.0f;
-        want_ = btctl::ToAlgo(uint8_t(param_[kReverbAlgo]));
+        want_ = RunningVerb(param_);
         GateSettings gs;
-        gs.on = param_[want_ == btctl::Algo::kPlate    ? kPlateGate
-                       : want_ == btctl::Algo::kCanyon ? kCanyonGate
-                                                       : kHallGate] > 0.5f;
+        gs.on = param_[GateParam(want_)] > 0.5f;
         gs.thresholdDb = param_[kReverbGateThreshold];
         const float six = param_[kReverbGateSync];
         gs.holdMs = six > 0.5f && clockBeatMs_ > 0.0f ? six * 0.25f * clockBeatMs_ : param_[kReverbGateHold];
@@ -335,10 +340,14 @@ private:
         return k;
     }
 
-    // k samples of the algorithm clear: k x kPoolClearPerSample pool floats zeroed; the last slice swaps the algorithm.
+    // k samples of the algorithm clear: k x kPoolClearPerSample pool floats zeroed; the slice crossing the middle loads
+    // the new algorithm's code (a block in the middle of the clear runs no reverb, so the copy takes no reverb's time;
+    // the clear lasts kAlgoClearSamples, ~44 blocks), the last swaps the algorithm (loading again if want_ changed).
     BT_ITCM void ClearStep(size_t k) {
+        constexpr size_t kMiddle = kReverbPoolFloats / 2;
         const size_t m = std::min(k * kPoolClearPerSample, kReverbPoolFloats - size_t(clearPos_));
         ClearPool(pool_, size_t(clearPos_), m);
+        if (size_t(clearPos_) < kMiddle && size_t(clearPos_) + m >= kMiddle) LoadCode(want_);
         clearPos_ += long(m);
         if (size_t(clearPos_) == kReverbPoolFloats) {
             clearPos_ = -1;
@@ -347,21 +356,46 @@ private:
         }
     }
 
-    // Makes `a` the running algorithm, its state outside the pool and the resampler's zeroed, so it starts exactly as
-    // at power-on (Reset on the concrete class: a call through reverb_ trips GCC's -Wstringop-overflow on its
-    // speculative devirtualisation).
-    void Activate(btctl::Algo a) {
+    // v's code into the ITCM reverb slot (../memory.h); never while an algorithm runs.
+    void LoadCode(btctl::Verb v) {
+        btmem::LoadReverbCode(v);
+        loaded_ = v;
+    }
+
+    // Makes `a` the running algorithm: its code in the ITCM reverb slot (loaded here unless it is already: no algorithm
+    // runs here, Init, Prime or the end of the pool clear), its state outside the pool and the resampler's zeroed, so it
+    // starts exactly as at power-on (Reset on the concrete class: a call through reverb_ trips GCC's
+    // -Wstringop-overflow on its speculative devirtualisation). noinline: cold, it stays in SRAM rather than in
+    // Process's ITCM.
+    [[gnu::noinline]] void Activate(btctl::Verb a) {
+        if (a != loaded_) LoadCode(a);
         active_ = a;
         rs_.Reset();
-        if (a == btctl::Algo::kPlate) {
-            plate_.Reset();
-            reverb_ = &plate_;
-        } else if (a == btctl::Algo::kCanyon) {
-            canyon_.Reset();
-            reverb_ = &canyon_;
-        } else {
-            hall_.Reset();
-            reverb_ = &hall_;
+        switch (a) {
+            case btctl::Verb::kPlate:
+                plate_.Reset();
+                reverb_ = &plate_;
+                break;
+            case btctl::Verb::kHall:
+                hall_.Reset();
+                reverb_ = &hall_;
+                break;
+            case btctl::Verb::kCanyon:
+                canyon_.Reset();
+                reverb_ = &canyon_;
+                break;
+            case btctl::Verb::kFlange:
+                flange_.Reset();
+                reverb_ = &flange_;
+                break;
+            case btctl::Verb::kMassive:
+                massive_.Reset();
+                reverb_ = &massive_;
+                break;
+            default:
+                rmx_.Reset();
+                reverb_ = &rmx_;
+                break;
         }
     }
 
@@ -371,11 +405,16 @@ private:
     bool reverse_ = false;
     Delay delay_;
     Plate plate_;
+    Rmx rmx_;
     Hall hall_;
     Canyon canyon_;
+    Flange flange_;
+    Massive massive_;
+    Reverb* const algos_[btctl::kVerbs] = {&plate_, &rmx_, &hall_, &canyon_, &flange_, &massive_};  // in Verb order
     Eq eq_;
-    btctl::Algo active_ = btctl::Algo::kHall;
-    btctl::Algo want_ = btctl::Algo::kHall;  // reverb_algo as of UpdateTargets
+    btctl::Verb active_ = btctl::Verb::kHall;
+    btctl::Verb want_ = btctl::Verb::kHall;    // reverb_algo with reverb_mid and reverb_up as of UpdateTargets
+    btctl::Verb loaded_ = btctl::Verb::kHall;  // the algorithm whose code is in the ITCM reverb slot (LoadCode)
     Reverb* reverb_ = nullptr;
     HalfRateReverb rs_;  // reverb_ at half the rate
     ReverbPool pool_{nullptr, nullptr};

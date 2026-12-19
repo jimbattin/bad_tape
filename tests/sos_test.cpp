@@ -4,7 +4,6 @@
 // head turns around where it plays, overdub plays its loop backwards, and the 301 window is capped by the line.
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -24,12 +23,6 @@ constexpr size_t kL = 960000;   // 10 s
 std::vector<float> ImpulseThrough(DelayRig& r, size_t n) {
     r.Set(kDelayTime, 100.0f);
     return r.Render(Impulse(n, kAmp));
-}
-
-float MaxAbs(const std::vector<float>& y, size_t from, size_t to) {
-    float m = 0.0f;
-    for (size_t i = from; i < to; ++i) m = std::max(m, std::fabs(y[i]));
-    return m;
 }
 
 // The index of the largest |y| in [from, to].

@@ -131,7 +131,8 @@ public:
     BT_ITCM bool Active() const { return active_; }
 
     // In the loop, or on the input (delay_crush_scope all).
-    BT_ITCM float Process(float v) {
+    // always_inline (also InvertBits): GCC's unit growth limit otherwise leaves them out of line in the delay's loop.
+    [[gnu::always_inline]] BT_ITCM float Process(float v) {
         if (!active_) {
             cold_ = true;
             hold_ = v;
@@ -156,7 +157,7 @@ public:
     }
 
     // After Process, never fed back: bit inversion.
-    BT_ITCM float InvertBits(float w) {
+    [[gnu::always_inline]] BT_ITCM float InvertBits(float w) {
         const float a = std::fabs(w);
         env_ = Max(a, Flush(env_ * rel_));
         if (!IsPositive(bits_)) return w;

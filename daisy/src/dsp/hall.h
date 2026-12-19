@@ -1,4 +1,4 @@
-// The Hall: a native reverb aiming for the character of the Lexicon 480L Random Hall. Lengths are 48 kHz samples at
+// The Hall: a native reverb aiming for the character of a reference unit's random hall. Lengths are 48 kHz samples at
 // SIZE 30 m, scaled linearly by SIZE in metres. The tank lengths and the WANDER depth are 48 kHz sample counts at any
 // rate, so every tank and output-tap read stays inside its line (HallReadsInRange); PREDELAY, the echo delays and
 // SPREAD convert with fs, and their reads are clamped.
@@ -18,12 +18,12 @@
 // Random taps: every loop element (allpass A, the line and allpass B, in each half) is read at nominal + an offset; a
 // new random offset is cross-faded in with smoothstep gains that sum to 1 (never above the RT gain; up to 3 dB dip
 // mid-fade between decorrelated taps): the line's in +-E (WANDER, scaled by SIZE) every P/2 samples (+-15 %) over P/4,
-// an allpass's in +-E x its length over the line's every P (+-15 %, as often as the 480L moves a tap at SPIN 50) over
+// an allpass's in +-E x its length over the line's every P (+-15 %, as often as the source moves a tap at SPIN 50) over
 // P/16, so the allpasses fade a sixteenth of the time and lose little (kHallLineMove, kHallApMove). P falls
 // exponentially with SPIN. No loop element keeps a fixed delay, so no fixed-delay path survives a pass and the allpass
-// delays leave no periodicity in the tail (the 480L moves its tank taps the same way). A WANDER change applies at the
+// delays leave no periodicity in the tail (the source moves its tank taps the same way). A WANDER change applies at the
 // next relocation, a SPIN change at the next interval.
-// Output: each side reads only its own half (L half 0, R half 1, as the 480L's two DSPs): one tap each in the line,
+// Output: each side reads only its own half (L half 0, R half 1, as the source's two DSPs): one tap each in the line,
 // allpass B and allpass A, at fixed fractions of their current lengths (kHallTapFrac). So the mono fold (kReverbFold)
 // never sums two reads of one line at a fixed spacing, a static comb that no random tap moves. Each tap is weighted
 // (kHallTapWeight) and aged by the RT decay over its content's age in its half (as are the SPREAD taps), so a pass
@@ -58,7 +58,7 @@ constexpr int kHallApA[2] = {1218, 1342};          // loop allpass A, half 0 / h
 constexpr int kHallLine[2] = {6804, 6553};         // loop line, carries the random taps
 constexpr int kHallApB[2] = {2152, 1987};          // loop allpass B
 constexpr int kHallDiff[4] = {229, 173, 611, 447};  // input diffusers, fixed (not SIZE-scaled)
-constexpr float kHallWanderMaxMs = 25.0f;  // WANDER 100 % at 30 m (40 % default = 10 ms, as on the 480L)
+constexpr float kHallWanderMaxMs = 25.0f;  // WANDER 100 % at 30 m (40 % default = 10 ms, as on the reference unit)
 constexpr float kHallSpinSlowS = 2.0f;     // tap period P at SPIN 0
 constexpr float kHallSpinFastS = 0.05f;    // tap period P at SPIN 100 % (50 % -> 0.32 s)
 constexpr float kHallSpreadMaxMs = 200.0f;  // SPREAD window at 100 % and SIZE 39
@@ -68,7 +68,7 @@ constexpr float kHallInHpHz = 20.0f;        // input DC/subsonic highpass
 constexpr float kHallOutGain = 6.24f;       // reverb (tank) level, wet RMS = input RMS on noise at the defaults; the
                                             // pre-echoes stay at unity
 // Smoothstep fades half the time lose -10 log10(1 - 2 * mean(s (1 - s)) / 2) = 0.6 dB per pass on decorrelated
-// content; the RT gains win it back (the 480L also programs RT above the display), never above kHallGainCap.
+// content; the RT gains win it back (the reference unit also programs RT above the display), never above kHallGainCap.
 constexpr float kHallFadeLossDb = 0.6f;
 // An allpass fades a sixteenth of the time: -10 log10(1 - 2 * mean(s (1 - s)) / 16) = 0.07 dB per pass (to first
 // order the same through its recirculation: the share of energy that reaches the read is 1 - c^2 per pass, and it
@@ -149,7 +149,7 @@ public:
         aS_ = OnePoleCoef(kHallShelfHz, fs_);
         refCos_ = std::cos(2.0f * kPi * kHallRtRefHz / fs_);
         refSin_ = std::sin(2.0f * kPi * kHallRtRefHz / fs_);
-        keyed_ = false;
+        for (float& v : key_) v = __builtin_nanf("");  // the first Update recomputes everything
         Params::ForEachDefault([this](uint8_t id, float v) { SetParam(id, v); });
         Reset();
         Snap();
@@ -199,7 +199,7 @@ public:
         }
     }
 
-    BT_ITCM void Process(const float* in, float* outL, float* outR, size_t n) override {
+    BT_ITCM_REVERB(hall) void Process(const float* in, float* outL, float* outR, size_t n) override {
         const float sizeRate = kSizeGlideMaxRate / float(kHallLine[0]);
         for (size_t i = 0; i < n; ++i) {
             if (--ctl_ == 0) {
@@ -226,10 +226,10 @@ public:
             float eL = 0.0f, eR = 0.0f;
             float eg[4];
             for (int j = 0; j < 4; ++j) eg[j] = eg_[j].Step();  // the echo levels ramp across the tick
-            if (eg[0] != 0.0f) eL += eg[0] * Tap(in_, ed[0], 1.0f);
-            if (eg[2] != 0.0f) eL += eg[2] * Tap(in_, ed[2], 1.0f);
-            if (eg[1] != 0.0f) eR += eg[1] * Tap(in_, ed[1], 1.0f);
-            if (eg[3] != 0.0f) eR += eg[3] * Tap(in_, ed[3], 1.0f);
+            if (!IsZero(eg[0])) eL += eg[0] * Tap(in_, ed[0], 1.0f);
+            if (!IsZero(eg[2])) eL += eg[2] * Tap(in_, ed[2], 1.0f);
+            if (!IsZero(eg[1])) eR += eg[1] * Tap(in_, ed[1], 1.0f);
+            if (!IsZero(eg[3])) eR += eg[3] * Tap(in_, ed[3], 1.0f);
             in_.Write(hf);
 
             // 4. Input diffusers.
@@ -267,7 +267,7 @@ private:
     static constexpr int kTapA = 0, kTapLine = 1, kTapB = 2;
 
     // The SIZE glide's length scale, held to the table's SIZE range (HallReadsInRange's proof depends on it).
-    static BT_ITCM float Scale(float glide) { return Clamp(glide, kHallScaleMin, kHallScaleMax); }
+    static BT_ITCM_REVERB(hall) float Scale(float glide) { return Clamp(glide, kHallScaleMin, kHallScaleMax); }
 
     // Tank half K on x (the diffused input plus the other half's previous output); every element reads at its random
     // tap. Compile-time K: the lengths and the state are constants (always_inline: ../memory.h).
@@ -287,25 +287,25 @@ private:
     }
 
     // The one-pole lowpass y += a (x - y) at kHallRtRefHz: re + j im.
-    BT_ITCM void OnePoleAtRef(float a, float& re, float& im) const {
+    BT_ITCM_REVERB(hall) void OnePoleAtRef(float a, float& re, float& im) const {
         const float dr = 1.0f - (1.0f - a) * refCos_, di = (1.0f - a) * refSin_;
         const float m = a / (dr * dr + di * di);
         re = m * dr;
         im = -m * di;
     }
     // The random-tap period P in samples at SPIN spin (%).
-    BT_ITCM float Period(float spin) const {
+    [[gnu::always_inline]] inline float Period(float spin) const {
         return kHallSpinSlowS * std::pow(kHallSpinFastS / kHallSpinSlowS, spin / 100.0f) * fs_;
     }
 
     // Whether value i smooths at the control rate: a table smoothMs, except SPREAD, whose window moves read
     // positions and so glides per sample like SIZE.
-    static BT_ITCM bool Ticked(int i) {
-        return btparam::kParams[kFirst + i].smoothMs > 0.0f && kFirst + i != btparam::kHallSpread;
+    static BT_ITCM_REVERB(hall) bool Ticked(int i) {
+        return Params::Smooths(i) && kFirst + i != btparam::kHallSpread;
     }
     // What smoother i chases: the echo levels as linear gains, RT MID as a decay rate (1 / RT, so a jump from the
     // shortest RT does not lengthen most of the way in one tick), the rest in their units.
-    BT_ITCM float Target(int i) const {
+    BT_ITCM_REVERB(hall) float Target(int i) const {
         const int e = i - (btparam::kHallEchoLevel1 - kFirst);
         if (e >= 0 && e < 4) return echoGT_[e];
         return i == btparam::kHallRtMid - kFirst ? 1.0f / p_.At(i) : p_.At(i);
@@ -314,7 +314,7 @@ private:
     // The coefficients from the smoothed values and the current SIZE. Every coefficient it writes is a function of the
     // key (and fs_), so an equal key leaves them as they are: only the ramps' targets are re-issued, as the full path
     // would.
-    BT_ITCM void Update() {
+    BT_ITCM_REVERB(hall) void Update() {
         using namespace btparam;
         const float s = Scale(size_.Value()), spread = spread_.Value();
         const float rtRate = p_.Smoothed(kHallRtMid), bass = p_.Smoothed(kHallBassMult);
@@ -326,9 +326,7 @@ private:
                                     p_.Smoothed(kHallEchoLevel1), p_.Smoothed(kHallEchoLevel2),
                                     p_.Smoothed(kHallEchoLevel3), p_.Smoothed(kHallEchoLevel4),
                                     echoGT_[0], echoGT_[1], echoGT_[2], echoGT_[3]};
-        bool same = keyed_;
-        for (int i = 0; same && i < kKeyLen; ++i) same = key[i] == key_[i];
-        if (same) {
+        if (!Changed(key, key_)) {
             for (ReverbTickRamp& r : tw_) r.Set(r.t);
             for (ReverbTickRamp& r : eg_) r.Set(r.t);
             for (int k = 0; k < 2; ++k) {
@@ -337,8 +335,6 @@ private:
             }
             return;
         }
-        for (int i = 0; i < kKeyLen; ++i) key_[i] = key[i];
-        keyed_ = true;
         const float rt = 1.0f / rtRate;
         period_ = Period(spin);
         depth_ = wander / 100.0f * kHallWanderMaxMs * kReverbRate / 1000.0f * s;
@@ -403,9 +399,9 @@ private:
     }
 
     // Line l read at nominal + t's random offset (in +-depth, moved as mv says); called once per sample, before the
-    // line's write. noclone: a local clone (.constprop) beside an out-of-line COMDAT copy in one translation unit is a
-    // section type conflict (../memory.h), which the bench image's inlining decisions produce.
-    [[gnu::noclone]] BT_ITCM float TapRead(RandomTap& t, const Line& l, float nominal, float depth, HallMove mv) {
+    // line's write. always_inline: GCC's unit growth limit otherwise leaves it out of line (six calls per sample).
+    [[gnu::always_inline]] BT_ITCM_REVERB(hall) float TapRead(RandomTap& t, const Line& l, float nominal, float depth,
+                                                              HallMove mv) {
         if (t.count <= 0 && !t.fade.on) {
             t.off[1 - t.active] = depth * rng_.Bipolar();
             t.fade.Start(std::max(1, int(period_ * mv.fade)));
@@ -424,7 +420,7 @@ private:
 
     // Side k's tank output: half k's line, allpass B and allpass A taps, weighted by w[0..2] (in range:
     // HallReadsInRange).
-    BT_ITCM float Side(int k, const float* w, float s) const {
+    BT_ITCM_REVERB(hall) float Side(int k, const float* w, float s) const {
         const int j = 3 * k;
         return w[0] * line_[k].Read(kHallTapFrac[j] * float(kHallLine[k]) * s) -
                w[1] * apB_[k].line.Read(kHallTapFrac[j + 1] * float(kHallApB[k]) * s) -
@@ -452,7 +448,6 @@ private:
     // then the echo level targets (kKeyEcho + 4).
     static constexpr int kKeyLen = 20, kKeyEcho = 12;
     float key_[kKeyLen] = {};
-    bool keyed_ = false;  // key_ holds a recomputation's inputs (Init clears it)
     // Ramped per sample (Update sets their targets).
     ReverbTickRamp eg_[4];                // echo levels
     ReverbTickRamp tw_[6];                // output taps: L line, B, A; R line, B, A

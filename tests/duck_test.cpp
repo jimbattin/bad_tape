@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <initializer_list>
 #include <utility>
 #include <vector>
@@ -18,12 +17,6 @@ namespace {
 using namespace bttest;
 using namespace btparam;
 
-float MaxAbs(const std::vector<float>& y, size_t from, size_t to) {
-    float m = 0.0f;
-    for (size_t i = from; i < to; ++i) m = std::max(m, std::fabs(y[i]));
-    return m;
-}
-
 // in through a digital DelayRig at 100 ms and 50 % feedback, with the extra parameter settings.
 std::vector<float> Through(const std::vector<float>& in, std::initializer_list<std::pair<uint8_t, float>> extra) {
     DelayRig r;
@@ -31,11 +24,6 @@ std::vector<float> Through(const std::vector<float>& in, std::initializer_list<s
     r.Set(kDelayFeedback, 50.0f);
     for (const auto& [id, v] : extra) r.Set(id, v);
     return r.Render(in);
-}
-
-bool BitIdentical(const std::vector<float>& a, const std::vector<float>& b, size_t from = 0) {
-    return a.size() == b.size() &&
-           std::memcmp(a.data() + from, b.data() + from, (a.size() - from) * sizeof(float)) == 0;
 }
 
 }  // namespace
