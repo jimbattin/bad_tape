@@ -7,6 +7,7 @@ import {
   sectionId,
   subIndex,
   subPages,
+  subUnassigned,
   TABS,
   type TabDef,
   type TabId,
@@ -35,9 +36,8 @@ interface Tabs {
 /** The tab and sub-tab choice, and the scroll to a signal-flow jump's target. */
 export function useTabs(s: State, now: number): Tabs {
   const [tab, setTab] = useState<TabId>("delay");
-  // The sub-tab picked on each tab with sub-tabs, by position (the Reverb tab's second one stays picked when
-  // reverb_mid swaps it); absent or null follows its enum's value.
-  const [subPick, setSubPick] = useState<Partial<Record<TabId, number | null>>>({});
+  // The sub-tab picked on each tab with sub-tabs; absent or null follows its enum's value.
+  const [subPick, setSubPick] = useState<Partial<Record<TabId, SubId | null>>>({});
   // The last signal-flow jump: the element to scroll to; a new object per click.
   const [jump, setJump] = useState<{ id: string; flash: boolean } | null>(null);
   useEffect(() => {
@@ -52,8 +52,8 @@ export function useTabs(s: State, now: number): Tabs {
     }
   }, [jump]);
 
-  // The Reverb tab's sub-tabs are the algorithms reverb_down, reverb_mid and reverb_up select, each once (before the
-  // DUMP, their factory defaults).
+  // The Reverb tab's sub-tabs are every algorithm the firmware offers; those reverb_down, reverb_mid and reverb_up do
+  // not select are dimmed (before the DUMP, their factory defaults).
   const picks = shownPicks(s, now);
   /** The position of the sub-tab the enum's value selects (before the DUMP, its factory default). */
   const runningAt = (subs: SubTabs): number => {
@@ -64,8 +64,9 @@ export function useTabs(s: State, now: number): Tabs {
   // Picking the sub-tab the enum's value selects goes back to following it.
   const pickSub = (t: TabId, id: SubId) => {
     const subs = TABS.find((x) => x.id === t)?.subs;
-    const at = subs ? subPages(subs, s.params, picks).findIndex((p) => p.id === id) : -1;
-    setSubPick((p) => ({ ...p, [t]: subs && at >= 0 && at !== runningAt(subs) ? at : null }));
+    const pages = subs ? subPages(subs, s.params, picks) : [];
+    const picked = subs && pages.some((p) => p.id === id) && id !== pages[runningAt(subs)]?.id;
+    setSubPick((p) => ({ ...p, [t]: picked ? id : null }));
   };
   const goTo = (j: Jump) => {
     setTab(j.tab);
@@ -80,11 +81,12 @@ export function useTabs(s: State, now: number): Tabs {
   const subs = current?.subs;
   const pages = subs ? subPages(subs, s.params, picks) : [];
   const running = subs && pages[runningAt(subs)];
-  const sub = subs && (pages[subPick[tab] ?? -1] ?? running);
+  const sub = subs && (pages.find((p) => p.id === subPick[tab]) ?? running);
   const subTabs: NavTab<SubId>[] = pages.map((p) => ({
     id: p.id,
     label: p.label,
     lit: s.dumped ? p.id === running?.id : undefined,
+    unassigned: subs && subUnassigned(subs, p.id, s.params, picks),
   }));
   return { tab, setTab, current, subs, running, sub, subTabs, pickSub, goTo };
 }

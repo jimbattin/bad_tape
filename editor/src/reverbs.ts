@@ -66,6 +66,18 @@ export function positionAlgos(params: ParamTable, picks: AlgoPicks = {}): readon
   return labels && labels.length > 0 && labels.every(isAlgoId) ? labels : FACTORY_ALGOS;
 }
 
+/** Every algorithm the firmware offers, in ALGO_IDS order: those reverb_down, reverb_mid and reverb_up can pick (their
+ * units) and those the positions run (positionAlgos: older firmware's compiled ones, FACTORY_ALGOS before the table is
+ * known). */
+export function offeredAlgos(params: ParamTable, picks: AlgoPicks = {}): readonly AlgoId[] {
+  const offered = new Set<string>(positionAlgos(params, picks));
+  for (const { name } of POSITIONS) {
+    const p = paramNamed(params, name);
+    for (const label of (p && enumLabels(p)) ?? []) offered.add(label);
+  }
+  return ALGO_IDS.filter((a) => offered.has(a));
+}
+
 /** The running algorithm: reverb_algo's value `algo` with the positions' values `picks` (params.h btctl::ToVerb);
  * the middle one if `algo` is out of range. */
 export function runningAlgo(params: ParamTable, algo: number, picks: AlgoPicks = {}): AlgoId {

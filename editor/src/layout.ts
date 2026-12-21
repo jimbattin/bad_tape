@@ -4,7 +4,7 @@
 // selects it (delay_type's types, reverb_algo's algorithms). A saveable parameter missing here still shows, in the
 // "Other" section of its group's page (unplacedRows).
 import { BOARD, GROUP, type ParamInfo } from "./protocol";
-import { ALGO_IDS, ALGO_LABEL, type AlgoId, type AlgoPicks, positionAlgos, runningAlgo } from "./reverbs";
+import { ALGO_IDS, ALGO_LABEL, type AlgoId, type AlgoPicks, offeredAlgos, positionAlgos, runningAlgo } from "./reverbs";
 import type { ParamTable } from "./values";
 
 export type TabId = "delay" | "reverb" | "eq" | "controls" | "signal" | "presets" | "log";
@@ -547,11 +547,17 @@ export const TABS: TabDef[] = [
   { id: "log", label: "Log", sections: [] },
 ];
 
-/** A tab's sub-tab pages in its enum's value order: for reverb_algo the algorithms its positions run
- * (positionAlgos, with `picks`), each once. */
+/** A tab's sub-tab pages in its enum's value order; for reverb_algo every algorithm the firmware offers, in ALGO_IDS
+ * order (offeredAlgos, with `picks`), whether or not a position runs it. */
 export function subPages(subs: SubTabs, params: ParamTable, picks: AlgoPicks = {}): readonly PageDef<SubId>[] {
   if (subs.param !== "reverb_algo") return subs.pages;
-  return [...new Set(positionAlgos(params, picks))].flatMap((id) => subs.pages.filter((p) => p.id === id));
+  const offered: readonly string[] = offeredAlgos(params, picks);
+  return subs.pages.filter((p) => offered.includes(p.id));
+}
+
+/** The sub-tab is a reverb algorithm no reverb_algo position runs (positionAlgos, with `picks`). */
+export function subUnassigned(subs: SubTabs, id: SubId, params: ParamTable, picks: AlgoPicks = {}): boolean {
+  return subs.param === "reverb_algo" && !(positionAlgos(params, picks) as readonly string[]).includes(id);
 }
 
 /** The position in subPages of the sub-tab enum value `v` selects (for reverb_algo: the page of the algorithm its

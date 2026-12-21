@@ -135,6 +135,8 @@ export function App() {
   };
 
   const onSwitches = subs ? switchIds(controls.switches, subs.param) : [];
+  // What selects the shown sub-tab: its switches, else its parameter.
+  const selector = onSwitches.length > 0 ? onSwitches.join("+") : subs?.param;
 
   return (
     <main class="window">
@@ -184,12 +186,18 @@ export function App() {
                       prefix="subtab"
                     />
                     <div class="subpanel" role="tabpanel" id="subtabpanel" aria-labelledby={`subtab-${sub.id}`}>
-                      {s.dumped && running && sub.id !== running.id && (
-                        <p class="subpanel-note">
-                          Not selected on pedal ({onSwitches.length > 0 ? onSwitches.join("+") : subs.param}:{" "}
-                          {running.label}) · still editable
-                        </p>
-                      )}
+                      {s.dumped &&
+                        running &&
+                        sub.id !== running.id &&
+                        (subTabs.find((t) => t.id === sub.id)?.unassigned ? (
+                          <p class="subpanel-note">
+                            On no {selector} position: pick it in Down, Middle or Up to run it · still editable
+                          </p>
+                        ) : (
+                          <p class="subpanel-note">
+                            Not selected on pedal ({selector}: {running.label}) · still editable
+                          </p>
+                        ))}
                       <ParamPage page={sub} env={env} />
                     </div>
                   </div>
