@@ -67,13 +67,17 @@ The Digital sub-tab's Glitch section:
 ### Reverb
 ![Reverb tab](docs/reverb.png)
 
-Down, Middle and Up pick the algorithm each SW3 position runs; here Massive down and FlangeVerb up, with Massive running:
+Down, Middle and Up pick the algorithm each SW3 position runs; here Massive down and FlangeVerb up, with Massive running. Every algorithm has a sub-tab; the ones no position runs are dimmed but still open, to see and edit their settings:
 
 ![Reverb tab running Massive](docs/massive.png)
 
 The FlangeVerb sub-tab:
 
 ![FlangeVerb sub-tab](docs/flangeverb.png)
+
+The Bloom sub-tab, Bloom on Middle and running:
+
+![Bloom sub-tab](docs/bloom.png)
 
 ### EQ
 ![EQ tab](docs/eq.png)
