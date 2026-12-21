@@ -472,6 +472,22 @@ export const TABS: TabDef[] = [
             },
           ],
         },
+        {
+          id: "bloom",
+          label: ALGO_LABEL.bloom,
+          sections: [
+            { title: "Decay", rows: [row("bloom_decay", "Decay", "bloom_space"), row("bloom_damping", "Damping")] },
+            {
+              title: "Space",
+              rows: [
+                row("bloom_space", "Macro"),
+                row("bloom_size", "Size", "bloom_space"),
+                row("bloom_predelay", "Predelay"),
+              ],
+            },
+            { title: "Input", rows: [row("bloom_bandwidth", "Bandwidth")] },
+          ],
+        },
       ],
     },
   },
@@ -606,6 +622,7 @@ const PAGE_OF_GROUP: Record<number, PageId> = {
   [GROUP.rmx]: "rmx",
   [GROUP.flange]: "flange",
   [GROUP.massive]: "massive",
+  [GROUP.bloom]: "bloom",
 };
 
 /** Saveable parameters the layout does not place, by their group's page, labelled with their name. */

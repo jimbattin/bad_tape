@@ -234,7 +234,7 @@ inline size_t FormatNumber(char* buf, size_t size, float v) {
 class TxBuffer {
 public:
     // A PRESET DATA with every parameter, the longest message, fits beside a few log lines of the same pass.
-    static constexpr size_t kCapacity = 3072;
+    static constexpr size_t kCapacity = 4096;
     static_assert(Packets(6 + kMaxPayload) + 4 * Packets(6 + kMaxLog) <= kCapacity, "PRESET DATA fits");
 
     // Printable ASCII; other bytes become '?'. Truncated to kMaxLog chars.

@@ -13,7 +13,7 @@ test("every saveable parameter (all but bypass, delay_sos and preset) is laid ou
 
 test("link marks are the Arbitration section's source/target pairs", () => {
   const pairs = [...MIDI_DOC.matchAll(/`(\w+)` writes `(\w+)` =/g)].map((m) => `${m[1]}>${m[2]}`);
-  expect(pairs.length).toBe(18);
+  expect(pairs.length).toBe(20);
   const marked = ROWS.filter((r) => r.link).map((r) => `${r.link}>${r.name}`);
   expect(marked.sort()).toEqual(pairs.sort());
 });

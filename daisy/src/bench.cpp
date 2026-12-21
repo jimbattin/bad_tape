@@ -57,7 +57,8 @@ constexpr struct {
     {btparam::kFlangeMasterDepth, 100}, {btparam::kFlangeFeedback, 100},   {btparam::kFlangeGate, 1},
     {btparam::kRmxSize, 200},           {btparam::kRmxDecay, 30},          {btparam::kRmxGrit, 1},
     {btparam::kRmxGate, 1},             {btparam::kMassiveDecay, 64},      {btparam::kMassiveDetune, 64},
-    {btparam::kMassivePredelay, 300},   {btparam::kMassiveGate, 1},
+    {btparam::kMassivePredelay, 300},   {btparam::kMassiveGate, 1},        {btparam::kBloomSize, 200},
+    {btparam::kBloomDecay, 60},         {btparam::kBloomPredelay, 200},    {btparam::kBloomGate, 1},
 };
 
 btboard::Board hw;
@@ -69,6 +70,7 @@ BT_DTCM btdsp::Hall gHall;
 BT_DTCM btdsp::Canyon gCanyon;
 BT_DTCM btdsp::Flange gFlange;
 BT_DTCM btdsp::Massive gMassive;
+BT_DTCM btdsp::Bloom gBloom;
 BT_DTCM btdsp::Eq gEq;
 // The resample stage's reverb: its folded wet is its input (L = R = in / (2 kReverbFold)).
 struct PassReverb final : btdsp::Reverb {
@@ -317,7 +319,7 @@ void runPass(unsigned pass) {
         Verb v;
         btdsp::Reverb& r;
     } reverbs[] = {{Verb::kPlate, gPlate}, {Verb::kRmx, gRmx}, {Verb::kHall, gHall}, {Verb::kCanyon, gCanyon},
-                   {Verb::kFlange, gFlange}, {Verb::kMassive, gMassive}};
+                   {Verb::kFlange, gFlange}, {Verb::kMassive, gMassive}, {Verb::kBloom, gBloom}};
     for (const auto& rv : reverbs) {
         for (int k = 0; k < 3; ++k) {
             static const char* const kSuffix[3] = {"default", "worst", "worst sdram"};
@@ -354,7 +356,8 @@ void runPass(unsigned pass) {
         timeStage(name, blockEngineTimeSweep);
     }
     // SIZE (knob 3's Space moves it) gliding throughout, reverse: the RMX and the Plate off their exact reads.
-    for (const auto& sz : {std::pair{Verb::kRmx, btparam::kRmxSize}, std::pair{Verb::kPlate, btparam::kPlateSize}}) {
+    for (const auto& sz : {std::pair{Verb::kRmx, btparam::kRmxSize}, std::pair{Verb::kPlate, btparam::kPlateSize},
+                           std::pair{Verb::kBloom, btparam::kBloomSize}}) {
         char name[40];
         snprintf(name, sizeof name, "engine size sweep rev %s", btctl::Name(sz.first));
         initEngine(0, sz.first);
