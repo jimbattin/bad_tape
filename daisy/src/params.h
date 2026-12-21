@@ -30,7 +30,7 @@ enum class Taper : uint8_t { kLinear = 0, kLog = 1, kEnum = 2, kAudio = 3 };
 enum class Control : uint8_t { kNone = 0, kSw1 = 1, kSw2 = 2, kSw3 = 3, kFs1 = 4, kFs2 = 5 };
 enum class Group : uint8_t {
     kGlobal = 0, kDelay = 1, kHall = 2, kPlate = 3, kCanyon = 4, kEq = 5, kKnobs = 6, kMidi = 7, kRmx = 8, kFlange = 9,
-    kMassive = 10
+    kMassive = 10, kBloom = 11
 };
 
 struct ParamDef {
@@ -93,6 +93,7 @@ enum ParamId : uint8_t {
     kMassiveDecay, kMassivePredelay, kMassiveHfDamping, kMassiveHfBandwidth, kMassiveDetune,
     kMassiveLevelA, kMassiveLevelB, kMassiveLevelC, kMassiveLevelD, kMassiveSpace, kMassiveGate,
     kReverbDown,
+    kBloomDecay, kBloomPredelay, kBloomSize, kBloomDamping, kBloomBandwidth, kBloomSpace, kBloomGate,
     kParamCount
 };
 constexpr uint8_t kNoParam = 255;  // an assignment's "none"
@@ -105,7 +106,7 @@ constexpr Control N_ = Control::kNone, S1 = Control::kSw1, S2 = Control::kSw2, S
                   F2 = Control::kFs2;
 constexpr Group Gl = Group::kGlobal, De = Group::kDelay, Ha = Group::kHall, Pl = Group::kPlate, Ca = Group::kCanyon,
                 Eq = Group::kEq, Kn = Group::kKnobs, Mi = Group::kMidi, Rx = Group::kRmx, Fl = Group::kFlange,
-                Ms = Group::kMassive;
+                Ms = Group::kMassive, Bl = Group::kBloom;
 
 // clang-format off
 inline constexpr ParamDef kParams[] = {
@@ -234,10 +235,10 @@ inline constexpr ParamDef kParams[] = {
     // hall_spread along LinkValue() (Links, below); the DSP itself ignores it. CC 16 is the middle algorithm's Space
     // (FindByCc): this one while reverb_mid is the Hall.
     {kHallSpace,            "hall_space",             "%",             0,    100,   50,     L, 0,  N_, 16, Ha},
-    // Space on the Plate and the Canyon (and rmx_space, flange_space and massive_space, with their algorithms' rows):
-    // macros like hall_space, writing their algorithm's size, decay and spread along LinkValue() (Links, below); the
-    // DSP ignores them too. Each position's Space CC is its default algorithm's: CC 20 drives the down algorithm's
-    // Space, CC 16 (hall_space's) the middle's, CC 21 the up's (FindByCc).
+    // Space on the Plate and the Canyon (and rmx_space, flange_space, massive_space and bloom_space, with their
+    // algorithms' rows): macros like hall_space, writing their algorithm's size, decay and spread along LinkValue()
+    // (Links, below); the DSP ignores them too. Each position's Space CC is its default algorithm's: CC 20 drives the
+    // down algorithm's Space, CC 16 (hall_space's) the middle's, CC 21 the up's (FindByCc).
     {kPlateSpace,           "plate_space",            "%",             0,    100,   50,     L, 0,  N_, 20, Pl},
     {kCanyonSpace,          "canyon_space",           "%",             0,    100,   50,     L, 0,  N_, 21, Ca},
 
@@ -435,10 +436,10 @@ inline constexpr ParamDef kParams[] = {
     {kRmxSpace,             "rmx_space",              "%",             0,    100,   50,     L, 0,  N_, 0,  Rx},
     // The RMX's gate switch (see the gate block above).
     {kRmxGate,              "rmx_gate",               "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Rx},
-    // The middle algorithm (btctl::kMidVerbs; reverb_algo 1, factory SW3 middle): any of the six, the Hall by default.
+    // The middle algorithm (btctl::kMidVerbs; reverb_algo 1, factory SW3 middle): any of the seven, the Hall by default.
     // A change while the middle runs switches like a reverb_algo change (fade, pool clear, swap); otherwise it only
     // picks what the middle will run. reverb_down and reverb_up are the same for their positions.
-    {kReverbMid,            "reverb_mid",             "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange", 0, 5, 1, E, 0, N_, 0, Gl},
+    {kReverbMid,            "reverb_mid",             "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange, 6 bloom", 0, 6, 1, E, 0, N_, 0, Gl},
     // The Space Flange (dsp/flange.h): six randomly swept delay lines in an orthogonal feedback matrix; the defaults are
     // the reference preset's stored values. 100 % feedback is lossless, as on the reference unit.
     {kFlangeFeedback,        "flange_feedback",         "%",             -100, 100,   -84,    L, 20, N_, 0,  Fl},
@@ -473,8 +474,8 @@ inline constexpr ParamDef kParams[] = {
     {kFlangeSpace,           "flange_space",            "%",             0,    100,   50,     L, 0,  N_, 0,  Fl},
     // The Space Flange's gate switch (see the gate block above).
     {kFlangeGate,            "flange_gate",             "0 off, 1 on",   0,    1,     0,      E, 0,  N_, 0,  Fl},
-    // The up algorithm (btctl::kUpVerbs; reverb_algo 2, factory SW3 up): any of the six, the Canyon by default.
-    {kReverbUp,             "reverb_up",              "0 canyon, 1 flange, 2 plate, 3 rmx, 4 hall, 5 massive", 0, 5, 0, E, 0, N_, 0, Gl},
+    // The up algorithm (btctl::kUpVerbs; reverb_algo 2, factory SW3 up): any of the seven, the Canyon by default.
+    {kReverbUp,             "reverb_up",              "0 canyon, 1 flange, 2 plate, 3 rmx, 4 hall, 5 massive, 6 bloom", 0, 6, 0, E, 0, N_, 0, Gl},
     // Massive (dsp/massive.h): four reverb networks (A hall, B large plate, C large room, D small room) in parallel,
     // each at its stored settings. The macros offset every network's own value, in front-panel steps (ms for
     // predelay), each clamped to the network's range; the levels set each network's share of the sum.
@@ -491,8 +492,19 @@ inline constexpr ParamDef kParams[] = {
     {kMassiveSpace,         "massive_space",          "%",              0,    100,   50,     L, 0,  N_, 0,  Ms},
     // Massive's gate switch (see the gate block).
     {kMassiveGate,          "massive_gate",           "0 off, 1 on",    0,    1,     0,      E, 0,  N_, 0,  Ms},
-    // The down algorithm (btctl::kDownVerbs; reverb_algo 0, factory SW3 down): any of the six, the Plate by default.
-    {kReverbDown,           "reverb_down",            "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange", 0, 5, 0, E, 0, N_, 0, Gl},
+    // The down algorithm (btctl::kDownVerbs; reverb_algo 0, factory SW3 down): any of the seven, the Plate by default.
+    {kReverbDown,           "reverb_down",            "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange, 6 bloom", 0, 6, 0, E, 0, N_, 0, Gl},
+    // Bloom (dsp/bloom.h): a long swelling reverb, 15 series allpasses in a damped negative-feedback loop.
+    // bloom_decay is the RT60 at DC, bloom_damping the loop's lowpass, bloom_bandwidth the input's.
+    {kBloomDecay,           "bloom_decay",            "s",              0.5f, 60,    10.4f,  G, 20, N_, 0,  Bl},
+    {kBloomPredelay,        "bloom_predelay",         "ms",             0,    200,   0,      L, 0,  N_, 0,  Bl},
+    {kBloomSize,            "bloom_size",             "%",              50,   200,   100,    G, 0,  N_, 0,  Bl},
+    {kBloomDamping,         "bloom_damping",          "Hz",             500,  16000, 3447,   G, 20, N_, 0,  Bl},
+    {kBloomBandwidth,       "bloom_bandwidth",        "Hz",             500,  16000, 3447,   G, 20, N_, 0,  Bl},
+    // Space on Bloom: writes bloom_decay and bloom_size (Links); the DSP ignores it.
+    {kBloomSpace,           "bloom_space",            "%",              0,    100,   50,     L, 0,  N_, 0,  Bl},
+    // Bloom's gate switch (see the gate block).
+    {kBloomGate,            "bloom_gate",             "0 off, 1 on",    0,    1,     0,      E, 0,  N_, 0,  Bl},
 };
 // clang-format on
 }  // namespace detail
@@ -624,7 +636,8 @@ struct VerbParams {
 inline constexpr VerbParams kVerbParams[btctl::kVerbs] = {
     {Group::kPlate, kPlateSpace, kPlateGate},    {Group::kRmx, kRmxSpace, kRmxGate},
     {Group::kHall, kHallSpace, kHallGate},       {Group::kCanyon, kCanyonSpace, kCanyonGate},
-    {Group::kFlange, kFlangeSpace, kFlangeGate}, {Group::kMassive, kMassiveSpace, kMassiveGate}};
+    {Group::kFlange, kFlangeSpace, kFlangeGate}, {Group::kMassive, kMassiveSpace, kMassiveGate},
+    {Group::kBloom, kBloomSpace, kBloomGate}};
 // One of the algorithms' Space macros.
 inline bool IsSpace(uint8_t id) {
     for (const VerbParams& v : kVerbParams)
@@ -716,7 +729,9 @@ inline constexpr Link kLinks[] = {
     {kFlangeSpace, kFlangeMasterDepth, "100 min(1, 0.25 + 1.5 n) %"},
     {kFlangeSpace, kFlangeDelay5, "120 max(0, 2 n - 1) ms"},
     {kFlangeSpace, kFlangeOutTrim, "6.5 log10((1 - f^2) / (1 - 0.84^2)) dB, f = 0.95 - 0.45 (1 - n)^2.0324"},
-    {kMassiveSpace, kMassiveDecay, "-40 + 80 n steps"}};
+    {kMassiveSpace, kMassiveDecay, "-40 + 80 n steps"},
+    {kBloomSpace, kBloomDecay, "10.4 * 16^(n - 0.5) s"},
+    {kBloomSpace, kBloomSize, "50 * 4^n %"}};
 
 // The source id parameter is a target of, or -1.
 inline int LinkSource(uint8_t id) {
@@ -752,6 +767,8 @@ inline float LinkValue(const Link& l, float sourceValue) {
         case kFlangeMasterDepth: v = 100.0f * std::min(1.0f, 0.25f + 1.5f * n); break;
         case kFlangeDelay5: v = 120.0f * std::max(0.0f, 2.0f * n - 1.0f); break;
         case kMassiveDecay: v = -40.0f + 80.0f * n; break;
+        case kBloomDecay: v = 10.4f * std::pow(16.0f, n - 0.5f); break;
+        case kBloomSize: v = 50.0f * std::pow(4.0f, n); break;
         case kFlangeOutTrim: {
             const float f = 0.95f - 0.45f * std::pow(1.0f - n, 2.0324f);
             v = 6.5f * std::log10((1.0f - f * f) / (1.0f - 0.84f * 0.84f));

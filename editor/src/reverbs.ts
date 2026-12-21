@@ -3,7 +3,7 @@ import type { ParamInfo } from "./protocol";
 import { enumLabels, fromCode, type ParamTable, paramNamed } from "./values";
 
 /** Every algorithm a pedal can run, in the Reverb tab's sub-tab order. */
-export const ALGO_IDS = ["plate", "hall", "rmx", "massive", "canyon", "flange"] as const;
+export const ALGO_IDS = ["plate", "hall", "rmx", "massive", "canyon", "flange", "bloom"] as const;
 export type AlgoId = (typeof ALGO_IDS)[number];
 const isAlgoId = (s: string): s is AlgoId => (ALGO_IDS as readonly string[]).includes(s);
 
@@ -14,6 +14,7 @@ export const ALGO_LABEL: Readonly<Record<AlgoId, string>> = {
   massive: "Massive",
   canyon: "Canyon",
   flange: "FlangeVerb",
+  bloom: "Bloom",
 };
 
 /** The factory picks (reverb_down, reverb_mid, reverb_up at their defaults): the positions' algorithms before the
@@ -63,6 +64,18 @@ export function positionAlgos(params: ParamTable, picks: AlgoPicks = {}): readon
   const p = paramNamed(params, "reverb_algo");
   const labels = p && enumLabels(p);
   return labels && labels.length > 0 && labels.every(isAlgoId) ? labels : FACTORY_ALGOS;
+}
+
+/** Every algorithm the firmware offers, in ALGO_IDS order: those reverb_down, reverb_mid and reverb_up can pick (their
+ * units) and those the positions run (positionAlgos: older firmware's compiled ones, FACTORY_ALGOS before the table is
+ * known). */
+export function offeredAlgos(params: ParamTable, picks: AlgoPicks = {}): readonly AlgoId[] {
+  const offered = new Set<string>(positionAlgos(params, picks));
+  for (const { name } of POSITIONS) {
+    const p = paramNamed(params, name);
+    for (const label of (p && enumLabels(p)) ?? []) offered.add(label);
+  }
+  return ALGO_IDS.filter((a) => offered.has(a));
 }
 
 /** The running algorithm: reverb_algo's value `algo` with the positions' values `picks` (params.h btctl::ToVerb);

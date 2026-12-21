@@ -597,6 +597,10 @@ select {
 .subtabs .tab[aria-selected="true"] {
   height: 1.3125rem;
 }
+/* A reverb algorithm no reverb_algo position runs: dimmed, still selectable. */
+.subtabs .tab.unassigned:not([aria-selected="true"]) {
+  opacity: 0.45;
+}
 .subpanel {
   display: flex;
   flex-direction: column;

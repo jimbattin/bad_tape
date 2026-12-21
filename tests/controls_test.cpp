@@ -29,6 +29,9 @@ TEST(Positions, MapToSwitchMeanings) {
     EXPECT_EQ(ToVerb(2, 0, 0, 1), Verb::kFlange);
     EXPECT_EQ(ToVerb(2, 0, 0, 2), Verb::kPlate);
     EXPECT_EQ(ToVerb(2, 0, 0, 5), Verb::kMassive);
+    EXPECT_EQ(ToVerb(0, 6, 0, 0), Verb::kBloom);
+    EXPECT_EQ(ToVerb(1, 0, 6, 0), Verb::kBloom);
+    EXPECT_EQ(ToVerb(2, 0, 0, 6), Verb::kBloom);
 }
 
 // Every position offers every algorithm exactly once.
@@ -44,9 +47,9 @@ TEST(Positions, OutOfRangeIsTheDefault) {
     EXPECT_EQ(ToDelayMode(3), DelayMode::kOff);
     EXPECT_EQ(ToDelayType(3), DelayType::kTape);
     EXPECT_EQ(ToAlgo(3), Algo::kMid);
-    EXPECT_EQ(ToVerb(3, 2, 6, 2), Verb::kHall);
-    EXPECT_EQ(ToVerb(0, 6, 1, 1), Verb::kPlate);
-    EXPECT_EQ(ToVerb(2, 0, 0, 6), Verb::kCanyon);
+    EXPECT_EQ(ToVerb(3, 2, 7, 2), Verb::kHall);
+    EXPECT_EQ(ToVerb(0, 7, 1, 1), Verb::kPlate);
+    EXPECT_EQ(ToVerb(2, 0, 0, 7), Verb::kCanyon);
 }
 
 TEST(ToggleFilter, UpToDownNeverReportsMiddle) {

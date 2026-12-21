@@ -172,7 +172,12 @@ test("PARAM: a control, group or taper byte out of range, bounds that are no num
     info: { id: 4, taper: 0, control: 0, group: 10, defCode: 8192, name: "delay_mix", unit: "%", min: 0, max: 100 },
     code: 8192,
   });
-  expect(parseMessage(param(0, 0, 11, "delay_mix|%|0|100"))).toBeNull();
+  expect(parseMessage(param(0, 0, 11, "delay_mix|%|0|100"))).toEqual({
+    kind: "param",
+    info: { id: 4, taper: 0, control: 0, group: 11, defCode: 8192, name: "delay_mix", unit: "%", min: 0, max: 100 },
+    code: 8192,
+  });
+  expect(parseMessage(param(0, 0, 12, "delay_mix|%|0|100"))).toBeNull();
   expect(parseMessage(param(0, 0, 1, "delay_mix|%|x|100"))).toBeNull();
   expect(parseMessage(param(0, 0, 1, "delay_mix|0|100"))).toBeNull();
 });

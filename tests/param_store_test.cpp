@@ -161,6 +161,25 @@ TEST(Store, Knob3FollowsReverbMidToMassive) {
     EXPECT_FLOAT_EQ(r.s.Value(kMassiveDecay), -16.0f);
 }
 
+TEST(Store, Knob3FollowsReverbMidToBloom) {
+    Rig r;
+    r.knobs[2] = 0.8f;
+    r.Update();
+    r.s.SetFromMidi(kReverbMid, 6.0f, r.knobs);
+    r.Update();
+    EXPECT_EQ(r.s.SlotParam(2), kBloomSpace);
+    r.knobs[2] = 0.3f;
+    r.Update();
+    EXPECT_FLOAT_EQ(r.s.Value(kBloomSpace), 30.0f);
+    EXPECT_FLOAT_EQ(r.s.Value(kHallSpace), 80.0f);
+    for (const Link& l : kLinks) {
+        if (l.source == kBloomSpace) {
+            EXPECT_EQ(r.s.Value(l.target), LinkValue(l, 30.0f)) << kParams[l.target].name;
+        }
+    }
+    EXPECT_FLOAT_EQ(r.s.Value(kBloomSize), 50.0f * std::pow(4.0f, 0.3f));
+}
+
 TEST(Store, Knob3DrivesPlateAndCanyonSpaceTargets) {
     Rig r;
     r.toggles[2] = kDown;  // plate

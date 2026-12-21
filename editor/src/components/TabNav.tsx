@@ -5,6 +5,8 @@ export interface NavTab<T extends string> {
   label: string;
   /** A lamp beside the label: the section is in use on the pedal. */
   lit?: boolean;
+  /** Dimmed but selectable: no reverb_algo position runs it (a reverb algorithm). */
+  unassigned?: boolean;
 }
 
 interface Props<T extends string> {
@@ -54,7 +56,7 @@ export function TabNav<T extends string>({ tabs, active, onSelect, label, prefix
             type="button"
             role="tab"
             id={`${prefix}-${t.id}`}
-            class="tab"
+            class={t.unassigned ? "tab unassigned" : "tab"}
             aria-selected={t.id === active}
             aria-controls={`${prefix}panel`}
             tabIndex={t.id === active ? 0 : -1}
@@ -63,6 +65,7 @@ export function TabNav<T extends string>({ tabs, active, onSelect, label, prefix
             {t.lit !== undefined && <Lamp color={t.lit ? "green" : null} />}
             {t.label}
             {t.lit && <span class="visually-hidden"> (active on the pedal)</span>}
+            {t.unassigned && <span class="visually-hidden"> (no position runs it)</span>}
           </button>
         ))}
       </div>

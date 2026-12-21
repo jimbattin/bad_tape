@@ -12,7 +12,7 @@ extern "C" uint32_t _itcm_reverb_start[];
 extern "C" uint32_t __load_start_itcm_plate[], __load_stop_itcm_plate[], __load_start_itcm_rmx[],
     __load_stop_itcm_rmx[], __load_start_itcm_hall[], __load_stop_itcm_hall[], __load_start_itcm_canyon[],
     __load_stop_itcm_canyon[], __load_start_itcm_flange[], __load_stop_itcm_flange[], __load_start_itcm_massive[],
-    __load_stop_itcm_massive[];
+    __load_stop_itcm_massive[], __load_start_itcm_bloom[], __load_stop_itcm_bloom[];
 
 namespace {
 
@@ -32,10 +32,11 @@ const Image kReverbImages[btctl::kVerbs] = {
     {__load_start_itcm_canyon, __load_stop_itcm_canyon},
     {__load_start_itcm_flange, __load_stop_itcm_flange},
     {__load_start_itcm_massive, __load_stop_itcm_massive},
+    {__load_start_itcm_bloom, __load_stop_itcm_bloom},
 };
 static_assert(int(btctl::Verb::kPlate) == 0 && int(btctl::Verb::kRmx) == 1 && int(btctl::Verb::kHall) == 2 &&
                   int(btctl::Verb::kCanyon) == 3 && int(btctl::Verb::kFlange) == 4 &&
-                  int(btctl::Verb::kMassive) == 5,
+                  int(btctl::Verb::kMassive) == 5 && int(btctl::Verb::kBloom) == 6,
               "kReverbImages is in Verb order");
 
 void InitTcm() {
