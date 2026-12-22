@@ -20,7 +20,7 @@ int gFill = 0;
 // USB IRQ -> main loop: incoming MIDI bytes (dropped when full). It holds a SysEx librarian's whole bank of ten PRESET
 // WRITEs (link.h, about 1.9 KB each) sent without pauses, while the main loop is busy writing the first to flash.
 SpscRing<uint8_t, 32768> gRx;
-static_assert(9 * (btlink::kMaxPresetWrite + 7) <= 32768, "nine PRESET WRITE frames fit the ring");
+static_assert(9 * (btlink::kMaxPresetWrite + 6) <= 32768, "nine PRESET WRITE frames fit the ring");
 btlink::SysExAssembler<64> gHostIn;  // ServeHelloDfu's host messages
 
 // USB IRQ: every incoming MIDI byte goes to the main loop.

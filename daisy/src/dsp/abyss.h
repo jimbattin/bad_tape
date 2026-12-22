@@ -50,6 +50,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -82,19 +83,16 @@ struct AbyssSlot {
     constexpr bool Fast() const { return diffusor == 0 || (side == 1 && (section == 2 || section == 5)); }
     constexpr float Ms() const { return kAbyssMs[diffusor][side][section]; }
 };
-struct AbyssSlots {
-    AbyssSlot s[kAbyssLines];
-};
 // The order the sections run in: A left; B left and A right in turns; B right.
-constexpr AbyssSlots kAbyssOrder = [] {
-    AbyssSlots o{};
-    int n = 0;
-    for (uint8_t k = 0; k < kAbyssSections; ++k) o.s[n++] = {0, 0, k};
+constexpr std::array<AbyssSlot, kAbyssLines> kAbyssOrder = [] {
+    std::array<AbyssSlot, kAbyssLines> o{};
+    size_t n = 0;
+    for (uint8_t k = 0; k < kAbyssSections; ++k) o[n++] = {0, 0, k};
     for (uint8_t k = 0; k < kAbyssSections; ++k) {
-        o.s[n++] = {1, 0, k};
-        o.s[n++] = {0, 1, k};
+        o[n++] = {1, 0, k};
+        o[n++] = {0, 1, k};
     }
-    for (uint8_t k = 0; k < kAbyssSections; ++k) o.s[n++] = {1, 1, k};
+    for (uint8_t k = 0; k < kAbyssSections; ++k) o[n++] = {1, 1, k};
     return o;
 }();
 
@@ -111,14 +109,14 @@ constexpr int AbyssCap(AbyssSlot s) {
 }
 constexpr size_t AbyssFloats(bool fast) {
     size_t n = 0;
-    for (const AbyssSlot& s : kAbyssOrder.s)
+    for (const AbyssSlot& s : kAbyssOrder)
         if (s.Fast() == fast) n += size_t(AbyssCap(s));
     return n;
 }
 constexpr size_t kAbyssFastFloats = AbyssFloats(true), kAbyssSlowFloats = AbyssFloats(false);
 static_assert(
     [] {
-        for (const AbyssSlot& s : kAbyssOrder.s) {
+        for (const AbyssSlot& s : kAbyssOrder) {
             const float size = btparam::kParams[s.diffusor ? btparam::kAbyssSizeB : btparam::kAbyssSizeA].min;
             if (AbyssMaxDelay(s) >= 1 << (32 - kAbyssPosBits) ||
                 s.Ms() * kAbyssPerMs * size / 100.0f < float(2 * kReverbControlInterval + 1))
@@ -134,7 +132,7 @@ public:
         fs_ = sampleRate;
         float *fast = pool.fast, *slow = pool.slow;
         for (int i = 0; i < kAbyssLines; ++i) {
-            const AbyssSlot o = kAbyssOrder.s[i];
+            const AbyssSlot o = kAbyssOrder[size_t(i)];
             Section& s = sec_[i];
             float*& p = o.Fast() ? fast : slow;
             s.buf = p;
@@ -363,12 +361,12 @@ private:
     }
 
     // One chunk of a walk. A position beyond a smaller depth (returned: whether it is) comes back faster than it walks,
-    // at up to `fast`, slowing as it arrives.
+    // at up to `fast`, slowing as it arrives (+ 1: it does arrive, also at RATE 0).
     [[gnu::always_inline]] inline bool Step(Walk& w, int32_t depth, int32_t step, int32_t fast) {
         // The next target on arrival, or when DEPTH fell below the one it was heading for.
         if (w.pos == w.target || w.target > depth) w.target = std::min(int32_t(rng_.Uniform() * float(depth)), depth);
         const bool beyond = w.pos > depth;
-        if (beyond) step = std::max(step, std::min(fast, (w.pos - depth) / kEaseChunks));
+        if (beyond) step = std::max(step, std::min(fast, (w.pos - depth) / kEaseChunks + 1));
         w.pos += std::clamp(w.target - w.pos, -step, step);
         return beyond;
     }
@@ -421,8 +419,7 @@ private:
         for (int j = 0; j < kChunk; j += 4, x += 4, rd += 4, wr += 4) {
             const float b1 = rd[0], b2 = rd[1], b3 = rd[2], b4 = rd[3];
             const float f1 = f0 + df, f2 = f1 + df, f3 = f2 + df;
-            Pass<4>({b0, b1, b2, b3}, {b1, b2, b3, b4}, {f0, f1, f2, f3}, {g, g, g, g}, {c, c, c, c}, x,
-                    wr);
+            Pass<4>({b0, b1, b2, b3}, {b1, b2, b3, b4}, {f0, f1, f2, f3}, {g, g, g, g}, {c, c, c, c}, x, wr);
             b0 = b4;
             f0 = f3 + df;
         }
@@ -430,8 +427,7 @@ private:
 
     // Samples [from, from + n) of a chunk of one section, x[0, n) in place, gains per sample; the reads skip or
     // repeat a sample where the weight leaves [0, 1).
-    BT_ITCM_REVERB(abyss) static void RunAny(const Section& s, const Gain& gain, float* __restrict x, int from,
-                                                 int n) {
+    BT_ITCM_REVERB(abyss) static void RunAny(const Section& s, const Gain& gain, float* __restrict x, int from, int n) {
         float copy[kWindow];
         const float* __restrict rd = Window(s, copy) + from;
         float* __restrict wr = s.buf + s.w + from;
@@ -461,11 +457,11 @@ private:
 
     float fs_ = 0.0f;  // Init
     Section sec_[kAbyssLines] = {};  // in kAbyssOrder
-    Gain gain_[2] = {};                  // per diffusor
+    Gain gain_[2] = {};              // per diffusor
     // HICUT: target (ln Hz), coefficient, the smoothed ln Hz it was computed from.
     float hicutT_ = 0.0f, a_ = 1.0f, poleIn_[1] = {};
-    float z_[2][2] = {};               // HICUT's state [diffusor][side]
-    int phase_ = 0;                    // samples into the chunk
+    float z_[2][2] = {};  // HICUT's state [diffusor][side]
+    int phase_ = 0;       // samples into the chunk
     // The walks [diffusor x 8 + section].
     Walk walk_[2 * kAbyssSections] = {};
     // x kAbyssOne, steps per chunk: DEPTH, the walks' speeds, the return's limit (GLIDE) and its speed now.

@@ -238,9 +238,9 @@ inline constexpr ParamDef kParams[] = {
     // (FindByCc): this one while reverb_mid is the Hall.
     {kHallSpace,            "hall_space",             "%",             0,    100,   50,     L, 0,  N_, 16, Ha},
     // Space on the Plate and the Canyon (and rmx_space, flange_space, massive_space, bloom_space and abyss_space,
-    // with their algorithms' rows): macros like hall_space, writing their algorithm's size, decay and spread along LinkValue()
-    // (Links, below); the DSP ignores them too. Each position's Space CC is its default algorithm's: CC 20 drives the
-    // down algorithm's Space, CC 16 (hall_space's) the middle's, CC 21 the up's (FindByCc).
+    // with their algorithms' rows): macros like hall_space, writing their algorithm's size, decay and spread along
+    // LinkValue() (Links, below); the DSP ignores them too. Each position's Space CC is its default algorithm's: CC 20
+    // drives the down algorithm's Space, CC 16 (hall_space's) the middle's, CC 21 the up's (FindByCc).
     {kPlateSpace,           "plate_space",            "%",             0,    100,   50,     L, 0,  N_, 20, Pl},
     {kCanyonSpace,          "canyon_space",           "%",             0,    100,   50,     L, 0,  N_, 21, Ca},
 
@@ -725,8 +725,8 @@ inline uint8_t ResolveSlot(float assignment, btctl::Verb active) {
 // holds the wet level relative to noon: 0.65 x 10 log10(1 - g^2), with g the feedback's magnitude (the static
 // matrix's energy law, scaled 0.65 by a least-squares fit to the measured levels; tests/flange_test.cpp
 // SpaceHoldsWetLevel). Abyss's Space is its defaults at noon. Below, sizes and diffs fall together to a room of under
-// a second; above, the sizes and diff B make the decay while diff A stays: more of it only lets more of the input through
-// undelayed (dsp/abyss.h). The depths and the rate add drift. No trim: allpasses hold the level.
+// a second; above, the sizes and diff B make the decay while diff A stays: more of it only lets more of the input
+// through undelayed (dsp/abyss.h). The depths and the rate add drift. No trim: allpasses hold the level.
 struct Link {
     uint8_t source, target;
     const char* law;  // the target as a function of n, with its unit (docs/MIDI.md prints it)

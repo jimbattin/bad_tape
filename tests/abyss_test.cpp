@@ -3,7 +3,7 @@
 // decay, the pair is decorrelated, the wet level matches the input, every corner decays, a SIZE sweep does not click,
 // any split of the input into calls gives the same bits while everything moves, a DIFF drop does not burst, and Space
 // runs from a small room to twice the defaults' decay at one level and bends the pitch without a click. No parameter
-// sequence takes a read out of its line, and a lowered DEPTH leaves the walks walking.
+// sequence takes a read out of its line, and a lowered DEPTH leaves the walks walking and, at RATE 0, eases every time.
 #include "dsp/abyss.h"
 
 #include <gtest/gtest.h>
@@ -357,6 +357,33 @@ TEST(Abyss, ReadsStayInRangeUnderAnyMoves) {
         bad += !r.rev.ReadsInRange() || !std::isfinite(l[15]) || !std::isfinite(rr[15]);
     }
     EXPECT_EQ(bad, 0u);
+}
+
+// At RATE 0 a walk beyond a lowered DEPTH still arrives, so the next drop eases in like the first. If one stays a
+// fraction of a sample beyond, the returns start at full speed: the summed delay's speed jumps by over a sample a chunk.
+TEST(Abyss, DepthDropsEaseAtRateZero) {
+    AbyssRig r;
+    SetBoth(r, kAbyssDiffA, 0.0f);
+    r.Set(kAbyssHicut, 20000.0f);
+    SetBoth(r, kAbyssDepthA, 10.0f);
+    r.Set(kAbyssRate, 100.0f);
+    constexpr size_t kFirst = 5000, kSecond = 10000, kEnd = 15000;  // chunks; a side's delay is under 3 000
+    float in[16], l[16], rr[16];
+    double last = 0.0, lastSpeed = 0.0, most = 0.0;
+    for (size_t i = 0; i < kEnd; ++i) {
+        if (i == kFirst) {
+            r.Set(kAbyssRate, 0.0f);
+            SetBoth(r, kAbyssDepthA, 6.0f);
+        }
+        if (i == kSecond) SetBoth(r, kAbyssDepthA, 2.0f);
+        for (size_t j = 0; j < 16; ++j) in[j] = float(i * 16 + j) * 1e-3f;
+        r.Process(in, l, rr, 16);
+        const double y = double(l[15]) / btdsp::kAbyssOutGain * 1e3, speed = y - last;
+        if (i >= kSecond) most = std::max(most, std::fabs(speed - lastSpeed));
+        last = y;
+        lastSpeed = speed;
+    }
+    EXPECT_LT(most, 0.6);
 }
 
 // DEPTH falling below where the walks are heading: they come back and walk on inside it.

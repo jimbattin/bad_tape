@@ -89,7 +89,7 @@ inline const char* Name(Verb v) {
            : v == Verb::kHall   ? "hall"
            : v == Verb::kMassive ? "massive"
            : v == Verb::kBloom   ? "bloom"
-           : v == Verb::kAbyss ? "abyss"
+           : v == Verb::kAbyss   ? "abyss"
                                 : "rmx";
 }
 

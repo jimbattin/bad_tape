@@ -59,9 +59,9 @@ constexpr struct {
     {btparam::kRmxGate, 1},             {btparam::kMassiveDecay, 64},      {btparam::kMassiveDetune, 64},
     {btparam::kMassivePredelay, 300},   {btparam::kMassiveGate, 1},        {btparam::kBloomSize, 200},
     {btparam::kBloomDecay, 60},         {btparam::kBloomPredelay, 200},    {btparam::kBloomGate, 1},
-    {btparam::kAbyssSizeA, 150},    {btparam::kAbyssSizeB, 150},   {btparam::kAbyssDiffA, 108},
-    {btparam::kAbyssDiffB, 108},    {btparam::kAbyssDepthA, 10},   {btparam::kAbyssDepthB, 10},
-    {btparam::kAbyssRate, 100},     {btparam::kAbyssSpread, 0},    {btparam::kAbyssGate, 1},
+    {btparam::kAbyssSizeA, 150},        {btparam::kAbyssSizeB, 150},       {btparam::kAbyssDiffA, 108},
+    {btparam::kAbyssDiffB, 108},        {btparam::kAbyssDepthA, 10},       {btparam::kAbyssDepthB, 10},
+    {btparam::kAbyssRate, 100},         {btparam::kAbyssSpread, 0},        {btparam::kAbyssGate, 1},
 };
 
 btboard::Board hw;
