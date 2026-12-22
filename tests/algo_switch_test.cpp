@@ -64,6 +64,8 @@ TEST(Switch, MidChangeSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btpara
 TEST(Switch, MidChangeToMassiveSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 2.0f); }
 // The same to Bloom.
 TEST(Switch, MidChangeToBloomSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 6.0f); }
+// The same to Abyss.
+TEST(Switch, MidChangeToAbyssSwitchesTheMiddle) { ExpectOldTailCutNewStartsClean(btparam::kReverbMid, 7.0f); }
 
 // The ITCM slot holds the running algorithm's code: the new one is loaded halfway through the clear, and a switch
 // to a third after that reloads at the clear's end.

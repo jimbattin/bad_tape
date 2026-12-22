@@ -1,5 +1,5 @@
 // The reverb interface, implemented by every algorithm (plate.h, rmx.h, hall.h, canyon.h, flange.h, massive.h,
-// bloom.h), the ReverbPool of delay-line memory they share (sized in reverb_pool.h): only one algorithm
+// bloom.h, abyss.h), the ReverbPool of delay-line memory they share (sized in reverb_pool.h): only one algorithm
 // runs at a time, so each lays its lines over the whole pool at Init. The pool's owner (btdsp::Engine) clears it: in
 // full at Init and in slices on every algorithm switch.
 // The algorithms never write pool memory outside Process. Also AlgoParams, the parameter table plumbing they share;

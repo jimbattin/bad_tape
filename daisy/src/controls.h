@@ -27,21 +27,23 @@ enum class SosMode : uint8_t { kOff = 0, k301 = 1, k501 = 2, kOverdub = 3 };
 // reverb_up's).
 enum class Algo : uint8_t { kDown = 0, kMid = 1, kUp = 2 };
 // A reverb algorithm: the Plate (dsp/plate.h), the RMX (dsp/rmx.h), the Hall (dsp/hall.h), the Canyon
-// (dsp/canyon.h), the Space Flange (dsp/flange.h), Massive (dsp/massive.h) or Bloom (dsp/bloom.h). Also the index of
-// its code in the ITCM reverb slot (../memory.h LoadReverbCode).
-enum class Verb : uint8_t { kPlate = 0, kRmx = 1, kHall = 2, kCanyon = 3, kFlange = 4, kMassive = 5, kBloom = 6 };
-constexpr int kVerbs = 7;
+// (dsp/canyon.h), the Space Flange (dsp/flange.h), Massive (dsp/massive.h), Bloom (dsp/bloom.h) or Abyss
+// (dsp/abyss.h). Also the index of its code in the ITCM reverb slot (memory.h LoadReverbCode).
+enum class Verb : uint8_t {
+    kPlate = 0, kRmx = 1, kHall = 2, kCanyon = 3, kFlange = 4, kMassive = 5, kBloom = 6, kAbyss = 7
+};
+constexpr int kVerbs = 8;
 // reverb_down, reverb_mid and reverb_up (no factory control): the algorithm each reverb_algo position runs, any of the
-// seven, in value order (params.h's units name them). The defaults are the Plate (reverb_down 0), the Hall (reverb_mid
+// eight, in value order (params.h's units name them). The defaults are the Plate (reverb_down 0), the Hall (reverb_mid
 // 1) and the Canyon (reverb_up 0); reverb_mid's 0-2 and reverb_up's 0-1 keep the meanings they had when the middle
 // offered only the RMX, the Hall and Massive and the up only the Canyon and the Space Flange, so older saved values and
 // presets recall the same reverb.
 inline constexpr Verb kDownVerbs[kVerbs] = {Verb::kPlate, Verb::kRmx, Verb::kHall, Verb::kMassive, Verb::kCanyon,
-                                            Verb::kFlange, Verb::kBloom};
+                                            Verb::kFlange, Verb::kBloom, Verb::kAbyss};
 inline constexpr Verb kMidVerbs[kVerbs] = {Verb::kRmx, Verb::kHall, Verb::kMassive, Verb::kPlate, Verb::kCanyon,
-                                           Verb::kFlange, Verb::kBloom};
+                                           Verb::kFlange, Verb::kBloom, Verb::kAbyss};
 inline constexpr Verb kUpVerbs[kVerbs] = {Verb::kCanyon, Verb::kFlange, Verb::kPlate, Verb::kRmx, Verb::kHall,
-                                          Verb::kMassive, Verb::kBloom};
+                                          Verb::kMassive, Verb::kBloom, Verb::kAbyss};
 // The pedal host's switches (board.h kSwitchLayout): three on/off/on toggles SW1-SW3 (HotHouse, BurningBungalow) or
 // four on/on switches SW1-SW4 (Terrarium; a switch reads 2 up or 0 down, never 1).
 enum class SwitchLayout : uint8_t { kThreeWay = 0, kTwoWay = 1 };
@@ -87,6 +89,7 @@ inline const char* Name(Verb v) {
            : v == Verb::kHall   ? "hall"
            : v == Verb::kMassive ? "massive"
            : v == Verb::kBloom   ? "bloom"
+           : v == Verb::kAbyss ? "abyss"
                                 : "rmx";
 }
 

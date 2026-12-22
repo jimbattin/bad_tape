@@ -1,6 +1,7 @@
-// The reverb pool sized for the largest algorithm: each region holds the largest of the seven algorithms' footprints
-// (plate.h, rmx.h, hall.h, canyon.h, flange.h, massive.h, bloom.h), so adding a larger one grows the pool. The engine
-// owns and clears it (NOLOAD on the Seed: the fast region in D2 SRAM, the slow one in SDRAM). Host-portable.
+// The reverb pool sized for the largest algorithm: each region holds the largest of the eight algorithms' footprints
+// (plate.h, rmx.h, hall.h, canyon.h, flange.h, massive.h, bloom.h, abyss.h), so adding a larger one grows the
+// pool. The engine owns and clears it (NOLOAD on the Seed: the fast region in D2 SRAM, the slow one in SDRAM).
+// Host-portable.
 #pragma once
 
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <cstring>
 
 #include "../memory.h"
+#include "abyss.h"
 #include "bloom.h"
 #include "canyon.h"
 #include "hall.h"
@@ -21,10 +23,10 @@ namespace btdsp {
 
 constexpr size_t kReverbFastFloats =
     std::max({kPlateFastFloats, kRmxFastFloats, kHallFastFloats, kCanyonFastFloats, kFlangeFastFloats,
-              kMassiveFastFloats, kBloomFastFloats});
+              kMassiveFastFloats, kBloomFastFloats, kAbyssFastFloats});
 constexpr size_t kReverbSlowFloats =
     std::max({kPlateSlowFloats, kRmxSlowFloats, kHallSlowFloats, kCanyonSlowFloats, kFlangeSlowFloats,
-              kMassiveSlowFloats, kBloomSlowFloats});
+              kMassiveSlowFloats, kBloomSlowFloats, kAbyssSlowFloats});
 constexpr size_t kReverbPoolFloats = kReverbFastFloats + kReverbSlowFloats;
 
 // Zeroes pool floats [from, from + n): indices below kReverbFastFloats are in p.fast, the rest in p.slow.

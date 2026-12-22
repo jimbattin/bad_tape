@@ -53,6 +53,7 @@ export const GROUP = {
   flange: 9,
   massive: 10,
   bloom: 11,
+  abyss: 12,
 } as const;
 /** PARAM's control byte: the factory control. */
 export const CONTROL = { none: 0, sw1: 1, sw2: 2, sw3: 3, fs1: 4, fs2: 5 } as const;
@@ -170,7 +171,7 @@ export function parseMessage(m: Uint8Array): DeviceMessage | null {
     case MSG.value:
       return p.length === 4 ? { kind: "value", id: u14At(p, 0), code: u14At(p, 2) } : null;
     case MSG.param: {
-      if (p.length < 11 || p[2]! > TAPER.audio || p[3]! > CONTROL.fs2 || p[5]! > GROUP.bloom) return null;
+      if (p.length < 11 || p[2]! > TAPER.audio || p[3]! > CONTROL.fs2 || p[5]! > GROUP.abyss) return null;
       const parts = ascii(p.subarray(10)).split("|");
       if (parts.length < 4) return null;
       const min = Number(parts[parts.length - 2]);

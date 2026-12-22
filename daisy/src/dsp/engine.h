@@ -25,16 +25,16 @@
 // the ducked wet.
 //
 // Mixes: the delay mixed by delay_mix, then the reverb reverb_algo selects (its position's algorithm: reverb_down's,
-// reverb_mid's or reverb_up's, any of plate.h, rmx.h, hall.h, massive.h, canyon.h, flange.h and bloom.h) mixed by
-// reverb_mix.
+// reverb_mid's or reverb_up's, any of plate.h, rmx.h, hall.h, massive.h, canyon.h, flange.h, bloom.h and abyss.h)
+// mixed by reverb_mix.
 // Both are equal-power: sqrt(1 - t) dry + sqrt(t)
 // wet, t = delay_mix for knob 1 and t = reverb_mix ^ kReverbMixExp for knob 2 (dry and wet equal at reverb_mix 75 %);
 // the gains (not t) are smoothed; 0 % and 100 % target exactly 1 and 0. The reverb runs at kReverbRate (half the
 // chain's rate) inside a half-band decimator and interpolator (halfband.h HalfRateReverb); its wet is
 // kReverbFold * (L + R) back at the chain's rate. The gate (gate.h; plate_gate, rmx_gate, hall_gate, canyon_gate,
-// flange_gate, massive_gate or bloom_gate, the running algorithm's; reverb_gate_threshold, _hold, _release, _sync)
-// silences that wet after the reverb (the tank rings on underneath) once the raw input has stayed below the threshold
-// for the hold; knob 2's wet, OUT R's reverb wet and the bypass tail all take the gated wet.
+// flange_gate, massive_gate, bloom_gate or abyss_gate, the running algorithm's; reverb_gate_threshold, _hold,
+// _release, _sync) silences that wet after the reverb (the tank rings on underneath) once the raw input has stayed
+// below the threshold for the hold; knob 2's wet, OUT R's reverb wet and the bypass tail all take the gated wet.
 //
 // Routing selects the reverb's input with a kRouteRampS crossfade: the delay's 100 % wet, the delay mix
 // (default) or the dry input (through the EQ when pre, and the input colors).
@@ -43,7 +43,7 @@
 // (its input still follows routing), after neither knob 2 nor a post EQ; the delay's 100 % wet, before the mixes and a
 // post EQ; or the raw input (no EQ, no input colors). Bypass does not change it: the wets carry the spilling tails.
 //
-// Algorithm switch: the seven algorithms share one pool (reverb_pool.h), which the engine owns, and one ITCM slot for
+// Algorithm switch: the eight algorithms share one pool (reverb_pool.h), which the engine owns, and one ITCM slot for
 // their hot code (../memory.h BT_ITCM_REVERB). The engine zeroes the pool at Init, and a change of the running
 // algorithm (reverb_algo between positions running different algorithms, or the running position's reverb_down,
 // reverb_mid or reverb_up) ramps the reverb's input and wet down over
@@ -84,8 +84,8 @@ class Engine {
 public:
     static constexpr int kAlgoFadeSamples = int(0.02f * kSampleRate);  // the switch's wet ramp down and back up (20 ms)
     static constexpr size_t kPoolClearPerSample = 64;  // the switch's pool floats zeroed per sample of the clear
-    // The switch's clear length, ceil((57 645 + 33 604) / kPoolClearPerSample) = 1 426 samples (~15 ms at 96 kHz):
-    // the Space Flange's fast region and the Hall's slow one.
+    // The switch's clear length, ceil((57 645 + 67 744) / kPoolClearPerSample) = 1 960 samples (~20 ms at 96 kHz):
+    // the Space Flange's fast region and Abyss's slow one.
     static constexpr int kAlgoClearSamples =
         int((kReverbPoolFloats + kPoolClearPerSample - 1) / kPoolClearPerSample);
 
@@ -343,7 +343,7 @@ private:
 
     // k samples of the algorithm clear: k x kPoolClearPerSample pool floats zeroed; the slice crossing the middle loads
     // the new algorithm's code (a block in the middle of the clear runs no reverb, so the copy takes no reverb's time;
-    // the clear lasts kAlgoClearSamples, ~44 blocks), the last swaps the algorithm (loading again if want_ changed).
+    // the clear lasts kAlgoClearSamples, ~61 blocks), the last swaps the algorithm (loading again if want_ changed).
     BT_ITCM void ClearStep(size_t k) {
         constexpr size_t kMiddle = kReverbPoolFloats / 2;
         const size_t m = std::min(k * kPoolClearPerSample, kReverbPoolFloats - size_t(clearPos_));
@@ -397,6 +397,10 @@ private:
                 bloom_.Reset();
                 reverb_ = &bloom_;
                 break;
+            case btctl::Verb::kAbyss:
+                abyss_.Reset();
+                reverb_ = &abyss_;
+                break;
             default:
                 rmx_.Reset();
                 reverb_ = &rmx_;
@@ -416,8 +420,9 @@ private:
     Flange flange_;
     Massive massive_;
     Bloom bloom_;
-    Reverb* const algos_[btctl::kVerbs] = {&plate_, &rmx_,    &hall_, &canyon_,
-                                           &flange_, &massive_, &bloom_};  // in Verb order
+    Abyss abyss_;
+    Reverb* const algos_[btctl::kVerbs] = {&plate_,  &rmx_,     &hall_,  &canyon_,
+                                           &flange_, &massive_, &bloom_, &abyss_};  // in Verb order
     Eq eq_;
     btctl::Verb active_ = btctl::Verb::kHall;
     btctl::Verb want_ = btctl::Verb::kHall;    // reverb_algo with reverb_mid and reverb_up as of UpdateTargets
