@@ -1,7 +1,7 @@
 // Helpers shared by the test files: sample counts, test signals, levels, a click measure, a normalised correlation, a
 // tone's amplitude, peak and onset measures, bit-identity, an engine rig with the engine render and the delay rig built
 // on it, the color scopes' loop probe, a rig running one reverb algorithm on its own zeroed pool with its Space macro,
-// an RT60 measure and the checks every reverb algorithm meets.
+// an RT60 measure, the checks every reverb algorithm meets and those of a gliding SIZE.
 #pragma once
 
 #include <gtest/gtest.h>
@@ -334,6 +334,181 @@ template <class R> double StereoCorrelation() {
         lr += double(l[i]) * rr[i];
     }
     return std::fabs(lr) / std::sqrt(ll * rrs);
+}
+
+// An algorithm's SIZE for the glide checks below: its parameter, decay and Space macro, the scale the glide runs in for
+// a value in % (as SetParam computes it) and back, and the longest scaled line, 48 kHz samples (kSizeGlideMaxRate
+// limits its read speed).
+struct SizeLaw {
+    uint8_t size, decay, space;
+    float (*scale)(float percent);
+    float (*percent)(float scale);
+    float longest;
+};
+
+constexpr size_t kRandomTicks = 60000;  // 20 s of control ticks
+
+// One algorithm R on noise with its SIZE moved between control ticks: after every tick the reads must lie in their
+// lines and the output be finite and bounded. A twin of the SIZE glide runs alongside and tells where the glide is.
+template <class R> class SizeProbe {
+public:
+    SizeProbe(const SizeLaw& law, float percent) : law_(law) {
+        gc_.Init(kReverbFs);
+        SetSize(percent);
+        twin_.Snap(target_);
+    }
+    void SetSize(float percent) {
+        const btparam::ParamDef& d = btparam::kParams[law_.size];
+        r_.Set(law_.size, percent);
+        target_ = law_.scale(btparam::Clamp(d, percent));
+    }
+    void SetSpaceTo(float n) {
+        SetSpace(r_, law_.space, n);
+        for (const btparam::Link& l : btparam::kLinks)
+            if (l.source == law_.space && l.target == law_.size)
+                target_ = law_.scale(btparam::Clamp(btparam::kParams[l.target], btparam::LinkValue(l, n)));
+    }
+    // SIZE to where its glide is now, plus beside (in scale).
+    void AimBeside(float beside) { SetSize(law_.percent(twin_.Value() + beside)); }
+    void Run(size_t ticks) {
+        for (size_t t = 0; t < ticks; ++t) {
+            float l[kTick], r[kTick];
+            r_.Process(in_.data() + at_, l, r, kTick);
+            at_ = (at_ + kTick) % in_.size();
+            for (size_t i = 0; i < kTick; ++i) {
+                twin_.Process(target_, gc_.aSize, gc_.b, btdsp::kSizeGlideMaxRate / law_.longest, 1e-7f);
+                finite_ = finite_ && std::isfinite(l[i]) && std::isfinite(r[i]);
+                peak_ = std::max({peak_, std::fabs(l[i]), std::fabs(r[i])});
+            }
+            outOfRange_ += !r_.rev.ReadsInRange();
+        }
+    }
+    void ExpectSound() const {
+        EXPECT_EQ(outOfRange_, 0u);
+        EXPECT_TRUE(finite_);
+        EXPECT_LE(peak_, 4.0f);  // on noise of 0.3 peak
+    }
+
+private:
+    static constexpr size_t kTick = btdsp::kReverbControlInterval;
+    SizeLaw law_;
+    ReverbRig<R> r_;
+    btdsp::GlideCoefs gc_;
+    btdsp::Glide twin_;
+    float target_ = 1.0f, peak_ = 0.0f;
+    std::vector<float> in_ = Noise(Samples(0.5, kReverbFs), 0.3f, 4);
+    size_t at_ = 0, outOfRange_ = 0;
+    bool finite_ = true;
+};
+
+// SIZE re-aimed right beside where its glide is, while it moves at full speed: its inertia carries it past the new
+// target, and the reads must follow without leaving their lines. At four places of a glide up and of one down.
+template <class R> void ExpectSizeRetargetInRange(const SizeLaw& law) {
+    const btparam::ParamDef& d = btparam::kParams[law.size];
+    for (float mag : {1e-7f, 1e-6f, 1e-5f, 1e-4f, 1e-3f}) {
+        for (float beside : {-mag, mag}) {
+            for (bool up : {true, false}) {
+                SCOPED_TRACE(::testing::Message() << "beside " << beside << (up ? " up" : " down"));
+                SizeProbe<R> p(law, up ? d.min : d.max);
+                p.Run(1);
+                for (int k = 0; k < 4; ++k) {
+                    p.SetSize(up ? d.max : d.min);
+                    p.Run(400);  // 0.13 s: the inertia is 20 ms
+                    p.AimBeside(beside);
+                    p.Run(300);
+                }
+                p.ExpectSound();
+            }
+        }
+    }
+}
+
+// 20 s of Space turned from end to end and back in steps, as a MIDI CC (127) or a knob (4095) sends it, every turn at a
+// speed of its own, 0.05-3.2 s. A re-aim rarely lands right beside the glide by chance: the callers' seeds are ones
+// that do.
+template <class R> void ExpectSpaceRockingInRange(const SizeLaw& law, int steps, unsigned seed) {
+    SizeProbe<R> p(law, btparam::kParams[law.size].def);
+    std::mt19937 rng(seed);
+    double pos = 1.0, turn = 1.0;  // the place in a turn, 0 to 1; its length, s
+    bool up = false;
+    long last = -1;
+    for (size_t i = 0; i < kRandomTicks; ++i) {
+        if (pos >= 1.0) {
+            pos = 0.0;
+            up = !up;
+            turn = 0.05 * std::pow(2.0, 6.0 * double(rng() % 65536) / 65535.0);
+        }
+        pos += double(btdsp::kReverbControlInterval) / kReverbFs / turn;
+        const double x = 0.5 - 0.5 * std::cos(M_PI * std::min(pos, 1.0));
+        const long step = std::lround(double(steps) * (up ? x : 1.0 - x));
+        if (step != last) p.SetSpaceTo(100.0f * float(step) / float(steps));
+        last = step;
+        p.Run(1);
+    }
+    p.ExpectSound();
+}
+
+// 20 s of SIZE thrown at random over its range, every 5 ms on average (the seed as above).
+template <class R> void ExpectRandomSizesInRange(const SizeLaw& law, unsigned seed) {
+    const btparam::ParamDef& d = btparam::kParams[law.size];
+    SizeProbe<R> p(law, d.def);
+    std::mt19937 rng(seed);
+    for (size_t i = 0; i < kRandomTicks; ++i) {
+        if (rng() % 15 == 0) p.SetSize(d.min + float(rng() % 65536) / 65535.0f * (d.max - d.min));
+        p.Run(1);
+    }
+    p.ExpectSound();
+}
+
+// A held 220 Hz sine while SIZE moves, by the largest second difference of either output. A glide re-aimed all the way,
+// at its ends and right beside itself, is no rougher than twice the smooth full glides (which bend the tone, so they
+// are above the still level); and as a glide comes to rest, its reads settling on whole samples, the tone is within
+// 25 % of the one that never moved: a read jumping by 0.03 samples would about double it. At 1 s of decay, so the bent
+// tail is gone by then.
+template <class R> void ExpectSizeMovesDoNotClick(const SizeLaw& law) {
+    const btparam::ParamDef& d = btparam::kParams[law.size];
+    // Renders seconds from SIZE `from`, before(tick, rig, twin's value) moving it; the click from second `after` on.
+    const auto click = [&law](double seconds, double after, float from, auto before) {
+        constexpr size_t kTick = btdsp::kReverbControlInterval;
+        ReverbRig<R> r;
+        btdsp::GlideCoefs gc;
+        gc.Init(kReverbFs);
+        btdsp::Glide twin;
+        float percent = from;
+        r.Set(law.decay, 1.0f);
+        r.Set(law.size, percent);
+        twin.Snap(law.scale(percent));
+        const size_t n = Samples(seconds, kReverbFs) / kTick * kTick;
+        std::vector<float> in(n), l(n), rr(n);
+        for (size_t i = 0; i < n; ++i)  // the phase in whole samples: a float's would be a click by itself
+            in[i] = float(0.25 * std::sin(2.0 * M_PI * double(i * 220 % size_t(kReverbFs)) / double(kReverbFs)));
+        for (size_t i = 0; i < n; i += kTick) {
+            const float next = before(double(i) / double(kReverbFs), percent, twin.Value());
+            if (next != percent) r.Set(law.size, percent = next);
+            r.Process(in.data() + i, l.data() + i, rr.data() + i, kTick);
+            for (size_t j = 0; j < kTick; ++j)
+                twin.Process(law.scale(percent), gc.aSize, gc.b, btdsp::kSizeGlideMaxRate / law.longest, 1e-7f);
+        }
+        return std::max(Click(l, Samples(after, kReverbFs)), Click(rr, Samples(after, kReverbFs)));
+    };
+    const auto glide = [&](float from, float to) {
+        return click(5.0, 2.0, from, [=](double t, float, float) { return t < 2.0 ? from : to; });
+    };
+    const float smooth = std::max(glide(d.min, d.max), glide(d.max, d.min));
+    size_t aims = 0;
+    const float reaimed = click(6.0, 2.0, d.min, [&](double t, float now, float at) {
+        if (t < 2.0 + 0.15 * double(aims)) return now;
+        constexpr float kBeside[] = {1e-5f, -1e-5f, 1e-3f, -1e-3f};
+        const size_t k = aims++;
+        if (k % 2) return btparam::Clamp(btparam::kParams[law.size], law.percent(at + kBeside[k / 2 % 4]));
+        return k % 8 < 4 ? d.max : d.min;
+    });
+    EXPECT_LE(reaimed, 2.0f * smooth);
+
+    const float to = d.def * 0.93f;
+    const float still = click(12.0, 6.0, to, [](double, float now, float) { return now; });
+    const float settling = click(12.0, 6.0, d.def, [=](double t, float now, float) { return t < 1.0 ? now : to; });
+    EXPECT_LE(settling, 1.25f * still);
 }
 
 }  // namespace bttest

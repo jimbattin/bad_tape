@@ -2,7 +2,8 @@
 // highs keep the MID DECAY time at any SIZE (exact loop reads at rest), the decay stays bounded at every corner of the
 // loop parameters, the stereo pair is decorrelated (the fold gain), a SIZE change glides without clearing the tail,
 // DECAY OPT starts only on an 8 dB drop, DEFINITION leaves the loop alone up to two thirds, STOP DECAY cuts the free
-// tail, and plate_space (knob 3) lengthens it.
+// tail, and plate_space (knob 3) lengthens it. However SIZE is re-aimed, its glide never clicks and keeps every read in
+// its line.
 #include "dsp/plate.h"
 
 #include <gtest/gtest.h>
@@ -192,3 +193,23 @@ TEST(Plate, SpaceLengthensDecay) {
         last = m;
     }
 }
+
+// SIZE's glide for the checks of test_util.h.
+const SizeLaw kSizeLaw = {
+    btparam::kPlateSize, btparam::kPlateMidDecay, btparam::kPlateSpace,
+    [](float v) {
+        return btdsp::kPlateSizeMin + (1.0f - btdsp::kPlateSizeMin) * v / btdsp::kPlateSizeFactory;
+    },
+    [](float s) { return (s - btdsp::kPlateSizeMin) * btdsp::kPlateSizeFactory / (1.0f - btdsp::kPlateSizeMin); },
+    float(btdsp::kPlateLen[btdsp::kPlateD1B])};
+
+TEST(Plate, SizeRetargetMidGlideStaysInRange) { ExpectSizeRetargetInRange<btdsp::Plate>(kSizeLaw); }
+
+TEST(Plate, SpaceRockingStaysInRange) {
+    ExpectSpaceRockingInRange<btdsp::Plate>(kSizeLaw, 127, 16);
+    ExpectSpaceRockingInRange<btdsp::Plate>(kSizeLaw, 4095, 16);
+}
+
+TEST(Plate, RandomSizesStayInRange) { ExpectRandomSizesInRange<btdsp::Plate>(kSizeLaw, 17); }
+
+TEST(Plate, SizeMovesDoNotClick) { ExpectSizeMovesDoNotClick<btdsp::Plate>(kSizeLaw); }

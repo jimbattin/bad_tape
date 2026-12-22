@@ -1,9 +1,9 @@
 // The reverb interface, implemented by every algorithm (plate.h, rmx.h, hall.h, canyon.h, flange.h, massive.h,
-// bloom.h), the ReverbPool of delay-line memory they share (sized in reverb_pool.h): only one algorithm runs at a
-// time, so each lays its lines over the whole pool at Init. The pool's owner (btdsp::Engine) clears it: in full at Init
-// and in slices on every algorithm switch.
+// bloom.h), the ReverbPool of delay-line memory they share (sized in reverb_pool.h): only one algorithm
+// runs at a time, so each lays its lines over the whole pool at Init. The pool's owner (btdsp::Engine) clears it: in
+// full at Init and in slices on every algorithm switch.
 // The algorithms never write pool memory outside Process. Also AlgoParams, the parameter table plumbing they share;
-// SizeReads, the SIZE-glide read distances of the Plate and the RMX; their building blocks are in blocks.h. No
+// SizeReads, the SIZE-glide read distances of the Plate, the RMX and Bloom; their building blocks are in blocks.h. No
 // libDaisy, no allocation.
 #pragma once
 
@@ -85,40 +85,56 @@ private:
     Smoother sm_[kCount];   // only the ticked ids
 };
 
-// Read distances following a SIZE glide (plate.h, rmx.h): read k moves linearly in s from where it was at the last
-// Retarget to round(base(k) x target); at rest (Settle) every read sits on its whole sample. The per-sample and
-// per-tick members are always_inline: a template's out-of-line copy loses BT_ITCM (../memory.h).
+// Read distances following a SIZE glide (plate.h, rmx.h, bloom.h): while SIZE moves, read k is base(k) x the glide's
+// current scale s plus a trim of at most half a sample, which eases to the one that puts the read on a whole sample at
+// the target. So a distance never moves faster than its length x the glide's speed plus the trim's, and stays within
+// half a sample of its length x s, however SIZE is re-aimed. Once the glide is at rest and every trim
+// has arrived, Settle puts the reads on their whole samples exactly. The per-sample and per-tick members are
+// always_inline: a template's out-of-line copy loses BT_ITCM (../memory.h).
 template <int N> struct SizeReads {
-    float s0 = 1.0f, d0[N] = {}, dk[N] = {};
-    bool gliding = false;  // SIZE moving: reads at Dist(), interpolated
-    // Read k's distance, ds = s - s0 into the glide.
-    [[gnu::always_inline]] inline float Dist(int k, float ds) const { return d0[k] + dk[k] * ds; }
-    // The glide g reached target: time to Settle.
-    [[gnu::always_inline]] inline bool Arrived(const Glide& g, float target) const {
-        return gliding && SameBits(g.t, target) && IsZero(g.e) && IsZero(g.v);
-    }
-    // A new SIZE target at the glide's current s: each read moves linearly in s from where it is now to its rounded
-    // length at the target. A target equal to s keeps the distances where they are. Cold: SetParam only.
-    template <class Base> void Retarget(float s, float target, Base base) {
-        const float span = target - s;
-        const bool moves = std::fabs(span) > 1e-6f;
+    // A trim's step per control tick: as fine as a float's resolution at these distances, half a sample in 0.34 s (a
+    // SIZE glide rests seconds after its target).
+    static constexpr float kTrimStep = 1.0f / 2048.0f;
+    float d0[N] = {}, dk[N] = {};  // read k's distance d0 + dk s: gliding its trim and base, at rest its length and 0
+    float trim[N] = {};            // gliding: the trims at the target
+    bool gliding = false;          // SIZE or a trim moving: reads at Dist(), interpolated
+    // Read k's distance at the glide's scale s, clamped by the caller to its SIZE range.
+    [[gnu::always_inline]] inline float Dist(int k, float s) const { return d0[k] + dk[k] * s; }
+    // One control tick: eases the trims; true when they and the glide g to target are at rest: time to Settle.
+    [[gnu::always_inline]] inline bool Tick(const Glide& g, float target) {
+        if (!gliding) return false;
+        bool easing = false;
+#pragma GCC unroll 1  // per tick, only while gliding: kept small for ITCM
         for (int k = 0; k < N; ++k) {
-            const float d = Dist(k, s - s0);
-            d0[k] = d;
-            dk[k] = moves ? (std::round(base(k) * target) - d) / span : 0.0f;
+            const float left = trim[k] - d0[k];
+            easing |= !IsZero(left);
+            d0[k] += Clamp(left, -kTrimStep, kTrimStep);
         }
-        s0 = s;
-        gliding = gliding || moves;
+        return !easing && SameBits(g.t, target) && IsZero(g.e) && IsZero(g.v);
+    }
+    // A new SIZE target, the glide now at s: every read goes on from where it is. Cold: SetParam only.
+    template <class Base> void Retarget(float s, float target, Base base) {
+        if (!gliding) {
+            if (target == s) return;
+            for (int k = 0; k < N; ++k) {
+                d0[k] -= base(k) * s;
+                dk[k] = base(k);
+            }
+            gliding = true;
+        }
+        for (int k = 0; k < N; ++k) trim[k] = std::round(base(k) * target) - base(k) * target;
     }
     // SIZE at rest at s: every read on its whole sample.
     template <class Base> [[gnu::always_inline]] inline void Settle(float s, Base base) {
-        s0 = s;
         for (int k = 0; k < N; ++k) {
-            d0[k] = std::round(base(k) * s0);
+            d0[k] = std::round(base(k) * s);
             dk[k] = 0.0f;
         }
         gliding = false;
     }
 };
+
+// For the tests: whether l may be read d behind, interpolated (Line::Read).
+inline bool InLine(const Line& l, float d) { return d >= 1.0f && int(d) <= l.cap - 2; }
 
 }  // namespace btdsp
