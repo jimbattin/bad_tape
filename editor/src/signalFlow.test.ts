@@ -112,7 +112,7 @@ test("every algorithm has a sub-tab in a fixed order; the positions' picks are t
   const reverb = TABS.find((t) => t.id === "reverb")?.subs;
   if (!reverb) throw new Error("no reverb sub-tabs");
   const doc = parseParamTable(MIDI_DOC);
-  const every = ["plate", "hall", "rmx", "massive", "canyon", "flange", "bloom"];
+  const every = ["plate", "hall", "rmx", "massive", "canyon", "flange", "bloom", "abyss"];
   const assigned = (down?: number, mid?: number, up?: number) =>
     subPages(reverb, doc, { down, mid, up })
       .filter((p) => !subUnassigned(reverb, p.id, doc, { down, mid, up }))
@@ -120,12 +120,13 @@ test("every algorithm has a sub-tab in a fixed order; the positions' picks are t
   expect(subPages(reverb, doc).map((p): string => p.id)).toEqual(every);
   expect(subPages(reverb, doc, { down: 3, mid: 2, up: 5 }).map((p): string => p.id)).toEqual(every); // never reorders
   expect(assigned()).toEqual(["plate", "hall", "canyon"]); // the factory defaults
-  // params.h's units: reverb_down "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange, 6 bloom", reverb_mid
-  // "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange, 6 bloom", reverb_up "0 canyon, 1 flange, 2 plate, ...".
+  // params.h's units: reverb_down "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange, 6 bloom, 7 abyss",
+  // reverb_mid "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, ...", reverb_up "0 canyon, 1 flange, 2 plate, ...".
   expect(assigned(5, 4, 2)).toEqual(["plate", "canyon", "flange"]);
   expect(assigned(3, 2, 0)).toEqual(["massive", "canyon"]);
   expect(assigned(3, 2, 5)).toEqual(["massive"]);
   expect(assigned(6, 1, 0)).toEqual(["hall", "canyon", "bloom"]);
+  expect(assigned(6, 7, 0)).toEqual(["canyon", "bloom", "abyss"]);
   // Each reverb_algo value selects the sub-tab of its position's algorithm.
   const picks = { down: 3, mid: 2, up: 0 };
   expect([0, 1, 2].map((v) => subIndex(reverb, doc, v, picks))).toEqual([3, 3, 4]);

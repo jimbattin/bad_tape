@@ -158,6 +158,7 @@ TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kHall, Verb::kFlange), kHallSpace);
     EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kFlange, Verb::kCanyon), kFlangeSpace);
     EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kBloom, Verb::kCanyon), kBloomSpace);
+    EXPECT_EQ(FindByCc(16, Verb::kPlate, Verb::kAbyss, Verb::kCanyon), kAbyssSpace);
     EXPECT_EQ(FindByCc(21, Verb::kPlate, Verb::kRmx, Verb::kCanyon), kCanyonSpace);
     EXPECT_EQ(FindByCc(21, Verb::kPlate, Verb::kRmx, Verb::kPlate), kPlateSpace);
     EXPECT_EQ(FindByCc(17, Verb::kHall, Verb::kHall, Verb::kHall), kDelayTime);
@@ -172,6 +173,7 @@ TEST(Lookup, NameCcSlotAssignment) {
     EXPECT_EQ(ResolveSlot(kMassiveSpace, btctl::Verb::kPlate), kPlateSpace);
     EXPECT_EQ(ResolveSlot(kRmxSpace, btctl::Verb::kMassive), kMassiveSpace);
     EXPECT_EQ(ResolveSlot(kHallSpace, btctl::Verb::kBloom), kBloomSpace);
+    EXPECT_EQ(ResolveSlot(kHallSpace, btctl::Verb::kAbyss), kAbyssSpace);
     EXPECT_EQ(ResolveSlot(kDelayTime, btctl::Verb::kHall), kDelayTime);
     EXPECT_EQ(ResolveSlot(kBypass, btctl::Verb::kHall), kNoParam);
     EXPECT_EQ(ResolveSlot(kKnob2Primary, btctl::Verb::kHall), kNoParam);

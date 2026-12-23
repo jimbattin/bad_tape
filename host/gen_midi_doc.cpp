@@ -23,7 +23,8 @@ const char* ControlName(Control c) {
 
 const char* GroupName(Group g) {
     static const char* const kNames[] = {"global", "delay", "hall",  "plate", "canyon",
-                                         "eq",     "knobs", "midi",  "rmx",   "flange", "massive", "bloom"};
+                                         "eq",     "knobs", "midi",  "rmx",   "flange", "massive", "bloom",
+                                         "abyss"};
     return kNames[int(g)];
 }
 
@@ -194,7 +195,7 @@ int main() {
                 "3 audio; "
                 "control (the factory control) 0 none, 1-3 SW1-SW3, 4 FS1, 5 FS2; group 0 global, 1 delay, 2 hall, "
                 "3 plate, 4 canyon, 5 eq, "
-                "6 knobs, 7 midi, 8 rmx, 9 flange, 10 massive, 11 bloom.\n\n",
+                "6 knobs, 7 midi, 8 rmx, 9 flange, 10 massive, 11 bloom, 12 abyss.\n\n",
                 int(kParamCount));
 
     const int pickup = int(std::lround(kPickup * 100.0f));
@@ -281,16 +282,17 @@ int main() {
                 pickup);
     std::printf("- A Space slot drives the running reverb's macro (`reverb_algo`, factory SW3, its down, middle and "
                 "up positions the algorithms `reverb_down`, `reverb_mid` and `reverb_up` select): `%s` (plate), `%s` "
-                "(rmx), `%s` (hall), `%s` (canyon), `%s` (flange), `%s` (massive) or `%s` (bloom). The "
-                "others keep their last value. A held Space parameter stays held when its algorithm becomes active, "
-                "until its knob moves more than %d %%. CC %d, %d and %d likewise drive the down, middle and up "
-                "algorithms' Space. A position can run any algorithm, and two positions the same one: moving "
-                "`reverb_algo` between them keeps the tail.\n",
+                "(rmx), `%s` (hall), `%s` (canyon), `%s` (flange), `%s` (massive), `%s` (bloom) or "
+                "`%s` (abyss). The others keep their last value. A held Space parameter stays held when its "
+                "algorithm becomes active, until its knob moves more than %d %%. CC %d, %d and %d likewise drive the "
+                "down, middle and up algorithms' Space. A position can run any algorithm, and two positions the same "
+                "one: moving `reverb_algo` between them keeps the tail.\n",
                 kParams[SpaceParam(btctl::Verb::kPlate)].name, kParams[SpaceParam(btctl::Verb::kRmx)].name,
                 kParams[SpaceParam(btctl::Verb::kHall)].name, kParams[SpaceParam(btctl::Verb::kCanyon)].name,
                 kParams[SpaceParam(btctl::Verb::kFlange)].name, kParams[SpaceParam(btctl::Verb::kMassive)].name,
-                kParams[SpaceParam(btctl::Verb::kBloom)].name, pickup, int(PositionSpaceCc(btctl::Algo::kDown)),
-                int(PositionSpaceCc(btctl::Algo::kMid)), int(PositionSpaceCc(btctl::Algo::kUp)));
+                kParams[SpaceParam(btctl::Verb::kBloom)].name, kParams[SpaceParam(btctl::Verb::kAbyss)].name,
+                pickup, int(PositionSpaceCc(btctl::Algo::kDown)), int(PositionSpaceCc(btctl::Algo::kMid)),
+                int(PositionSpaceCc(btctl::Algo::kUp)));
     std::printf("- Parameters on no slot keep whatever MIDI last set (default or saved value at power-on).\n");
     std::printf("- Saved values apply at power-up; the knob or the pedal replaces the saved value of a parameter on a "
                 "primary slot, and a switch that of its parameter. A saved link target is held like a MIDI write, "

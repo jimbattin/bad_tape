@@ -63,7 +63,7 @@ endif
 OPT = -O3
 CPP_STANDARD = -std=gnu++17
 # libDaisy's BOOT_SRAM script with .data/.bss in AXI SRAM, plus .dtcm_data/.itcm_text (copied at boot, src/memory.cpp),
-# the ITCM reverb slot (an overlay of the six algorithms' code, src/memory.h) and .d2_bss (the reverb pool).
+# the ITCM reverb slot (an overlay of the eight algorithms' code, src/memory.h) and .d2_bss (the reverb pool).
 LDSCRIPT = STM32H750IB_sram_badtape.lds
 
 # The build id the Identity Reply carries (src/link.h): the repo's short commit, with +dirty when tracked

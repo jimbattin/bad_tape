@@ -7,13 +7,13 @@
 //   template runs from ITCM only when inlined into its caller, so the hot ones are [[gnu::always_inline]] (DbToGain,
 //   StepSmoothers, AlgoParams::Tick, ReverseGrains::Process); `arm-none-eabi-nm` on the image shows what
 //   landed where.
-//   BT_ITCM_REVERB(name): BT_ITCM for one reverb algorithm's code (plate, rmx, hall, canyon, flange, massive, bloom):
-//   its own input section (.itcm_<name>.N), collected into the output section .itcm_<name>. The seven share one ITCM
-//   slot (an overlay, after .itcm_text): only one algorithm runs at a time, so only its code is there. Each is loaded
-//   in SRAM, and LoadReverbCode copies one into the slot. A call into an algorithm that is not loaded runs another's
-//   bytes, so the engine loads an algorithm before its Init (which calls Snap) and before it switches to it
-//   (Activate), and nothing else calls its BT_ITCM_REVERB functions: Process through the reverb's pointer, the rest
-//   from Process and Snap.
+//   BT_ITCM_REVERB(name): BT_ITCM for one reverb algorithm's code (plate, rmx, hall, canyon, flange, massive, bloom,
+//   abyss): its own input section (.itcm_<name>.N), collected into the output section .itcm_<name>. The eight
+//   share one ITCM slot (an overlay, after .itcm_text): only one algorithm runs at a time, so only its code is there.
+//   Each is loaded in SRAM, and LoadReverbCode copies one into the slot. A call into an algorithm that is not loaded
+//   runs another's bytes, so the engine loads an algorithm before its Init (which calls Snap) and before it switches
+//   to it (Activate), and nothing else calls its BT_ITCM_REVERB functions: Process through the reverb's pointer, the
+//   rest from Process and Snap.
 //   NOCROSSREFS in the linker script rejects a reference from one algorithm's section to another's.
 //   BT_DTCM: a variable in DTCM (zero-wait data, not cached). Any initialiser works.
 //   BT_SDRAM: a variable in the external SDRAM (.sdram_bss). NOLOAD: startup neither initialises nor zeroes it, so

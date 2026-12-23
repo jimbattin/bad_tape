@@ -15,9 +15,9 @@
 // reference's 13-bit words and its single-sample delays between stages are left out; SIZE, DECAY, DAMPING and
 // BANDWIDTH are ours.
 // Updates: DECAY smooths as a rate (1 / RT), DAMPING and BANDWIDTH in Hz, at the control rate; a tick recomputes G and
-// the poles only when an input changed bit for bit. SIZE and PREDELAY glide per sample as the Plate's (plate.h): reads
-// move linearly with the SIZE glide to their rounded lengths and sit on whole samples at rest. bloom_space (knob 3) is
-// not a DSP parameter: the store turns it into DECAY and SIZE (params.h Links).
+// the poles only when an input changed bit for bit. SIZE and PREDELAY glide per sample as the Plate's (plate.h): a
+// read is its length x the glide's scale plus a trim of up to half a sample (reverb.h SizeReads), on a whole sample at
+// rest. bloom_space (knob 3) is not a DSP parameter: the store turns it into DECAY and SIZE (params.h Links).
 // Everything counts samples, so the output does not depend on how the caller splits its blocks. No libDaisy, no
 // allocation.
 #pragma once
@@ -54,7 +54,7 @@ constexpr float kBloomSizeMin = 0.5f, kBloomSizeMax = 2.0f;  // bloom_size 50..2
 constexpr float kBloomOutGain = 1.74f;  // wet RMS = input RMS on noise at the defaults
 constexpr int BloomCap(int k) { return int(float(kBloomLen[k]) * kBloomSizeMax) + 6; }
 // Every read lies in Line::Read's [1, cap - 2] for s in [kBloomSizeMin, kBloomSizeMax] (within 2 samples of its length
-// x s, the rounded glide), so Process reads them unclamped.
+// x s: its trim is at most half of one), so Process reads them unclamped.
 constexpr bool BloomReadsInRange() {
     for (int k = 0; k < kBloomLines; ++k)
         if (float(kBloomLen[k]) * kBloomSizeMin - 2.0f < 1.0f ||
@@ -123,32 +123,39 @@ public:
             }
             const float s =
                 Clamp(size_.Process(sizeT_, gc_.aSize, gc_.b, sizeRate, 1e-7f), kBloomSizeMin, kBloomSizeMax);
-            const float ds = s - reads_.s0;
             const float pd = Max(1.0f, pre_.Process(preT_, gc_.a, gc_.b, kGlideMaxRate, 1e-3f));
             const float xp = Tap(in_, pd, 1.0f);
             in_.Write(bw_.Process(in[i], aBw_));
             float x = xp - g_.Step() * fb_.y;  // negative feedback: the damped loop output of the last sample
             for (int k = kBloomLoop0; k < kBloomLoop0 + kBloomLoopLines; ++k)
-                x = unit_[k].Feed(x, Rd(k, ds), kBloomApGain);
+                x = unit_[k].Feed(x, Rd(k, s), kBloomApGain);
             fb_.Process(x, aDamp_);
             float l = x, r = x;
             for (int j = 0; j < 3; ++j) {
-                l = unit_[kBloomDiffL0 + j].Feed(l, Rd(kBloomDiffL0 + j, ds), kBloomApGain);
-                r = unit_[kBloomDiffR0 + j].Feed(r, Rd(kBloomDiffR0 + j, ds), kBloomApGain);
+                l = unit_[kBloomDiffL0 + j].Feed(l, Rd(kBloomDiffL0 + j, s), kBloomApGain);
+                r = unit_[kBloomDiffR0 + j].Feed(r, Rd(kBloomDiffR0 + j, s), kBloomApGain);
             }
             outL[i] = -kBloomOutGain * l;  // inverted, as the reference's outputs
             outR[i] = -kBloomOutGain * r;
         }
     }
 
+    // For the tests: every SIZE-scaled read, where Process would read it now, lies in its line.
+    bool ReadsInRange() const {
+        const float s = Clamp(size_.Value(), kBloomSizeMin, kBloomSizeMax);
+        for (int k = 0; k < kBloomLines; ++k)
+            if (!InLine(unit_[k].line, reads_.gliding ? reads_.Dist(k, s) : float(rest_[k]))) return false;
+        return true;
+    }
+
 private:
     using Params = AlgoParams<btparam::kBloomDecay, btparam::kBloomGate>;
     static constexpr uint8_t kFirst = Params::kFirst;
 
-    // Line k's read at ds into the SIZE glide; at rest on its whole sample, exactly as the interpolated read there.
-    [[gnu::always_inline]] inline float Rd(int k, float ds) const {
+    // Line k's read at the SIZE glide's scale s; at rest on its whole sample, exactly as the interpolated read there.
+    [[gnu::always_inline]] inline float Rd(int k, float s) const {
         const Line& l = unit_[k].line;
-        return reads_.gliding ? l.Read(reads_.Dist(k, ds)) : l.ReadAt(rest_[k]);
+        return reads_.gliding ? l.Read(reads_.Dist(k, s)) : l.ReadAt(rest_[k]);
     }
 
     // SIZE at rest: every read distance on its whole sample at the current s.
@@ -164,7 +171,7 @@ private:
 
     BT_ITCM_REVERB(bloom) void Tick() {
         p_.Tick([](int i) { return Params::Smooths(i); }, [this](int i) { return Target(i); });
-        if (reads_.Arrived(size_, sizeT_)) Settle();
+        if (reads_.Tick(size_, sizeT_)) Settle();
         Update();
     }
 

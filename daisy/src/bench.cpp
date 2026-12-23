@@ -59,6 +59,9 @@ constexpr struct {
     {btparam::kRmxGate, 1},             {btparam::kMassiveDecay, 64},      {btparam::kMassiveDetune, 64},
     {btparam::kMassivePredelay, 300},   {btparam::kMassiveGate, 1},        {btparam::kBloomSize, 200},
     {btparam::kBloomDecay, 60},         {btparam::kBloomPredelay, 200},    {btparam::kBloomGate, 1},
+    {btparam::kAbyssSizeA, 150},        {btparam::kAbyssSizeB, 150},       {btparam::kAbyssDiffA, 108},
+    {btparam::kAbyssDiffB, 108},        {btparam::kAbyssDepthA, 10},       {btparam::kAbyssDepthB, 10},
+    {btparam::kAbyssRate, 100},         {btparam::kAbyssSpread, 0},        {btparam::kAbyssGate, 1},
 };
 
 btboard::Board hw;
@@ -71,6 +74,7 @@ BT_DTCM btdsp::Canyon gCanyon;
 BT_DTCM btdsp::Flange gFlange;
 BT_DTCM btdsp::Massive gMassive;
 BT_DTCM btdsp::Bloom gBloom;
+BT_DTCM btdsp::Abyss gAbyss;
 BT_DTCM btdsp::Eq gEq;
 // The resample stage's reverb: its folded wet is its input (L = R = in / (2 kReverbFold)).
 struct PassReverb final : btdsp::Reverb {
@@ -166,6 +170,18 @@ BT_ITCM void blockEngineSizeSweep(int k, const float* in) {
     if (k % kSweepBlocks == 0) {
         const btparam::ParamDef& p = btparam::kParams[gSizeId];
         gEngine.SetParam(gSizeId, (k / kSweepBlocks) & 1 ? p.min : p.max);
+    }
+    gEngine.Process(in, gOut, gOutR, kBlockSize);
+}
+
+// Abyss's dearest state: both sizes gliding and both diffs ramping, flipped as knob 3's Space moves them.
+BT_ITCM void blockEngineAbyssSweep(int k, const float* in) {
+    if (k % kSweepBlocks == 0) {
+        for (uint8_t id : {btparam::kAbyssSizeA, btparam::kAbyssSizeB, btparam::kAbyssDiffA,
+                           btparam::kAbyssDiffB}) {
+            const btparam::ParamDef& p = btparam::kParams[id];
+            gEngine.SetParam(id, (k / kSweepBlocks) & 1 ? p.min : p.max);
+        }
     }
     gEngine.Process(in, gOut, gOutR, kBlockSize);
 }
@@ -319,7 +335,8 @@ void runPass(unsigned pass) {
         Verb v;
         btdsp::Reverb& r;
     } reverbs[] = {{Verb::kPlate, gPlate}, {Verb::kRmx, gRmx}, {Verb::kHall, gHall}, {Verb::kCanyon, gCanyon},
-                   {Verb::kFlange, gFlange}, {Verb::kMassive, gMassive}, {Verb::kBloom, gBloom}};
+                   {Verb::kFlange, gFlange}, {Verb::kMassive, gMassive}, {Verb::kBloom, gBloom},
+                   {Verb::kAbyss, gAbyss}};
     for (const auto& rv : reverbs) {
         for (int k = 0; k < 3; ++k) {
             static const char* const kSuffix[3] = {"default", "worst", "worst sdram"};
@@ -364,6 +381,8 @@ void runPass(unsigned pass) {
         gSizeId = sz.second;
         timeStage(name, blockEngineSizeSweep);
     }
+    initEngine(0, Verb::kAbyss);
+    timeStage("engine size sweep rev abyss", blockEngineAbyssSweep);
     // The EQ's gains flipped every 20 ms inside the whole chain (reverse, Plate: the pedal's worst row).
     initEngine(0, Verb::kPlate);
     timeStage("engine eq sweep rev plate", blockEngineEqSweep);
@@ -394,6 +413,12 @@ void runPass(unsigned pass) {
     initEngineHeads(0, Verb::kMassive, 2);
     preRoll(kLaunchPreBlocks);
     timeStage("engine eq sweep rev massive tape mvx launch", blockEngineEqSweep);
+    // And with Abyss.
+    initEngineHeads(0, Verb::kAbyss, 2);
+    timeStage("engine rev abyss tape mvx", blockEngine);
+    initEngineHeads(0, Verb::kAbyss, 2);
+    preRoll(kLaunchPreBlocks);
+    timeStage("engine eq sweep rev abyss tape mvx launch", blockEngineEqSweep);
 
     btusb::Log("bench pass %u done", pass);
     btusb::ServeHelloDfuFor(kPassGapMs, logBoot);

@@ -26,6 +26,7 @@ const TAB_GROUP: Record<string, number> = {
   rmx: GROUP.rmx,
   massive: GROUP.massive,
   bloom: GROUP.bloom,
+  abyss: GROUP.abyss,
   plate: GROUP.plate,
   canyon: GROUP.canyon,
   flange: GROUP.flange,
@@ -47,14 +48,14 @@ const enumOf = (id: number, name: string, group: number, control: number, max: n
 const FACTORY_SWITCH: Record<string, number> = { delay_mode: 1, delay_type: 2, reverb_algo: 3 };
 /** The reverb_algo positions' pick parameters with params.h's units, which name their algorithms. */
 const POSITION_UNITS: Record<string, string> = {
-  reverb_down: "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange, 6 bloom",
-  reverb_mid: "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange, 6 bloom",
-  reverb_up: "0 canyon, 1 flange, 2 plate, 3 rmx, 4 hall, 5 massive, 6 bloom",
+  reverb_down: "0 plate, 1 rmx, 2 hall, 3 massive, 4 canyon, 5 flange, 6 bloom, 7 abyss",
+  reverb_mid: "0 rmx, 1 hall, 2 massive, 3 plate, 4 canyon, 5 flange, 6 bloom, 7 abyss",
+  reverb_up: "0 canyon, 1 flange, 2 plate, 3 rmx, 4 hall, 5 massive, 6 bloom, 7 abyss",
 };
 
 /**
  * Every laid-out row as a parameter (group from its page's TAB_GROUP entry, else global): the factory switch
- * parameters as 3-value enums on their switch, the positions' picks as 6-value enums, the assignments as 0-255 enums,
+ * parameters as 3-value enums on their switch, the positions' picks as 8-value enums, the assignments as 0-255 enums,
  * the rest linear with control 0.
  */
 const params: ParamInfo[] = PAGES.flatMap((p) =>
@@ -63,7 +64,7 @@ const params: ParamInfo[] = PAGES.flatMap((p) =>
   const control = FACTORY_SWITCH[name];
   if (control !== undefined) return enumOf(id, name, group, control, 2);
   const unit = POSITION_UNITS[name];
-  if (unit !== undefined) return { ...enumOf(id, name, group, 0, 6), unit };
+  if (unit !== undefined) return { ...enumOf(id, name, group, 0, 7), unit };
   return group === GROUP.knobs ? enumOf(id, name, group, 0, 255) : { ...base, id, name, group };
 });
 const byName = (name: string): ParamInfo => {
@@ -251,6 +252,7 @@ test("assignValue maps every Space macro to the middle algorithm's Space and ref
     "flange_space",
     "massive_space",
     "bloom_space",
+    "abyss_space",
   ])
     expect(assignValue(doc, knob1, toCode(knob1, docId(s)))).toBe(docId("hall_space")); // reverb_mid's default
   expect(assignValue(doc, knob1, toCode(knob1, docId("reverb_algo")))).toBe(NO_PARAM);
@@ -269,6 +271,7 @@ test("a Space knob drives the Space of the algorithm reverb_algo's position runs
   expect(knob1Drives(doc, "rmx_space", 2, 1, 1)).toBe("flange_space");
   expect(knob1Drives(doc, "rmx_space", 0, 0, 0, 3)).toBe("massive_space");
   expect(knob1Drives(doc, "rmx_space", 1, 6)).toBe("bloom_space");
+  expect(knob1Drives(doc, "rmx_space", 1, 7)).toBe("abyss_space");
   expect(knob1Drives(doc, "rmx_space", 2, 0, 4)).toBe("hall_space");
   // Without reverb_mid: the middle algorithm reverb_algo's unit names.
   expect(knob1Drives(olderBuild("hall"), "rmx_space", 1, 0)).toBe("hall_space");

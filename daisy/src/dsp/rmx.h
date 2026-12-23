@@ -44,12 +44,13 @@
 // Updates: rmx_decay (as a decay rate, 1 / RT), rmx_hi and rmx_lo smooth at the control rate (every
 // kReverbControlInterval samples); a tick recomputes the coefficients only when one of them or the SIZE glide changed
 // bit for bit, and the coefficients ramp across that tick (at rest they stop stepping). SIZE (kSizeGlideS: at most 5 %
-// read speed) and PREDELAY glide per sample; every read distance moves linearly with the SIZE glide from where it is to
-// its whole-sample length at the target, and the first tick after the glide comes to rest sets them to those whole
-// samples exactly, so at rest every read is exact (a fractional loop read would low-pass the loop on every pass) and
-// reads its word directly, without the interpolation's arithmetic. rmx_space (knob 3) is not a DSP parameter: the
-// store turns it into rmx_decay and rmx_size (params.h Links). rmx_grit applies from the next Process call. Everything
-// counts samples, so the output does not depend on how the caller splits its blocks. No libDaisy, no allocation.
+// read speed) and PREDELAY glide per sample; every read distance is its length x the glide's scale plus a trim of up
+// to half a sample, easing to put it on a whole sample at the target (reverb.h SizeReads); once both are at rest a tick
+// sets it to that sample exactly, so at rest every read is exact (a fractional loop read would low-pass the loop on
+// every pass) and reads its word directly, without the interpolation's arithmetic. rmx_space (knob 3) is not a DSP
+// parameter: the store turns it into rmx_decay and rmx_size (params.h Links). rmx_grit applies from the next Process
+// call. Everything counts samples, so the output does not depend on how the caller splits its blocks. No libDaisy, no
+// allocation.
 #pragma once
 
 #include <algorithm>
@@ -118,8 +119,8 @@ constexpr int RmxCap(int line) {
         if (kRmxReadLine[k] == line) m = std::max(m, RmxBase(k) * kRmxSizeMax);
     return int(m) + 5;
 }
-// Every read lies in Line::Read's [1, cap - 2] for s in [kRmxSizeMin, kRmxSizeMax]: a read rests on its length x s
-// rounded and glides between such lengths, its allpass tap one sample further. So Process reads them unclamped.
+// Every read lies in Line::Read's [1, cap - 2] for s in [kRmxSizeMin, kRmxSizeMax]: a read is within half a sample
+// of its length x s, at rest and gliding, its allpass tap one sample further. So Process reads them unclamped.
 constexpr bool RmxReadsInRange() {
     for (int k = 0; k < kRmxReads; ++k) {
         if (RmxBase(k) * kRmxSizeMin - 0.5f < 2.0f) return false;
@@ -267,18 +268,29 @@ public:
         else Run<false>(in, outL, outR, n);
     }
 
+    // For the tests: every SIZE-scaled read, where Process would read it now, lies in its line.
+    bool ReadsInRange() const {
+        const float s = Clamp(size_.Value(), kRmxSizeMin, kRmxSizeMax);
+        for (int k = 0; k < kRmxReads; ++k) {
+            const float d = reads_.gliding ? reads_.Dist(k, s) : float(rest_[k]);
+            const Line& l = ln_[kRmxReadLine[k]];
+            if (!InLine(l, d) || (RmxApTap(k) && !InLine(l, d + 1.0f))) return false;
+        }
+        return true;
+    }
+
 private:
     using Params = AlgoParams<btparam::kRmxDecay, btparam::kRmxGrit>;
     static constexpr uint8_t kFirst = Params::kFirst;
     // The ramped coefficients: the cells' gains (kRmxCells order), then c57, the HI pole (c0 = c18) and Lp's (c53).
     enum { kKLo = kRmxCells, kKHi, kKLp, kKCount };
 
-    // Read k at ds = s - reads_.s0 into the SIZE glide (its allpass tap one sample further: ap); at rest on its whole
+    // Read k at the SIZE glide's scale s (its allpass tap one sample further: ap); at rest on its whole
     // sample, exactly as the interpolated read there.
-    template <int K, int Ap = 0> [[gnu::always_inline]] inline float Rd(float ds) const {
+    template <int K, int Ap = 0> [[gnu::always_inline]] inline float Rd(float s) const {
         const Line& l = ln_[kRmxReadLine[K]];
         if (!reads_.gliding) return l.ReadAt(rest_[K] + Ap);
-        return l.Read(reads_.Dist(K, ds) + float(Ap));
+        return l.Read(reads_.Dist(K, s) + float(Ap));
     }
 
     // SIZE at rest: every read on its whole sample at the current s.
@@ -314,7 +326,6 @@ private:
             }
             // 1. Glides and the coefficient ramps.
             const float s = Clamp(size_.Process(sizeT_, gc_.aSize, gc_.b, sizeRate, 1e-7f), kRmxSizeMin, kRmxSizeMax);
-            const float ds = s - reads_.s0;
             const float pd = Max(1.0f, pre_.Process(preT_, gc_.a, gc_.b, kGlideMaxRate, 1e-3f));
             if (moving_)  // kv_ holds the ramps' values: at rest nothing is stepped
                 for (int j = 0; j < kKCount; ++j) kv_[j] = k_[j].Step();
@@ -327,18 +338,18 @@ private:
 
             // 3. Every read before any write.
             const float xin = Tap(in_, pd, 1.0f);
-            const float inp1 = ln_[kLnInp].ReadAt(1), inpD = Rd<kRdInp>(ds);
-            const float a1_1 = ln_[kLnA1].ReadAt(1), a1D = Rd<kRdA1>(ds), a1D1 = Rd<kRdA1, 1>(ds);
-            const float a2_1 = ln_[kLnA2].ReadAt(1), a2D = Rd<kRdA2>(ds), a2D1 = Rd<kRdA2, 1>(ds);
-            const float a3_1 = ln_[kLnA3].ReadAt(1), a3D = Rd<kRdA3>(ds), a3D1 = Rd<kRdA3, 1>(ds);
-            const float a4_1 = ln_[kLnA4].ReadAt(1), a4D = Rd<kRdA4>(ds), a4D1 = Rd<kRdA4, 1>(ds);
-            const float a4oD = Rd<kRdA4o>(ds);
-            const float a5_1 = ln_[kLnA5].ReadAt(1), a5D = Rd<kRdA5>(ds), a5D1 = Rd<kRdA5, 1>(ds);
-            const float a5oC = Rd<kRdA5oC>(ds);
-            const float cmb1 = ln_[kLnCmb].ReadAt(1), cmbD = Rd<kRdCmb>(ds);
-            const float clp1 = ln_[kLnCmbLp].ReadAt(1), combD = Rd<kRdComb>(ds), combD1 = Rd<kRdComb, 1>(ds);
-            const float cmboD = Rd<kRdLp>(ds);
-            const float lp1 = ln_[kLnLp].ReadAt(1), fbD = Rd<kRdFb>(ds), loD = Rd<kRdLo>(ds);
+            const float inp1 = ln_[kLnInp].ReadAt(1), inpD = Rd<kRdInp>(s);
+            const float a1_1 = ln_[kLnA1].ReadAt(1), a1D = Rd<kRdA1>(s), a1D1 = Rd<kRdA1, 1>(s);
+            const float a2_1 = ln_[kLnA2].ReadAt(1), a2D = Rd<kRdA2>(s), a2D1 = Rd<kRdA2, 1>(s);
+            const float a3_1 = ln_[kLnA3].ReadAt(1), a3D = Rd<kRdA3>(s), a3D1 = Rd<kRdA3, 1>(s);
+            const float a4_1 = ln_[kLnA4].ReadAt(1), a4D = Rd<kRdA4>(s), a4D1 = Rd<kRdA4, 1>(s);
+            const float a4oD = Rd<kRdA4o>(s);
+            const float a5_1 = ln_[kLnA5].ReadAt(1), a5D = Rd<kRdA5>(s), a5D1 = Rd<kRdA5, 1>(s);
+            const float a5oC = Rd<kRdA5oC>(s);
+            const float cmb1 = ln_[kLnCmb].ReadAt(1), cmbD = Rd<kRdCmb>(s);
+            const float clp1 = ln_[kLnCmbLp].ReadAt(1), combD = Rd<kRdComb>(s), combD1 = Rd<kRdComb, 1>(s);
+            const float cmboD = Rd<kRdLp>(s);
+            const float lp1 = ln_[kLnLp].ReadAt(1), fbD = Rd<kRdFb>(s), loD = Rd<kRdLo>(s);
             const float lo1 = ln_[kLnLo].ReadAt(1), lo3 = ln_[kLnLo].ReadAt(3);
 
             // 4. The nodes.
@@ -357,9 +368,9 @@ private:
             const float vLo = loD + bO_ * (lo1 - loD);
 
             // 5. The outputs (read before the writes too).
-            const float common = Rd<kRdA5oOut>(ds) + a4oD;
-            float yL = common + Rd<kRdA4oL>(ds) + Rd<kRdOutL0>(ds) + Rd<kRdOutL1>(ds) + Rd<kRdOutL2>(ds);
-            float yR = common + Rd<kRdA4oR>(ds) + Rd<kRdOutR0>(ds) + Rd<kRdOutR1>(ds) + Rd<kRdOutR2>(ds);
+            const float common = Rd<kRdA5oOut>(s) + a4oD;
+            float yL = common + Rd<kRdA4oL>(s) + Rd<kRdOutL0>(s) + Rd<kRdOutL1>(s) + Rd<kRdOutL2>(s);
+            float yR = common + Rd<kRdA4oR>(s) + Rd<kRdOutR0>(s) + Rd<kRdOutR1>(s) + Rd<kRdOutR2>(s);
 
             // 6. Writes.
             in_.Write(x);
@@ -393,7 +404,7 @@ private:
 
     BT_ITCM_REVERB(rmx) void Tick() {
         p_.Tick([](int i) { return Params::Smooths(i); }, [this](int i) { return Target(i); });
-        if (reads_.Arrived(size_, sizeT_)) Settle();
+        if (reads_.Tick(size_, sizeT_)) Settle();
         Update();
     }
 

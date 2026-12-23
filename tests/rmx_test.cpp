@@ -1,7 +1,7 @@
 // The RMX reverb (dsp/rmx.h): rmx_decay tracks the measured RT60 at any size, the decay stays bounded at every corner
 // of the loop parameters (with and without grit), the stereo pair is decorrelated (the fold gain), the impulse reaches
 // each output on the reference's onsets, the predelay moves them, grit adds only quantisation noise, and a SIZE change
-// glides without clearing the tail.
+// glides without clearing the tail or clicking and, however it is re-aimed, keeps every read in its line.
 #include "dsp/rmx.h"
 
 #include <gtest/gtest.h>
@@ -153,3 +153,18 @@ TEST(Rmx, SizeGlidesKeepingTheTail) {
     for (size_t i = 0; i < y.size(); ++i) y[i] = btdsp::kReverbFold * (l[i] + rr[i]);
     EXPECT_GE(Rms(y, half, Samples(0.55, kReverbFs)), 0.5 * Rms(y, Samples(0.45, kReverbFs), half));
 }
+
+// SIZE's glide for the checks of test_util.h.
+const SizeLaw kSizeLaw = {btparam::kRmxSize, btparam::kRmxDecay, btparam::kRmxSpace, [](float v) { return v / 100.0f; },
+                          [](float s) { return 100.0f * s; }, btdsp::RmxBase(btdsp::kRdLp)};
+
+TEST(Rmx, SizeRetargetMidGlideStaysInRange) { ExpectSizeRetargetInRange<btdsp::Rmx>(kSizeLaw); }
+
+TEST(Rmx, SpaceRockingStaysInRange) {
+    ExpectSpaceRockingInRange<btdsp::Rmx>(kSizeLaw, 127, 4);
+    ExpectSpaceRockingInRange<btdsp::Rmx>(kSizeLaw, 4095, 4);
+}
+
+TEST(Rmx, RandomSizesStayInRange) { ExpectRandomSizesInRange<btdsp::Rmx>(kSizeLaw, 43); }
+
+TEST(Rmx, SizeMovesDoNotClick) { ExpectSizeMovesDoNotClick<btdsp::Rmx>(kSizeLaw); }

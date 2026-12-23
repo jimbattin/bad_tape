@@ -43,11 +43,11 @@ template <int Position> struct EqStage : EngineRig {
 // in the loop, delay_tape_scope / delay_bbd_scope repeats (the default), and on the input, all; the bitcrush at its
 // maximum in the loop, delay_crush_scope repeats, and on the input, delay_crush_scope all) and the BBD at color 0;
 // delay_mode reverse (reverb grains); the Plate (reverb_algo 0), the Canyon (reverb_algo 2) and the Space Flange
-// (reverb_up 1); Massive (reverb_mid 2) and Bloom (reverb_mid 6) with their gates on; the EQ on, pre and post; sound
-// on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in 301, 501 and overdub
-// with delay_mode reverse (the SOS reverse grains); the middle algorithm's gate on; the digital type with
-// glitches at 120 a minute (knob 6 at 0); all three tape heads at 25 % feedback, at RE-301 spacing forward and at
-// RE-201 spacing in reverse; all four Multivox heads heard and feeding the loop at the default 35 % feedback, forward
+// (reverb_up 1); Massive (reverb_mid 2), Bloom (reverb_mid 6) and Abyss (reverb_mid 7) with their gates on; the EQ
+// on, pre and post; sound on sound on in overdub (the rig's short line clamps the loop to 0.34 s) and in 501, and on in
+// 301, 501 and overdub with delay_mode reverse (the SOS reverse grains); the middle algorithm's gate on; the digital
+// type with glitches at 120 a minute (knob 6 at 0); all three tape heads at 25 % feedback, at RE-301 spacing forward and
+// at RE-201 spacing in reverse; all four Multivox heads heard and feeding the loop at the default 35 % feedback, forward
 // and in reverse;
 // the Binson in swell with heads 1 and 3 heard (all four feeding the loop: the loop split) at the default feedback,
 // and with head 1 heard in reverse.
@@ -65,7 +65,7 @@ using StageTypes =
                      Stage<kDelaySosMode, 2, kDelaySos, 1, kDelayMode, 0>,
                      Stage<kDelaySosMode, 3, kDelaySos, 1, kDelayMode, 0>, Stage<kHallGate, 1>,
                      Stage<kReverbMid, 0, kRmxGate, 1>, Stage<kReverbMid, 2, kMassiveGate, 1>,
-                     Stage<kReverbMid, 6, kBloomGate, 1>,
+                     Stage<kReverbMid, 6, kBloomGate, 1>, Stage<kReverbMid, 7, kAbyssGate, 1>,
                      Stage<kDelayTapeHeads, 7, kDelayTapeSpacing, 1, kDelayFeedback, 25>,
                      Stage<kDelayTapeHeads, 7, kDelayFeedback, 25, kDelayMode, 0>,
                      Stage<kDelayTapeHeads, 15, kDelayTapeSpacing, 2, kDelayTapeRepeatHeads, 15>,
@@ -117,6 +117,7 @@ bool Live(const btdsp::Engine& e, const ParamDef& d) {
         case Group::kFlange: return e.Param(kReverbAlgo) == 2.0f && e.Param(kReverbUp) == 1.0f;
         case Group::kMassive: return e.Param(kReverbAlgo) == 1.0f && e.Param(kReverbMid) == 2.0f;
         case Group::kBloom: return e.Param(kReverbAlgo) == 1.0f && e.Param(kReverbMid) == 6.0f;
+        case Group::kAbyss: return e.Param(kReverbAlgo) == 1.0f && e.Param(kReverbMid) == 7.0f;
         case Group::kEq: return d.id == kEqEnable || e.Param(kEqEnable) == 1.0f;
         default: break;
     }

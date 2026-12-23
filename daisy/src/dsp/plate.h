@@ -40,8 +40,8 @@
 // filter poles (CROSSOVER, TREBLE DECAY, HF BANDWIDTH) only when one of their inputs changed bit for bit, so a settled
 // Plate runs no exp or log at the control rate. SIZE (kSizeGlideS: at most 5 % read speed) and PREDELAY glide per
 // sample, so a SIZE change bends the tail's pitch slightly and never clears it. Every line's read distance (the
-// diffusers' included) moves linearly with the glide from where it is to its length at the target SIZE rounded to a
-// whole sample, and the first tick after the glide comes to rest sets them to those whole samples exactly: at rest
+// diffusers' included) is its length x the glide's scale plus a trim of up to half a sample, easing to put it on a
+// whole sample at the target (reverb.h SizeReads); once both are at rest a tick sets it to that sample exactly: at rest
 // every read is exact, and every read but the two modulated ones reads its word without interpolation. A fractional
 // loop read interpolates, which would low-pass the loop on every pass (an 8 kHz RT60 of 1.4-1.7 s against 2.4 s at MID
 // DECAY 2.4 s). plate_space (knob 3) is not a DSP parameter: the store turns it into MID and LF DECAY, SIZE and DEPTH
@@ -125,8 +125,8 @@ constexpr int PlateCap(int k) {
     return int(float(kPlateLen[k]) * kPlateSizeMax) + 6 + (k == kPlateD1A || k == kPlateD1B ? kPlateChorusMax : 0);
 }
 // Every read lies in Line::Read's [1, cap - 2] for s in [kPlateSizeMin, kPlateSizeMax]: a line's read within 2 samples
-// of its length x s (its rounded glide), D1A and D1B with the full chorus sweep plus 0.01 for the LFO's rounding. So
-// Process reads them unclamped.
+// of its length x s (its trim is at most half of one), D1A and D1B with the full chorus sweep plus
+// 0.01 for the LFO's rounding. So Process reads them unclamped.
 constexpr bool PlateReadsInRange() {
     for (int k = 0; k < kPlateLines; ++k) {
         const float sweep = k == kPlateD1A || k == kPlateD1B ? float(kPlateChorusMax) + 0.01f : 0.0f;
@@ -223,7 +223,6 @@ public:
             // 1. Glides.
             const float s =
                 Clamp(size_.Process(sizeT_, gc_.aSize, gc_.b, sizeRate, 1e-7f), kPlateSizeMin, kPlateSizeMax);
-            const float ds = s - reads_.s0;
             const float pd = Max(1.0f, pre_.Process(preT_, gc_.a, gc_.b, kGlideMaxRate, 1e-3f));
 
             // 2. Input: HF BANDWIDTH, predelay, the level detectors.
@@ -241,25 +240,25 @@ public:
             float xL = xp, xR = xp;
             for (int j = 0; j < 3; ++j) {
                 const int kl = kPlateDiffL0 + j, kr = kPlateDiffR0 + j;
-                xL = unit_[kl].Feed(xL, Rd(kl, ds), gD_[0][j]);
-                xR = unit_[kr].Feed(xR, Rd(kr, ds), gD_[1][j]);
+                xL = unit_[kl].Feed(xL, Rd(kl, s), gD_[0][j]);
+                xR = unit_[kr].Feed(xR, Rd(kr, s), gD_[1][j]);
             }
             xR = -xR;
 
             // 4. Tank: every line read before its write.
             for (Oscillator& o : lfo_) o.Step();
             const float amp = amp_.Step();
-            const float r1a = Ln(kPlateD1A).Read(reads_.Dist(kPlateD1A, ds) + amp * (1.0f - lfo_[0].c));
-            const float r1b = Ln(kPlateD1B).Read(reads_.Dist(kPlateD1B, ds) + amp * (1.0f - lfo_[1].c));
-            const float r2a = Rd(kPlateD2A, ds), r2b = Rd(kPlateD2B, ds), r3a = Rd(kPlateD3A, ds);
+            const float r1a = Ln(kPlateD1A).Read(reads_.Dist(kPlateD1A, s) + amp * (1.0f - lfo_[0].c));
+            const float r1b = Ln(kPlateD1B).Read(reads_.Dist(kPlateD1B, s) + amp * (1.0f - lfo_[1].c));
+            const float r2a = Rd(kPlateD2A, s), r2b = Rd(kPlateD2B, s), r3a = Rd(kPlateD3A, s);
             const float g = c_;
-            Ln(kPlateD1A).Write(Flush(unit_[kPlateAp1A].Feed(xL - g_[4] * r2b, Rd(kPlateAp1A, ds), g)));
-            Ln(kPlateD1B).Write(Flush(unit_[kPlateAp1B].Feed(xR + g_[2] * r3a, Rd(kPlateAp1B, ds), g)));
+            Ln(kPlateD1A).Write(Flush(unit_[kPlateAp1A].Feed(xL - g_[4] * r2b, Rd(kPlateAp1A, s), g)));
+            Ln(kPlateD1B).Write(Flush(unit_[kPlateAp1B].Feed(xR + g_[2] * r3a, Rd(kPlateAp1B, s), g)));
             const float t1a = tr_[0].Process(r1a, aTr_), t1b = tr_[1].Process(r1b, aTr_);
             const float a1 = g_[0] * t1a + (gl_ - g_[0]) * lp_.Process(t1a, aX_);
-            Ln(kPlateD2A).Write(Flush(unit_[kPlateAp2A].Feed(a1, Rd(kPlateAp2A, ds), g)));
-            Ln(kPlateD2B).Write(Flush(unit_[kPlateAp2B].Feed(g_[3] * t1b, Rd(kPlateAp2B, ds), g)));
-            Ln(kPlateD3A).Write(Flush(unit_[kPlateAp3A].Feed(g_[1] * r2a, Rd(kPlateAp3A, ds), g)));
+            Ln(kPlateD2A).Write(Flush(unit_[kPlateAp2A].Feed(a1, Rd(kPlateAp2A, s), g)));
+            Ln(kPlateD2B).Write(Flush(unit_[kPlateAp2B].Feed(g_[3] * t1b, Rd(kPlateAp2B, s), g)));
+            Ln(kPlateD3A).Write(Flush(unit_[kPlateAp3A].Feed(g_[1] * r2a, Rd(kPlateAp3A, s), g)));
 
             // 5. Output: the taps, the attack, the tone one-pole.
             const float y0 = Taps<0>(s, std::make_index_sequence<kPlateTaps>{});
@@ -270,6 +269,24 @@ public:
         }
     }
 
+    // For the tests: every SIZE-scaled read, where Process would read it now, lies in its line.
+    bool ReadsInRange() const {
+        const float s = Clamp(size_.Value(), kPlateSizeMin, kPlateSizeMax);
+        for (int k = 0; k < kPlateLines; ++k) {
+            float d = reads_.gliding ? reads_.Dist(k, s) : float(rest_[k]);
+            if (k == kPlateD1A || k == kPlateD1B)
+                d = reads_.Dist(k, s) + amp_.v * (1.0f - lfo_[k == kPlateD1A ? 0 : 1].c);
+            if (!InLine(unit_[k].line, d)) return false;
+        }
+        for (int side = 0; side < 2; ++side)
+            for (int t = 0; t < kPlateTaps; ++t) {
+                const PlateTap& tap = kPlateTapTable[side][t];
+                const float d = reads_.gliding ? float(tap.delay) * s : float(tapI_[side][t]) + tapF_[side][t];
+                if (!InLine(unit_[tap.line].line, d)) return false;
+            }
+        return true;
+    }
+
 private:
     using Params = AlgoParams<btparam::kPlateMidDecay, btparam::kPlateStopDelay>;
     static constexpr uint8_t kFirst = Params::kFirst;
@@ -277,10 +294,10 @@ private:
 
     BT_ITCM_REVERB(plate) Line& Ln(int k) { return unit_[k].line; }
 
-    // Line k's read at ds into the SIZE glide; at rest on its whole sample, exactly as the interpolated read there.
-    [[gnu::always_inline]] inline float Rd(int k, float ds) const {
+    // Line k's read at the SIZE glide's scale s; at rest on its whole sample, exactly as the interpolated read there.
+    [[gnu::always_inline]] inline float Rd(int k, float s) const {
         const Line& l = unit_[k].line;
-        return reads_.gliding ? l.Read(reads_.Dist(k, ds)) : l.ReadAt(rest_[k]);
+        return reads_.gliding ? l.Read(reads_.Dist(k, s)) : l.ReadAt(rest_[k]);
     }
 
     // SIZE at rest: every read distance on its whole sample at the current s, and the output taps' distances at the s
@@ -336,7 +353,7 @@ private:
 
     BT_ITCM_REVERB(plate) void Tick() {
         p_.Tick([](int i) { return Ticked(i); }, [this](int i) { return Target(i); });
-        if (reads_.Arrived(size_, sizeT_)) Settle();
+        if (reads_.Tick(size_, sizeT_)) Settle();
         StepOpt();
         Update();
         for (Oscillator& o : lfo_) o.Renormalize();  // keep the rotations on the unit circle

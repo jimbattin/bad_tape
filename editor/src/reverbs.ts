@@ -3,7 +3,7 @@ import type { ParamInfo } from "./protocol";
 import { enumLabels, fromCode, type ParamTable, paramNamed } from "./values";
 
 /** Every algorithm a pedal can run, in the Reverb tab's sub-tab order. */
-export const ALGO_IDS = ["plate", "hall", "rmx", "massive", "canyon", "flange", "bloom"] as const;
+export const ALGO_IDS = ["plate", "hall", "rmx", "massive", "canyon", "flange", "bloom", "abyss"] as const;
 export type AlgoId = (typeof ALGO_IDS)[number];
 const isAlgoId = (s: string): s is AlgoId => (ALGO_IDS as readonly string[]).includes(s);
 
@@ -15,6 +15,7 @@ export const ALGO_LABEL: Readonly<Record<AlgoId, string>> = {
   canyon: "Canyon",
   flange: "FlangeVerb",
   bloom: "Bloom",
+  abyss: "Abyss",
 };
 
 /** The factory picks (reverb_down, reverb_mid, reverb_up at their defaults): the positions' algorithms before the

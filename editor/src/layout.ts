@@ -488,6 +488,38 @@ export const TABS: TabDef[] = [
             { title: "Input", rows: [row("bloom_bandwidth", "Bandwidth")] },
           ],
         },
+        {
+          id: "abyss",
+          label: ALGO_LABEL.abyss,
+          sections: [
+            {
+              title: "Space",
+              rows: [
+                row("abyss_space", "Macro"),
+                row("abyss_size_a", "Size A", "abyss_space"),
+                row("abyss_size_b", "Size B", "abyss_space"),
+              ],
+            },
+            {
+              title: "Diffusion",
+              rows: [
+                row("abyss_diff_a", "Diffusion A", "abyss_space"),
+                row("abyss_diff_b", "Diffusion B", "abyss_space"),
+              ],
+            },
+            {
+              title: "Motion",
+              rows: [
+                row("abyss_depth_a", "Depth A", "abyss_space"),
+                row("abyss_depth_b", "Depth B", "abyss_space"),
+                row("abyss_rate", "Rate", "abyss_space"),
+                row("abyss_spread", "Spread"),
+                row("abyss_glide", "Glide"),
+              ],
+            },
+            { title: "Tone", rows: [row("abyss_hicut", "High cut")] },
+          ],
+        },
       ],
     },
   },
@@ -629,6 +661,7 @@ const PAGE_OF_GROUP: Record<number, PageId> = {
   [GROUP.flange]: "flange",
   [GROUP.massive]: "massive",
   [GROUP.bloom]: "bloom",
+  [GROUP.abyss]: "abyss",
 };
 
 /** Saveable parameters the layout does not place, by their group's page, labelled with their name. */

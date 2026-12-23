@@ -1,7 +1,8 @@
 // Bloom (dsp/bloom.h) against the reference's own measurements of its bloom program: the swell peaks near the loop
 // time and scales with SIZE, the defaults decay like the reference per band, bloom_decay sets the RT, the predelay
 // moves the onset by its 64 ms (the second bloom program), the pair is decorrelated, the wet level matches the input,
-// every corner decays, and Space grows both the swell and the decay.
+// every corner decays, and Space grows both the swell and the decay. A SIZE glide settles on whole samples, never
+// clicks and, however it is re-aimed, keeps every read in its line.
 #include "dsp/bloom.h"
 
 #include <gtest/gtest.h>
@@ -106,3 +107,39 @@ TEST(Bloom, SpaceGrowsSwellAndDecay) {
         lastRt = rt;
     }
 }
+
+// A SIZE glide ends with every read on its whole sample: once the tail has died, an impulse after gliding from 100 % to
+// 70 % is the one at 70 % from the start, within the last bits of the loop gain, whose ramp stops a rounding short of
+// its target.
+TEST(Bloom, SizeGlideSettlesOnExactReads) {
+    const auto rig = [](BloomRig& r, float size) {
+        r.Set(btparam::kBloomDecay, 0.5f);
+        r.Set(btparam::kBloomSize, size);
+    };
+    const std::vector<float> in = Impulse(Samples(1.0, kReverbFs), 0.5f);
+    BloomRig fresh;
+    rig(fresh, 70.0f);
+    const std::vector<float> want = fresh.Render(in);
+    BloomRig glided;
+    rig(glided, 100.0f);
+    glided.Render(Impulse(Samples(0.1, kReverbFs), 0.5f));
+    glided.Set(btparam::kBloomSize, 70.0f);
+    glided.Render(std::vector<float>(Samples(14.0, kReverbFs) / kBlock * kBlock, 0.0f));
+    EXPECT_LE(MaxAbsDiff(glided.Render(in), want, 0, want.size()), 1e-8f);
+}
+
+// SIZE's glide for the checks of test_util.h.
+const SizeLaw kSizeLaw = {btparam::kBloomSize, btparam::kBloomDecay, btparam::kBloomSpace,
+                          [](float v) { return v / 100.0f; }, [](float s) { return 100.0f * s; },
+                          float(btdsp::kBloomLen[btdsp::kBloomLoop0 + btdsp::kBloomLoopLines - 1])};
+
+TEST(Bloom, SizeRetargetMidGlideStaysInRange) { ExpectSizeRetargetInRange<btdsp::Bloom>(kSizeLaw); }
+
+TEST(Bloom, SpaceRockingStaysInRange) {
+    ExpectSpaceRockingInRange<btdsp::Bloom>(kSizeLaw, 127, 40);
+    ExpectSpaceRockingInRange<btdsp::Bloom>(kSizeLaw, 4095, 48);
+}
+
+TEST(Bloom, RandomSizesStayInRange) { ExpectRandomSizesInRange<btdsp::Bloom>(kSizeLaw, 8); }
+
+TEST(Bloom, SizeMovesDoNotClick) { ExpectSizeMovesDoNotClick<btdsp::Bloom>(kSizeLaw); }
