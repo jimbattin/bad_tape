@@ -902,7 +902,7 @@ select {
 
 .preset-row {
   display: grid;
-  grid-template-columns: 1rem 2rem minmax(10rem, 1fr) minmax(12rem, 16rem) auto;
+  grid-template-columns: 1rem 2rem minmax(7rem, 1fr) minmax(6rem, 1fr) auto;
   align-items: center;
   gap: 0.5rem;
   padding: 0.2rem 0;
@@ -913,6 +913,7 @@ select {
 .preset-buttons,
 .preset-files {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
 }
 

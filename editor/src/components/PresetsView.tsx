@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { presetNameError } from "../presetBody";
 import { isReadable, presetLabel, presetStatusText } from "../presets";
 import { PRESET_PARAM, PRESET_SLOTS, PRESET_STATUS } from "../protocol";
@@ -31,6 +31,14 @@ export function PresetsView(props: Props) {
   const { s, now, enabled, onRecall, onSave, onRename, onClear, onExport, onExportAll, onImport } = props;
   // A name typed into a slot's field, with the stored name it was typed over: a draft ends when the pedal's name moves.
   const [drafts, setDrafts] = useState<Record<number, { from: string | undefined; text: string }>>({});
+  // Dropped then, or it would come back when the slot has the old name again (saved, then cleared).
+  useEffect(() => {
+    if (!s.presetsDone) return;
+    setDrafts((all) => {
+      const live = Object.entries(all).filter(([slot, d]) => d.from === s.presets.get(Number(slot))?.name);
+      return live.length === Object.keys(all).length ? all : Object.fromEntries(live);
+    });
+  }, [s.presets, s.presetsDone]);
   const fileInput = useRef<HTMLInputElement>(null);
   // The slot the picked file goes to; null: each preset to its own slot.
   const importTarget = useRef<number | null>(null);

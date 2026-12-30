@@ -617,6 +617,11 @@ export const sectionId = (page: PageId, title: string): string =>
 /** Every laid-out row, in page order. */
 export const ROWS: readonly RowDef[] = PAGES.flatMap((p) => p.sections.flatMap((s) => s.rows));
 
+/** The Space macro that writes each linked parameter, by name (RowDef link). */
+export const LINK_SOURCE: ReadonlyMap<string, string> = new Map(
+  ROWS.flatMap((r) => (r.link ? [[r.name, r.link] as const] : [])),
+);
+
 /** The Delay tab's pages, whose rows' places need no page name. */
 const DELAY_PAGES: ReadonlySet<PageId> = new Set(["delay", ...DELAY_TABS]);
 

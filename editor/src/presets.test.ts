@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { NO_PARAM } from "./controls";
+import { decodePresetBody } from "./presetBody";
 import { importPlan, parsePresetFile, presetFile, presetFileName, presetLabel, presetStatusText } from "./presets";
 import { presetSave } from "./protocol";
+import { parseParamTable } from "./sim";
+import { MIDI_DOC } from "./testing/midiDoc";
 import { SMALL_PRESET_BODY } from "./testing/presetData";
 
 const BODY = Uint8Array.from(SMALL_PRESET_BODY);
@@ -61,6 +66,12 @@ test("an import writes each preset to its own slot, or a file's only preset to t
   ]);
   expect(importPlan([b!], 4)).toEqual([{ slot: 4, entry: b! }]);
   expect(() => importPlan([a!, b!], 4)).toThrow("The file holds 2 presets: Import all writes each to its own slot");
+});
+
+test("the factory presets leave the expression pedal on none: its input floats on a FunBox v1 or v2", () => {
+  const pedal = parseParamTable(MIDI_DOC).find((p) => p.name === "pedal_assign")!.id;
+  const presets = parsePresetFile(readFileSync(new URL("../../factory-presets.syx", import.meta.url)));
+  expect(presets.map((p) => decodePresetBody(p.body).values.get(pedal))).toEqual(new Array(10).fill(NO_PARAM));
 });
 
 test("preset file names", () => {

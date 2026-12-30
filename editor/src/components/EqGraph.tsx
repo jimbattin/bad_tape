@@ -84,6 +84,8 @@ export function EqGraph({ settings, enabled, onSet }: Props) {
   const onMove = (e: PointerEvent) => {
     const p = toPlot(e);
     if (!p) return;
+    // The release never arrived (a context menu or another window took it).
+    if ((e.buttons & 1) === 0) drag.current = null;
     const d = drag.current;
     if (d) {
       if (settings && enabled) setBand(settings, d.band, { gain: dbOf(p.y + d.dy), freq: fOf(p.x + d.dx) });
@@ -198,7 +200,7 @@ export function EqGraph({ settings, enabled, onSet }: Props) {
                   "aria-valuenow": gain,
                   "aria-valuetext": valueText,
                   onPointerDown: (e: TargetedPointerEvent<SVGGElement>) => {
-                    const p = toPlot(e);
+                    const p = e.button === 0 ? toPlot(e) : null;
                     if (!p) return;
                     e.currentTarget.setPointerCapture(e.pointerId);
                     drag.current = { band, dx: x - p.x, dy: y - p.y };

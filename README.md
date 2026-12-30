@@ -109,6 +109,8 @@ Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… 
 9. **Multivox Hall**: Multivox tape echo and the Hall reverb.
 10. **If I Could Turn Baq Time**: a long reversed digital delay.
 
+None of them uses the expression pedal. On a pedal with the jack (a BurningBungalow or FunBox v3), Chore Us and Dino Drum Delay suit it on Space: pick it in the editor's Controls tab and save the preset again.
+
 ## Firmware
 
 Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_tape_hothouse.bin` for a HotHouse, `bad_tape_burningbungalow.bin` for a BurningBungalow, `bad_tape_terrarium.bin` for a Terrarium or `bad_tape_funbox.bin` for a FunBox v1–v3 (experimental), and that release's `editor.html`.

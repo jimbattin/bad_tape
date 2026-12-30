@@ -63,7 +63,7 @@ export function Slider({ label, norm, text, disabled, ticks, onNorm, onReset }: 
       aria-disabled={disabled ? "true" : undefined}
       tabIndex={disabled ? -1 : 0}
       onPointerDown={(e) => {
-        if (disabled) return;
+        if (disabled || e.button !== 0) return;
         const el = e.currentTarget;
         el.setPointerCapture(e.pointerId);
         const track = el.querySelector(".slider-track")?.getBoundingClientRect();
@@ -80,6 +80,11 @@ export function Slider({ label, norm, text, disabled, ticks, onNorm, onReset }: 
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d || disabled) return;
+        // The release never arrived (a context menu or another window took it).
+        if ((e.buttons & 1) === 0) {
+          endDrag();
+          return;
+        }
         const at = clamp(d.norm + (e.clientX - d.x) / (d.span * (d.fine ? FINE : 1)), 0, 1);
         // Shift pressed or released mid-drag: continue from here at the new speed.
         if (e.shiftKey !== d.fine) drag.current = { ...d, x: e.clientX, norm: at, fine: e.shiftKey };

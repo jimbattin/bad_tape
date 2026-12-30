@@ -48,7 +48,7 @@ export class PedalLink {
   private snapListeners = new Set<(s: LinkSnapshot) => void>();
   private pending = new Map<string, { bytes: number[]; timer: ReturnType<typeof setTimeout> }>();
   private lastSent = new Map<string, number>();
-  private paced: number[][] = [];
+  private paced: { key: string; bytes: number[] }[] = [];
   private pacedTimer: ReturnType<typeof setTimeout> | undefined;
   private buf: number[] = [];
   private inputPref = "";
@@ -141,9 +141,14 @@ export class PedalLink {
 
   /**
    * Per-key throttle, leading and trailing: a send goes out at once when the key was last sent 20 ms or more ago;
-   * otherwise the latest bytes go out when that time is up. A change reaches the wire after 20 ms at most.
+   * otherwise the latest bytes go out when that time is up. A change reaches the wire after 20 ms at most, or behind the
+   * burst still queued (sendPaced).
    */
   sendThrottled(key: string, bytes: number[]): void {
+    if (this.paced.length > 0) {
+      this.sendPaced([{ key, bytes }]);
+      return;
+    }
     const p = this.pending.get(key);
     if (p) {
       p.bytes = bytes;
@@ -165,8 +170,13 @@ export class PedalLink {
     this.pending.set(key, { bytes, timer });
   }
 
-  /** Sends at once, replacing any throttled send still waiting for the key (a recall must not be overwritten). */
+  /** Sends at once (behind the burst still queued), replacing any throttled send still waiting for the key (a recall
+   * must not be overwritten). */
   sendNow(key: string, bytes: number[]): void {
+    if (this.paced.length > 0) {
+      this.sendPaced([{ key, bytes }]);
+      return;
+    }
     this.cancelPending(key);
     this.lastSent.set(key, performance.now());
     this.send(bytes);
@@ -174,11 +184,12 @@ export class PedalLink {
 
   /**
    * Queues messages for a burst (a recall of many parameters): PACE_COUNT per PACE_MS, as the pedal's USB receive
-   * ring (512 bytes) holds about 51 SETs. Cancels each key's pending throttled send, like sendNow.
+   * ring (512 bytes) holds about 51 SETs. Replaces each key's message still waiting, throttled or queued.
    */
   sendPaced(msgs: { key: string; bytes: number[] }[]): void {
     for (const m of msgs) this.cancelPending(m.key);
-    this.paced.push(...msgs.map((m) => m.bytes));
+    const keys = new Set(msgs.map((m) => m.key));
+    this.paced = [...this.paced.filter((m) => !keys.has(m.key)), ...msgs];
     if (this.pacedTimer === undefined) this.drainPaced();
   }
 
@@ -190,7 +201,7 @@ export class PedalLink {
   }
 
   private drainPaced(): void {
-    for (const m of this.paced.splice(0, PACE_COUNT)) this.send(m);
+    for (const m of this.paced.splice(0, PACE_COUNT)) this.send(m.bytes);
     this.pacedTimer = this.paced.length > 0 ? setTimeout(() => this.drainPaced(), PACE_MS) : undefined;
   }
 
@@ -211,8 +222,11 @@ export class PedalLink {
     }
     const outChanged = output !== this.output;
     this.output = output;
-    if (inChanged || outChanged) this.lastRx = 0;
-    this.hello();
+    // Another device's statechange leaves the link alone: a HELLO's boot line would re-sync everything (usePedal).
+    if (inChanged || outChanged) {
+      this.lastRx = 0;
+      this.hello();
+    }
     // The ports may have changed under an unchanged status: publish either way.
     this.status = this.linkStatus();
     this.publish();

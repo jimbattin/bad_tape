@@ -28,6 +28,7 @@ import {
 import { readEqSettings } from "./eqModel";
 import { TABS, unplacedRows } from "./layout";
 import { clear, isTerrarium, type ParamInfo, save, set } from "./protocol";
+import { recallSets } from "./recall";
 import { effectiveSaved, isEdited, shownCode, shownPicks, shownValue } from "./state";
 import { plural } from "./status";
 import { useActions } from "./useActions";
@@ -75,10 +76,16 @@ export function App() {
     dispatch({ type: "local", id, code: c, now: Date.now() });
     link.sendNow(`p${id}`, set(id, c));
   };
-  const recallMany = (targets: { id: number; code: number }[]) => {
+  const recallMany = (targets: readonly { id: number; code: number }[]) => {
     const t = Date.now();
     for (const x of targets) dispatch({ type: "local", id: x.id, code: x.code, now: t });
     link.sendPaced(targets.map((x) => ({ key: `p${x.id}`, bytes: set(x.id, x.code) })));
+  };
+
+  /** Brings every parameter to its target code, but those a control keeps (recall.ts). */
+  const recallAll = (target: (id: number) => number) => {
+    const t = Date.now();
+    recallMany(recallSets(s.params, saveable, (id) => shownCode(s, id, t), target, s.board));
   };
 
   const presetActions = usePresetActions({ s, presetData, store, recall, act, storeAct });
@@ -88,10 +95,10 @@ export function App() {
       edited.map((p) => p.id),
       plural(edited.length, "value"),
     );
-  const onRecallSaved = () => recallMany(edited.map((p) => ({ id: p.id, code: effectiveSaved(s, p.id) })));
+  const onRecallSaved = () => recallAll((id) => effectiveSaved(s, id));
   const onRecallFactory = () => {
     if (!window.confirm("Set every parameter to its factory default? Saved values are kept.")) return;
-    recallMany(stored.filter((p) => s.current.get(p.id) !== p.defCode).map((p) => ({ id: p.id, code: p.defCode })));
+    recallAll((id) => s.params[id]?.defCode ?? 0);
   };
   const onClearSaved = () => {
     if (!window.confirm("Forget every saved value? The pedal powers up with its factory defaults.")) return;

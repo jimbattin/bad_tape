@@ -22,8 +22,9 @@
 //                                     during a dump restarts it.
 //   05 WATCH <on>                     on = 1: the pedal streams 13 VALUE for every parameter whose code changed for any
 //                                     reason (knob, switch, FS1, FS2, link, MIDI), checked every 20 ms (WatchDue: a
-//                                     few codes of knob jitter are absorbed). Turning it on records the current codes
-//                                     as sent. Off (0) is the boot default. A wrong length or on > 1 logs
+//                                     few codes of knob jitter are absorbed, but never a preset recall's final
+//                                     values). Turning it on records the current codes as sent. Off (0) is the boot
+//                                     default. A wrong length or on > 1 logs
 //                                     `link: bad watch message`.
 //   07 SAVE <id hi> <id lo> ...       (1..the saveable count ids; more ids: a bad request, below) saves
 //                                     each id's current value as its power-up value, in one flash write

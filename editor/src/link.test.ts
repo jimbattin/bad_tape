@@ -101,6 +101,30 @@ test("a paced burst goes out 16 messages every 20 ms", () => {
   expect(sent).toHaveLength(40);
 });
 
+test("a write during a paced burst goes out after it, replacing the key's queued message", () => {
+  vi.useFakeTimers();
+  const link = new PedalLink();
+  const sent: number[][] = [];
+  link.send = (b) => {
+    sent.push(b);
+  };
+  link.sendPaced(Array.from({ length: 20 }, (_, i) => ({ key: `k${i}`, bytes: [i] })));
+  link.sendThrottled("k18", [100]);
+  link.sendNow("preset", [101]);
+  vi.advanceTimersByTime(100);
+  link.stop();
+  expect(sent.slice(16)).toEqual([[16], [17], [19], [100], [101]]);
+});
+
+test("another device's statechange sends the pedal nothing", async () => {
+  const { link, access, sent } = await started();
+  const before = sent.length;
+  access.onstatechange?.(new Event("statechange") as MIDIConnectionEvent);
+  link.stop();
+  expect(before).toBe(1); // the HELLO
+  expect(sent).toHaveLength(before);
+});
+
 test("the Daisy port wins over the first port, and a selected port over both", async () => {
   const { link, snaps } = await started({
     inputs: [

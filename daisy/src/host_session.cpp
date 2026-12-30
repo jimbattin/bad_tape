@@ -156,6 +156,13 @@ bool clearPreset(int i) {
     return true;
 }
 
+// Once a preset recall or its glide has landed: the next WATCH check sends every value that differs from the one last
+// sent, also by the few codes WatchDue absorbs as jitter (the glide's last step).
+void resendChanged() {
+    for (uint8_t id = 0; id < kParamCount; ++id)
+        if (gSentCode[id] != btparam::ToCode(kParams[id], gStore->Value(id))) gSentCode[id] = btlink::kNoCode;
+}
+
 // Selects preset n (0 none, 1-10): a stored or older-format preset is recalled (with preset_glide's glide); an empty or
 // unreadable one is only selected. Every selection path ends here.
 void selectPreset(int n) {
@@ -172,6 +179,7 @@ void selectPreset(int n) {
         const float glide = gStore->Value(btparam::kPresetGlide);
         gGlide.Recall(*gStore, gScratch.values, c, System::GetNow(), glide);
         gStore->SetFromMidi(btparam::kPreset, float(n), c);
+        if (!gGlide.Active()) resendChanged();
         if (glide > 0.0f)
             btusb::Log("preset %d recall glide %d ms", n, int(std::lround(glide)));
         else
@@ -543,7 +551,11 @@ void SaveSelectedPreset() {
     gOnCue(btctl::Cue::kSaved, 0);
 }
 
-void StepGlide(uint32_t nowMs) { gGlide.Step(*gStore, nowMs); }
+void StepGlide(uint32_t nowMs) {
+    if (!gGlide.Active()) return;
+    gGlide.Step(*gStore, nowMs);
+    if (!gGlide.Active()) resendChanged();
+}
 
 void Send(uint32_t nowMs) {
     if (gSendIdentity && btusb::Tx().AppendIdentity(btboard::kBoardId, btfw::kBuildId)) gSendIdentity = false;
