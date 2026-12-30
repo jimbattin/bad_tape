@@ -371,7 +371,8 @@ select {
   padding: 0.5rem;
   align-items: start;
 }
-@container app (max-width: 56.25rem) {
+/* Beside the sidebar the parameter rows need 57.2rem of window. */
+@container app (max-width: 58rem) {
   .window-body {
     grid-template-columns: 1fr;
   }
@@ -447,7 +448,7 @@ select {
   gap: 0.25rem;
 }
 /* One column: the sidebar scrolls away above the workspace. */
-@container app (max-width: 56.25rem) {
+@container app (max-width: 58rem) {
   .pedal {
     position: static;
   }
@@ -521,7 +522,8 @@ select {
   position: relative;
   z-index: 1;
   display: flex;
-  gap: 0.125rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.125rem;
   padding-left: 0.375rem;
 }
 .tab {
@@ -589,11 +591,6 @@ select {
    the panel's columns. */
 .subtabs {
   margin-top: 0.75rem;
-}
-/* Eight algorithms are wider than the narrowest panel. */
-.subtabs [role="tablist"] {
-  flex-wrap: wrap;
-  row-gap: 0.25rem;
 }
 .subtabs .tab {
   height: 1.1875rem;
@@ -678,6 +675,23 @@ select {
   }
   .row-factory,
   .row-saved {
+    display: none;
+  }
+}
+/* Below 36rem a row's buttons go on a line of their own. */
+@container workspace (max-width: 36rem) {
+  .tabpanel {
+    --row-cols: 0.5rem 7rem minmax(4rem, 1fr) 6rem;
+  }
+  .row {
+    height: auto;
+    row-gap: 0.125rem;
+    padding-block: 0.125rem;
+  }
+  .row-buttons {
+    grid-column: 2 / -1;
+  }
+  .rows-head > :last-child {
     display: none;
   }
 }
@@ -915,6 +929,14 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
+}
+@container workspace (max-width: 36rem) {
+  .preset-row {
+    grid-template-columns: 1rem 2rem minmax(7rem, 1fr) minmax(6rem, 1fr);
+  }
+  .preset-buttons {
+    grid-column: 3 / -1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
