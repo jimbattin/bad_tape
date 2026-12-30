@@ -177,7 +177,7 @@ test("a bad preset request answers STORE 2: name on an empty slot, a control cha
 });
 
 test("the Identity Reply names the simulated board", () => {
-  for (const board of [BOARD.hothouse, BOARD.burningBungalow, BOARD.terrarium])
+  for (const board of Object.values(BOARD))
     expect(rig(board).ask(identityRequest())).toEqual([{ kind: "identity", board, build: "sim" }]);
 });
 
@@ -193,6 +193,8 @@ test("simBoard reads ?sim", () => {
   expect(simBoard("?sim")).toBe(BOARD.hothouse);
   expect(simBoard("?sim=2")).toBe(BOARD.burningBungalow);
   expect(simBoard("?sim=Terrarium")).toBe(BOARD.terrarium);
+  expect(simBoard("?sim=4")).toBe(BOARD.funbox);
+  expect(simBoard("?sim=funbox")).toBe(BOARD.funbox);
   expect(simBoard("?sim=nonsense")).toBe(BOARD.hothouse);
 });
 

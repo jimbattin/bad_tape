@@ -16,7 +16,7 @@
 // - A parameter on more than one slot follows the knob that moved last: a slot writing it holds the others.
 // - A newly assigned parameter keeps its value until its knob moves more than kPickup. At the first Update the
 //   primaries take their knobs' positions (a saved value of a parameter on a primary is replaced).
-// - Switches (Init(layout)): SW1-SW3 (three-way, HotHouse/BurningBungalow) or SW1-SW4 (two-way, Terrarium) set the
+// - Switches (Init(layout)): SW1-SW3 (three-way; every host but the Terrarium) or SW1-SW4 (two-way, Terrarium) set the
 //   parameter their sw1_assign-sw4_assign names (an enum with 2 or 3 values) when they change position; an unchanged
 //   switch leaves a MIDI value alone. A three-way switch gives SwitchValue; a two-way switch TwoWayValue, a 3-value
 //   enum taking the down/up pair its swN_positions names. Two-way switches on the same parameter combine: the
@@ -24,7 +24,7 @@
 //   newly assigned switch or FS2 parameter, and a new positions value, keeps its value until the switch moves or
 //   FS2 taps. At the first Update every switch sets its parameter. A switch or FS2 write holds the knob slots on the
 //   same parameter, like a MIDI write.
-// - The expression pedal (slot kPedalSlot, pedal_assign; a BurningBungalow only, Init(hasPedal)) is a primary knob
+// - The expression pedal (slot kPedalSlot, pedal_assign; a BurningBungalow or FunBox, Init(hasPedal)) is a primary knob
 //   read from controls[kPedalControl]: what you see is what you get, held by a MIDI write until it moves more than
 //   kPickup, takes its parameter at the first Update, drives with or without FS2, and never cancels the FS2 tap.
 //   Without a jack the slot is always none.

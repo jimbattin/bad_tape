@@ -44,8 +44,8 @@ inline constexpr Verb kMidVerbs[kVerbs] = {Verb::kRmx, Verb::kHall, Verb::kMassi
                                            Verb::kFlange, Verb::kBloom, Verb::kAbyss};
 inline constexpr Verb kUpVerbs[kVerbs] = {Verb::kCanyon, Verb::kFlange, Verb::kPlate, Verb::kRmx, Verb::kHall,
                                           Verb::kMassive, Verb::kBloom, Verb::kAbyss};
-// The pedal host's switches (board.h kSwitchLayout): three on/off/on toggles SW1-SW3 (HotHouse, BurningBungalow) or
-// four on/on switches SW1-SW4 (Terrarium; a switch reads 2 up or 0 down, never 1).
+// The pedal host's switches (board.h kSwitchLayout): three on/off/on toggles SW1-SW3 (HotHouse, BurningBungalow, FunBox)
+// or four on/on switches SW1-SW4 (Terrarium; a switch reads 2 up or 0 down, never 1).
 enum class SwitchLayout : uint8_t { kThreeWay = 0, kTwoWay = 1 };
 constexpr int SwitchCount(SwitchLayout l) { return l == SwitchLayout::kTwoWay ? 4 : 3; }
 // swN_positions (Terrarium): the two values (down/up) a two-way switch gives a 3-value enum.
@@ -227,9 +227,10 @@ private:
     int t_ = 0;
 };
 
-// The expression pedal (BurningBungalow, board.h Pedal(): the wiper 0..1) as travel 0..1: a dead zone at each end so
-// heel reaches 0 and toe 1 for a 10K-50K pedal (BurningBungalow DEVELOPING.md "Scaling The Pedal"; R19 220R caps toe
-// at about 0.978 with 10K). An empty jack reads about 0.04 (1 % travel); there is no plug detection.
+// The expression pedal (BurningBungalow, FunBox v3; board.h Pedal(): the wiper 0..1) as travel 0..1: a dead zone at each
+// end so heel reaches 0 and toe 1 for a 10K-50K pedal (BurningBungalow DEVELOPING.md "Scaling The Pedal"; R19 220R caps
+// toe at about 0.978 with 10K). An empty jack reads about 0.04 (1 % travel); there is no plug detection. A FunBox v3
+// buffers the wiper (0..1, an empty jack pulled to heel), so the same dead zones cover it; v1 and v2 have no jack.
 constexpr float kPedalHeel = 0.03f, kPedalToe = 0.92f;
 inline float PedalTravel(float raw) {
     const float x = (raw - kPedalHeel) * (1.0f / (kPedalToe - kPedalHeel));

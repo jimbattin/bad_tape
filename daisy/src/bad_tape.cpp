@@ -1,12 +1,12 @@
-// Bad Tape pedal firmware (HotHouse, BurningBungalow or Terrarium, board.h): EQ -> delay -> reverb, or delay -> reverb -> EQ
-// (eq_position; dsp/engine.h), on the left input: OUT L the chain, OUT R per out_r. The controls, the LEDs and the log
-// lines are documented in daisy/README.md, the MIDI and SysEx protocol in docs/MIDI.md.
+// Bad Tape pedal firmware (HotHouse, BurningBungalow, Terrarium or FunBox, board.h): EQ -> delay -> reverb, or delay ->
+// reverb -> EQ (eq_position; dsp/engine.h), on the left input: OUT L the chain, OUT R per out_r. The controls, the LEDs
+// and the log lines are documented in daisy/README.md, the MIDI and SysEx protocol in docs/MIDI.md.
 //
 // Two threads of control:
 // - AudioCallback (the audio DMA interrupt, 96 kHz, 32-sample blocks), here: reads the controls (30 ms toggle
 //   hysteresis; FS1 under FS2 as preset gestures, btctl::Fs1Gesture), hands parameter changes to btdsp::Engine, runs
 //   it, drives the LEDs (with the preset cues, btctl::LedCue) and measures the load and the underruns.
-// - The main loop: USB (usb_link.h), a BurningBungalow's MIDI IN (midi_in.h), the host session (host_session.cpp:
+// - The main loop: USB (usb_link.h), the MIDI IN jack (kHasMidiIn, midi_in.h), the host session (host_session.cpp:
 //   SysEx host messages, MIDI CC/NRPN/Program Change, the saved power-up values, the presets and their glide, the
 //   replies and the WATCH stream), the parameter values and their knob/pedal/MIDI arbitration (param_store.h; the
 //   controls take effect from kControlSettleMs after the audio starts) and the once-a-second log lines.
@@ -99,7 +99,7 @@ BT_SDRAM float gReverbSlow[btdsp::kReverbSlowFloats];
 // Shared with the main loop: in SRAM (AXI), relaxed except gParamGen.
 // Callback -> main loop.
 std::atomic<float> gKnob[6];               // knobs 1-6, 0..1
-std::atomic<float> gPedal{btparam::kNoPedal};  // the expression pedal's travel 0..1 (a BurningBungalow)
+std::atomic<float> gPedal{btparam::kNoPedal};  // the expression pedal's travel 0..1 (btboard::kHasPedal)
 std::atomic<uint8_t> gToggle[btparam::kSwitches]{1, 1, 1, 1};  // SW1-SW4 filtered: 0 down, 1 middle, 2 up
 std::atomic<uint8_t> gFsHeld{0};           // bit 0 FS1, bit 1 FS2 (debounced by gShiftFilter)
 std::atomic<uint32_t> gFs1Presses{0};      // FS1 presses (bypass) since boot
@@ -283,7 +283,7 @@ void logControls() {
     int k[6];
     for (int i = 0; i < 6; ++i) k[i] = pct(gKnob[i].load(std::memory_order_relaxed));
     const uint8_t fs = gFsHeld.load(std::memory_order_relaxed);
-    char pedal[16] = "";  // " pedal P" (travel %) on a BurningBungalow
+    char pedal[16] = "";  // " pedal P" (travel %) on a board with the jack
     if constexpr (btboard::kHasPedal)
         std::snprintf(pedal, sizeof pedal, " pedal %d", pct(gPedal.load(std::memory_order_relaxed)));
     char sw[16];  // "sw" then one " P" per switch

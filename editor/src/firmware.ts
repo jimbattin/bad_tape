@@ -1,5 +1,5 @@
 // What a firmware file the user picked is, before it is written to the pedal (FirmwareDialog).
-import { BOARD, boardName } from "./protocol";
+import { BOARD, boardName, isFunBox } from "./protocol";
 
 /** Where the Daisy bootloader keeps the app (dfu-util -s 0x90040000). */
 export const APP_ADDRESS = 0x90040000;
@@ -62,9 +62,11 @@ export function inspectFirmware(b: Uint8Array): FirmwareFile {
     ? BOARD.burningBungalow
     : hasAscii(b, "terrarium")
       ? BOARD.terrarium
-      : hasAscii(b, "hothouse")
-        ? BOARD.hothouse
-        : null;
+      : hasAscii(b, "funbox")
+        ? BOARD.funbox
+        : hasAscii(b, "hothouse")
+          ? BOARD.hothouse
+          : null;
   return { size: n, kind, board };
 }
 
@@ -77,6 +79,8 @@ export function firmwareWarnings(f: Pick<FirmwareFile, "kind" | "board">, pedalB
     );
   if (f.kind === "other") w.push("This file is not Bad Tape firmware.");
   if (f.kind === "pedal" && f.board === null) w.push("The file names no board.");
+  if (f.kind === "pedal" && isFunBox(f.board))
+    w.push("FunBox firmware is experimental: it was written from the FunBox design files and never tried on a FunBox.");
   if (f.board !== null && pedalBoard !== null && f.board !== pedalBoard)
     w.push(`This firmware is for a ${boardName(f.board)}; this pedal is a ${boardName(pedalBoard)}.`);
   return w;

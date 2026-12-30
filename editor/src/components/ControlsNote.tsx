@@ -1,4 +1,4 @@
-import { isBurningBungalow, isTerrarium } from "../protocol";
+import { hasPedalJack, isFunBox, isTerrarium } from "../protocol";
 
 /** The Controls tab's note on how the controls drive their parameters, and its Factory layout button. */
 export function ControlsNote({
@@ -14,6 +14,8 @@ export function ControlsNote({
   return (
     <div class="tab-note">
       <p>
+        {isFunBox(board) &&
+          "FunBox support is experimental: it was written from the design files and never tried on a FunBox. The toggles lie sideways: right is up, left is down. Only a v3 has the expression jack: on a v1 or v2 leave the pedal's parameter on None, or it moves at random. A v1 has no MIDI IN. The DIP switches do nothing. "}
         Hold FS2 and turn a knob to set its FS2 parameter. That knob's primary keeps its value until the knob moves more
         than 3 % again without FS2.{" "}
         {isTerrarium(board)
@@ -22,7 +24,7 @@ export function ControlsNote({
         A tap of FS2 steps its parameter to the next value, wrapping around; a newly assigned parameter keeps its value
         until the switch moves or FS2 is tapped. FS1 is always bypass. Save (or Save all edits) stores the layout as the
         power-up layout.
-        {isBurningBungalow(board) &&
+        {hasPedalJack(board) &&
           " The expression pedal drives its parameter like a knob, with or without FS2; leave it on None to ignore it. MIDI IN takes CC and NRPN on its channel; USB takes every channel."}
       </p>
       <button type="button" class="btn" disabled={!canReset} onClick={onFactoryLayout}>

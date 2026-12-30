@@ -320,11 +320,11 @@ inline constexpr ParamDef kParams[] = {
     {kDelaySosFeedback,     "delay_sos_feedback",     "%",             0,    100,   90,     L, 20, N_, 0,  De},
     {kDelaySosLevel,        "delay_sos_level",        "%",             0,    100,   100,    L, 20, N_, 0,  De},
 
-    // The expression pedal jack (BurningBungalow, board.h kHasPedal): the parameter it drives like a primary knob
-    // (param_store.h kPedalSlot), none by default; ignored on a HotHouse or Terrarium. Same values as the knob slots.
+    // The expression pedal jack (BurningBungalow, FunBox; board.h kHasPedal): the parameter it drives like a primary
+    // knob (param_store.h kPedalSlot), none by default; ignored on a HotHouse or Terrarium. Same values as the knob slots.
     {kPedalAssign,          "pedal_assign",           "param id (255 = none)", 0, kNoParam, kNoParam,       E, 0, N_, 0, Kn},
-    // MIDI IN (BurningBungalow's TRS jack): the channel its CC and NRPN are taken on, 0 = every channel (omni). USB
-    // MIDI is always omni. Ignored on a HotHouse or Terrarium.
+    // MIDI IN (BurningBungalow's, FunBox's TRS jack): the channel its CC and NRPN are taken on, 0 = every channel
+    // (omni). USB MIDI is always omni. Ignored on a HotHouse or Terrarium.
     {kMidiInChannel,        "midi_in_channel",        "0 omni, 1-16 channel", 0, 16, 0,       E, 0,  N_, 0,  Mi},
     // OUT R, the right output jack (btctl::OutR; no factory control): left, a copy of OUT L (the default); reverb wet,
     // the reverb's 100 % wet (its input still follows routing), after neither knob 2 nor a post EQ; delay wet, the delay's
@@ -362,10 +362,10 @@ inline constexpr ParamDef kParams[] = {
     {kSw2Assign,            "sw2_assign",             "param id (255 = none)", 0, kNoParam, kDelayType,     E, 0, N_, 0, Kn},
     {kSw3Assign,            "sw3_assign",             "param id (255 = none)", 0, kNoParam, kReverbAlgo,    E, 0, N_, 0, Kn},
     {kFs2Assign,            "fs2_assign",             "param id (255 = none)", 0, kNoParam, kDelaySos,      E, 0, N_, 0, Kn},
-    // A Terrarium's fourth switch (SW4; a HotHouse or BurningBungalow ignores it): the parameter it sets, factory
+    // A Terrarium's fourth switch (SW4; the other boards ignore it): the parameter it sets, factory
     // reverb_algo, shared with SW3 (Store: switches on one parameter combine).
     {kSw4Assign,            "sw4_assign",             "param id (255 = none)", 0, kNoParam, kReverbAlgo,    E, 0, N_, 0, Kn},
-    // A Terrarium's on/on switches (a HotHouse or BurningBungalow ignores these): the two values (down/up) switch N
+    // A Terrarium's on/on switches (the other boards ignore these): the two values (down/up) switch N
     // gives a 3-value enum (btctl::SwitchPositions). Factory: SW1 reverse/forward, SW2 tape/digital, SW3 down/up,
     // SW4 down/middle (SW4 down leaves reverb_algo to SW3).
     {kSw1Positions,         "sw1_positions",          "0 first/last, 1 middle/last, 2 first/middle", 0, 2, 0, E, 0, N_, 0, Kn},
@@ -588,7 +588,7 @@ inline int FindByCc(uint8_t cc) {
     return -1;
 }
 
-constexpr int kSwitches = 4;  // SW1-SW4; a three-way host (HotHouse, BurningBungalow) uses SW1-SW3
+constexpr int kSwitches = 4;  // SW1-SW4; a three-way host (HotHouse, BurningBungalow, FunBox) uses SW1-SW3
 constexpr int kSwitchMaxValues = 3, kFs2MaxValues = 5;
 // The assignment parameter of switch t (0-3: SW1-SW4).
 constexpr uint8_t SwitchAssignId(int t) { return t < 3 ? uint8_t(kSw1Assign + t) : uint8_t(kSw4Assign); }

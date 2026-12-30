@@ -128,8 +128,9 @@ describe("the pedal's board", () => {
     expect(lost.build).toBeNull();
   });
 
-  test("on a BurningBungalow a local edit of the pedal's parameter marks it", () => {
+  test("on a BurningBungalow or FunBox a local edit of the pedal's parameter marks it", () => {
     expect(isOverridden(edited(withPedal(BOARD.burningBungalow), plain.id, 12000), plain.id)).toBe(true);
+    expect(isOverridden(edited(withPedal(BOARD.funbox), plain.id, 12000), plain.id)).toBe(true);
   });
 
   test("on a HotHouse the pedal assignment is ignored", () => {

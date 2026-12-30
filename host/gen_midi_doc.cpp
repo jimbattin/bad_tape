@@ -41,13 +41,14 @@ int main() {
     std::printf("# Bad Tape: MIDI implementation\n\n");
     std::printf("Every parameter of the pedal can be set over the Seed's USB MIDI port: Control Change for the "
                 "parameters with a CC (the factory knob, switch and footswitch functions), 14-bit NRPN and SysEx "
-                "for all %d of them, and Program Change recalls presets. A BurningBungalow's MIDI IN jack takes the "
-                "same CC, NRPN and Program Change (not SysEx). The parameter table `daisy/src/params.h` is the single "
+                "for all %d of them, and Program Change recalls presets. A BurningBungalow's or FunBox's MIDI IN jack "
+                "takes the same CC, NRPN and Program Change (not SysEx). The parameter table `daisy/src/params.h` is the single "
                 "source of truth; this file is generated from it.\n\n",
                 int(kParamCount));
 
     std::printf("## Channels\n\n");
-    std::printf("USB MIDI receives on all channels (omni). A BurningBungalow's MIDI IN (TRS type A) takes CC, NRPN and "
+    std::printf("USB MIDI receives on all channels (omni). A BurningBungalow's or FunBox's MIDI IN (TRS type A; a "
+                "FunBox v1 has none) takes CC, NRPN and "
                 "Program Change on `midi_in_channel` (0 = all channels, the default; 1-16 one channel) and never SysEx: "
                 "the SysEx "
                 "link is USB only. A HotHouse or Terrarium has no MIDI IN. The pedal never sends CC or NRPN: a MIDI "
@@ -93,13 +94,13 @@ int main() {
     std::printf("## Program Change\n\n");
     std::printf("Program Change 0-%d selects preset 1-%d (the `preset` parameter: a stored preset is recalled, an "
                 "empty one only selected; see Presets). Programs %d-127 are ignored and logged as "
-                "`midi program P ignored`. USB takes it on any channel, a BurningBungalow's MIDI IN on "
+                "`midi program P ignored`. USB takes it on any channel, a BurningBungalow's or FunBox's MIDI IN on "
                 "`midi_in_channel`. Bank Select is not read.\n\n",
                 btpreset::kPresets - 1, btpreset::kPresets, btpreset::kPresets);
 
     std::printf("## Clock\n\n");
-    std::printf("The pedal reads MIDI timing clock (`F8`, 24 per quarter note) on USB and on a BurningBungalow's MIDI "
-                "IN. Only `reverb_gate_sync` uses it: 1-32 sets the reverb gate's hold to that many sixteenths of the "
+    std::printf("The pedal reads MIDI timing clock (`F8`, 24 per quarter note) on USB and on a BurningBungalow's or "
+                "FunBox's MIDI IN. Only `reverb_gate_sync` uses it: 1-32 sets the reverb gate's hold to that many sixteenths of the "
                 "clock's beat. The first port to send clock owns it until it has been silent for 0.5 s, and the other "
                 "port's clock is ignored meanwhile. The beat is the time of the last 24 intervals, measured once 25 "
                 "ticks have arrived, and it is kept after the clock stops. Start, stop, continue and song position "
@@ -226,7 +227,8 @@ int main() {
                 "a knob would step through the modes those switch. Any `*_space` id means the active algorithm's "
                 "Space macro.\n",
                 anySecondary ? " (the others none)" : " none");
-    std::printf("- Expression pedal (a BurningBungalow only; a HotHouse or Terrarium ignores `pedal_assign`): "
+    std::printf("- Expression pedal (a BurningBungalow or FunBox v3; a HotHouse or Terrarium ignores `pedal_assign`, and "
+                "on a FunBox v1 or v2, which have no jack, it must stay none: the input floats): "
                 "`pedal_assign` "
                 "chooses the parameter it drives (factory none), heel to toe = 0..1 along the parameter's taper (the "
                 "wiper's %g..%g of its range maps to 0..1). It is a primary knob: what you see is what you get, held "
@@ -248,8 +250,9 @@ int main() {
     std::printf("- A parameter on more than one slot follows the knob that moved last.\n");
     std::printf("- A newly assigned parameter keeps its value until its knob moves more than %d %%.\n", pickup);
     std::printf("- Switch and FS2 assignments: `sw1_assign`, `sw2_assign`, `sw3_assign` and `fs2_assign` (parameter "
-                "ids, %d = none) choose the parameter SW1-SW3 set on a HotHouse or BurningBungalow (three on/off/on "
-                "toggles) and the one an FS2 tap steps. `sw4_assign` and `sw1_positions`-`sw4_positions` are for a "
+                "ids, %d = none) choose the parameter SW1-SW3 set on a HotHouse, BurningBungalow or FunBox (three "
+                "on/off/on toggles; a FunBox's lie sideways: right is up, left is down) and the one an FS2 tap steps. "
+                "`sw4_assign` and `sw1_positions`-`sw4_positions` are for a "
                 "Terrarium (four on/on switches SW1-SW4) only; the other boards ignore them. Factory:",
                 int(kNoParam));
     for (int t = 0; t < 3; ++t)

@@ -65,7 +65,7 @@ clean:
 	rm -rf build
 
 # Every pedal host a release ships firmware for (daisy/Makefile BOARD=).
-BOARDS := hothouse burningbungalow terrarium
+BOARDS := hothouse burningbungalow terrarium funbox
 RELEASE_DIR := build/release
 # Release assets in build/release: bad_tape_<board>.bin for every board, editor.html, THIRD_PARTY_NOTICES.txt (from
 # the latest GitHub release) and SHA256SUMS. Refuses a tree with tracked changes (the build id would read +dirty).

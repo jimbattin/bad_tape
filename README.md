@@ -1,6 +1,6 @@
 # Bad Tape
 
-A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electro-smith.com/products/daisy-seed) in a [Cleveland Music Co. HotHouse](https://github.com/clevelandmusicco/HothouseExamples) enclosure, a BurningBungalow (a HotHouse with an expression pedal jack and MIDI IN), or a PedalPCB Terrarium (four on/on switches, mono in and out).
+A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electro-smith.com/products/daisy-seed) in a [Cleveland Music Co. HotHouse](https://github.com/clevelandmusicco/HothouseExamples) enclosure, a BurningBungalow (a HotHouse with an expression pedal jack and MIDI IN), or a PedalPCB Terrarium (four on/on switches, mono in and out). **Experimental:** a [GuitarML FunBox](https://github.com/GuitarML/FunBox) v1, v2 or v3, written from its design files and not yet tried on the hardware.
 
 ![pedal image](docs/pedal.jpeg)
 
@@ -14,7 +14,7 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 - **EQ**, a five-band parametric (±12 dB, 40 Hz–16 kHz), before the delay or after the reverb; off by default.
 - **Two outputs**: OUT L carries the pedal; OUT R copies it, or carries only the reverb, only the delay or the dry input, for wet/dry rigs. A Terrarium has one output jack: mono in, mono out.
 - **Presets**: 10 named presets with the whole setup (the control layout included), recalled from the editor, Program Change 0–9 or the footswitches, with an optional glide between them; export and import them as `.syx` files.
-- **USB MIDI** (CC, NRPN, SysEx) for every parameter, a browser editor, saved power-up values, and firmware updates with no button presses. A BurningBungalow adds an expression pedal and MIDI IN.
+- **USB MIDI** (CC, NRPN, SysEx) for every parameter, a browser editor, saved power-up values, and firmware updates with no button presses. A BurningBungalow adds an expression pedal and MIDI IN, as does a FunBox v3 (a v2 has MIDI IN only).
 
 ## Controls
 
@@ -32,6 +32,8 @@ A delay and reverb guitar pedal for the [Electrosmith Daisy Seed](https://electr
 |SW1: delay direction|Forward|Off: no new input, repeats ring out|Reverse: every repeat plays backwards, and sound on sound too|
 |SW2: delay type|Digital: clean, knob 6 adds bitcrush|Tape: wow, flutter, saturation; knob 6 ages the tape|BBD: repeats that darken with every pass; knob 6 lowers the clock (aliasing) and adds overload and noise|
 |SW3: reverb|Canyon: deep, modulated (`reverb_up`: any algorithm)|Hall: large, smooth (`reverb_mid`: any algorithm)|Plate: bright, dense (`reverb_down`: any algorithm)|
+
+A FunBox's toggles lie sideways: right is Up, left is Down. Its DIP switches do nothing.
 
 A Terrarium's four switches are up or down, with no middle:
 
@@ -109,7 +111,7 @@ Each slot has Recall, Save, Rename, Clear, Export (a `.syx` file) and Import… 
 
 ## Firmware
 
-Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_tape_hothouse.bin` for a HotHouse, `bad_tape_burningbungalow.bin` for a BurningBungalow or `bad_tape_terrarium.bin` for a Terrarium, and that release's `editor.html`.
+Download from [Releases](https://github.com/jimbattin/bad_tape/releases): `bad_tape_hothouse.bin` for a HotHouse, `bad_tape_burningbungalow.bin` for a BurningBungalow, `bad_tape_terrarium.bin` for a Terrarium or `bad_tape_funbox.bin` for a FunBox v1–v3 (experimental), and that release's `editor.html`.
 
 - **Pedal already running Bad Tape**: in the editor, click **Upload firmware…**, choose the file and click **Upload**. Saved values and presets stay.
 - **New Seed, or one without the Daisy bootloader**: use Daisy's web programmer, https://flash.daisy.audio/ (the bootloader once, then the firmware).
@@ -123,6 +125,7 @@ git submodule update --init --recursive && make -C daisy/libDaisy
 make -C daisy -j                          # HotHouse; needs the Arm GNU Toolchain on PATH
 make -C daisy BOARD=burningbungalow -j    # BurningBungalow
 make -C daisy BOARD=terrarium -j          # Terrarium
+make -C daisy BOARD=funbox -j             # FunBox v1-v3 (experimental)
 daisy/tools/flash_when_ready.sh           # needs dfu-util and uv
 make test                                 # host tests (needs GoogleTest via pkg-config)
 make release                              # every board's firmware, editor.html and SHA256SUMS in build/release

@@ -85,8 +85,8 @@
 //                                     significant first (4, 7, 7, 7, 7 bits; PutF32), in the parameter's unit.
 //   Identity Reply F0 7E 7F 06 02 7D 62 00 <board> 00 00 00 00 00 <build id> F7: manufacturer 7D, family 62 00
 //                                     (device byte 62, then 00), member <board> 00 (1 HotHouse, 2 BurningBungalow,
-//                                     3 Terrarium, board.h), version 00 00 00 00, then the build id: 1-32 printable
-//                                     ASCII bytes, the short git commit with `+dirty` when tracked files differ
+//                                     3 Terrarium, 4 FunBox, board.h), version 00 00 00 00, then the build id: 1-32
+//                                     printable ASCII bytes, the short git commit with `+dirty` when tracked files differ
 //                                     (e.g. `711fa7c+dirty`), or
 //                                     `unknown` outside git (daisy/Makefile writes it to $(BUILD_DIR)/build_id.c).
 // Program Change (not SysEx; midi.h ChannelParser): 0-9 selects preset 1-10 (the preset parameter), USB on any

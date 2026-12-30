@@ -1,7 +1,7 @@
 // The pedal's controls: what each knob slot, the expression pedal, the switches and the FS2 tap drive (a port of
 // params.h IsAssignable, ResolveSlot and ResolveEnum).
 import { isPlaced, PAGES, placeLabel } from "./layout";
-import { BOARD, CONTROL, GROUP, isBurningBungalow, type ParamInfo, PRESET_PARAM, TAPER } from "./protocol";
+import { BOARD, CONTROL, GROUP, hasPedalJack, type ParamInfo, PRESET_PARAM, TAPER } from "./protocol";
 import { ALGO_IDS, type AlgoPicks, picksOf, runningAlgo } from "./reverbs";
 import { fromCode, type ParamTable, paramNamed } from "./values";
 
@@ -78,7 +78,7 @@ type Slots = readonly (ParamInfo | undefined)[];
 
 /**
  * Each slot's driven parameter, as params.h ResolveSlot (Space → the running algorithm's, spaceOf reverb_algo and
- * the positions' picks); the pedal slot only when the pedal has the jack (`pedal`: a BurningBungalow), as
+ * the positions' picks); the pedal slot only when the pedal has the jack (`pedal`: hasPedalJack), as
  * param_store.h.
  */
 export function slotParams(params: ParamTable, codeOf: CodeOf, pedal: boolean): Slots {
@@ -143,7 +143,7 @@ export const switchIds = (switches: readonly (ParamInfo | undefined)[], name: st
   switches.flatMap((p, t) => (p?.name === name ? [`SW${t + 1}`] : []));
 /** What board's controls drive (board: the Identity board byte, null while unknown). */
 export const controlsOf = (params: ParamTable, codeOf: CodeOf, board: number | null): Controls => ({
-  slots: slotParams(params, codeOf, isBurningBungalow(board)),
+  slots: slotParams(params, codeOf, hasPedalJack(board)),
   switches: switchParams(params, codeOf, switchCount(board)),
   fs2: fs2Param(params, codeOf),
 });

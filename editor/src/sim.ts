@@ -462,10 +462,8 @@ export class SimPedal {
 export function simBoard(search: string): number | null {
   const v = new URLSearchParams(search).get("sim");
   if (v === null) return null;
-  const byName = Object.values(BOARD).find((b) => boardName(b).toLowerCase() === v.toLowerCase());
-  if (byName !== undefined) return byName;
-  const board = Number(v);
-  return board === BOARD.burningBungalow || board === BOARD.terrarium ? board : BOARD.hothouse;
+  const board = Object.values(BOARD).find((b) => b === Number(v) || boardName(b).toLowerCase() === v.toLowerCase());
+  return board ?? BOARD.hothouse;
 }
 
 const PORT_NAME = "Daisy Seed (simulated)";

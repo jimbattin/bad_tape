@@ -3,7 +3,7 @@
 // Delay and Reverb tabs hold the settings every type or algorithm shares, then one sub-tab per value of the enum that
 // selects it (delay_type's types, reverb_algo's algorithms). A saveable parameter missing here still shows, in the
 // "Other" section of its group's page (unplacedRows).
-import { BOARD, GROUP, type ParamInfo } from "./protocol";
+import { BOARD, GROUP, type ParamInfo, PEDAL_BOARDS } from "./protocol";
 import { ALGO_IDS, ALGO_LABEL, type AlgoId, type AlgoPicks, offeredAlgos, positionAlgos, runningAlgo } from "./reverbs";
 import type { ParamTable } from "./values";
 
@@ -556,10 +556,10 @@ export const TABS: TabDef[] = [
         ],
       },
       { title: "Footswitch", rows: [row("fs2_assign", "FS2 tap")] },
-      { title: "Expression pedal", boards: [BOARD.burningBungalow], rows: [row("pedal_assign", "Parameter")] },
+      { title: "Expression pedal", boards: PEDAL_BOARDS, rows: [row("pedal_assign", "Parameter")] },
       {
         title: "MIDI IN",
-        boards: [BOARD.burningBungalow],
+        boards: PEDAL_BOARDS,
         rows: [{ name: "midi_in_channel", label: "Channel", channel: true }],
       },
     ],
@@ -570,7 +570,7 @@ export const TABS: TabDef[] = [
     sections: [
       {
         title: "Outputs",
-        boards: [BOARD.hothouse, BOARD.burningBungalow],
+        boards: [BOARD.hothouse, BOARD.burningBungalow, BOARD.funbox],
         rows: [{ name: "out_r", label: "Out R", menu: true }],
       },
     ],

@@ -58,15 +58,20 @@ export const GROUP = {
 /** PARAM's control byte: the factory control. */
 export const CONTROL = { none: 0, sw1: 1, sw2: 2, sw3: 3, fs1: 4, fs2: 5 } as const;
 /** The Identity Reply's board byte (daisy/src/board.h kBoardId). */
-export const BOARD = { hothouse: 1, burningBungalow: 2, terrarium: 3 } as const;
-/** The pedal has an expression pedal jack and a MIDI IN; false while its board is unknown. */
-export const isBurningBungalow = (board: number | null): boolean => board === BOARD.burningBungalow;
+export const BOARD = { hothouse: 1, burningBungalow: 2, terrarium: 3, funbox: 4 } as const;
+/** The boards whose firmware reads an expression pedal jack and a MIDI IN (board.h kHasPedal, kHasMidiIn). */
+export const PEDAL_BOARDS: readonly number[] = [BOARD.burningBungalow, BOARD.funbox];
+/** The pedal reads an expression pedal jack and a MIDI IN; false while its board is unknown. */
+export const hasPedalJack = (board: number | null): boolean => board !== null && PEDAL_BOARDS.includes(board);
+/** GuitarML FunBox v1-v3 (experimental: never run on the hardware); false while its board is unknown. */
+export const isFunBox = (board: number | null): boolean => board === BOARD.funbox;
 /** The pedal has four on/on switches and one output jack (no OUT R); false while its board is unknown. */
 export const isTerrarium = (board: number | null): boolean => board === BOARD.terrarium;
 const BOARD_NAME: Readonly<Record<number, string>> = {
   [BOARD.hothouse]: "HotHouse",
   [BOARD.burningBungalow]: "BurningBungalow",
   [BOARD.terrarium]: "Terrarium",
+  [BOARD.funbox]: "FunBox",
 };
 export const boardName = (b: number): string => BOARD_NAME[b] ?? `board ${b}`;
 

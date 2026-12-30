@@ -45,6 +45,14 @@ test("latency and BurningBungalow images name themselves", () => {
   expect(inspectFirmware(image(["bad_tape %s sysclk", "burningbungalow"])).board).toBe(BOARD.burningBungalow);
 });
 
+test("a FunBox image names its board and warns that it is experimental, even on a FunBox", () => {
+  const f = inspectFirmware(image(["bad_tape %s sysclk", "funbox"]));
+  expect(f.board).toBe(BOARD.funbox);
+  const w = firmwareWarnings(f, BOARD.funbox);
+  expect(w).toHaveLength(1);
+  expect(w[0]).toContain("experimental");
+});
+
 test("a reset vector without the Thumb bit is refused", () => {
   expect(() => inspectFirmware(image([], 4096, 0x24000794))).toThrow("NOT A DAISY SRAM FIRMWARE IMAGE");
 });
